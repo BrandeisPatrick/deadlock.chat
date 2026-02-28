@@ -23,7 +23,7 @@
         loading: function (message) {
             message = message || 'Loading...';
             return '<div class="ui-state-container">' +
-                '<div class="spinner" style="margin: 0 auto 1rem;"></div>' +
+                '<div class="spinner"></div>' +
                 '<p class="ui-state-text">' + message + '</p>' +
                 '</div>';
         },
@@ -38,7 +38,7 @@
             var message = opts.message || 'An error occurred.';
             var retryFn = opts.onRetry || '';
             var retryHtml = retryFn
-                ? '<button onclick="' + retryFn + '" class="btn" style="margin-top: 1rem;">Retry</button>'
+                ? '<button onclick="' + retryFn + '" class="btn">Retry</button>'
                 : '';
             return '<div class="ui-state-container">' +
                 '<div class="ui-state-icon">&#10060;</div>' +
@@ -69,14 +69,14 @@
          */
         statCard: function (opts) {
             opts = opts || {};
-            var colorStyle = opts.color ? 'color:' + opts.color + ';' : '';
+            var colorStyle = opts.color ? ' style="color:' + opts.color + ';"' : '';
             var iconHtml = opts.icon ? '<div class="ui-stat-icon">' + opts.icon + '</div>' : '';
-            var subtitleHtml = opts.subtitle ? '<div class="ui-stat-subtitle">' + opts.subtitle + '</div>' : '';
-            return '<div class="ui-stat-card">' +
+            var subtitleHtml = opts.subtitle ? '<div class="t-sm">' + opts.subtitle + '</div>' : '';
+            return '<div class="card">' +
                 iconHtml +
-                '<div class="ui-stat-info">' +
-                '<div class="ui-stat-value" style="' + colorStyle + '">' + (opts.value || '—') + '</div>' +
-                '<div class="ui-stat-label">' + (opts.label || '') + '</div>' +
+                '<div>' +
+                '<div class="stat-val"' + colorStyle + '>' + (opts.value || '—') + '</div>' +
+                '<div class="stat-label">' + (opts.label || '') + '</div>' +
                 subtitleHtml +
                 '</div>' +
                 '</div>';
@@ -123,13 +123,13 @@
             opts = opts || {};
             var size = opts.size || 40;
             var initials = (opts.alt || '?').substring(0, 2).toUpperCase();
-            return '<div class="ui-avatar" style="width:' + size + 'px;height:' + size + 'px;' +
-                (opts.borderColor ? 'border-color:' + opts.borderColor + ';' : '') + '">' +
+            var sizeClass = size >= 60 ? 'avatar-lg' : '';
+            return '<div class="' + (sizeClass || 'flex-center') + '" style="width:' + size + 'px;height:' + size + 'px;">' +
                 (opts.src
-                    ? '<img src="' + opts.src + '" alt="' + (opts.alt || '') + '" class="ui-avatar-img"' +
+                    ? '<img src="' + opts.src + '" alt="' + (opts.alt || '') + '" class="avatar"' +
                       ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
-                      '<div class="ui-avatar-fallback" style="display:none;">' + initials + '</div>'
-                    : '<div class="ui-avatar-fallback">' + initials + '</div>') +
+                      '<div class="item-img-fallback" style="display:none;">' + initials + '</div>'
+                    : '<div class="item-img-fallback">' + initials + '</div>') +
                 '</div>';
         },
 
@@ -147,9 +147,9 @@
 
             var thead = '<thead><tr>';
             headers.forEach(function (h) {
-                var align = h.align || 'left';
-                var mobileClass = h.hideOnMobile ? ' ui-hide-mobile' : '';
-                thead += '<th class="ui-th' + mobileClass + '" style="text-align:' + align + ';">' + h.label + '</th>';
+                var alignClass = h.align === 'center' ? ' text-center' : (h.align === 'right' ? ' text-right' : '');
+                var mobileClass = h.hideOnMobile ? ' hide-mobile' : '';
+                thead += '<th class="ui-th' + mobileClass + alignClass + '">' + h.label + '</th>';
             });
             thead += '</tr></thead>';
 
@@ -159,9 +159,9 @@
                 // row is expected to be an array of cell HTML strings
                 if (Array.isArray(row)) {
                     row.forEach(function (cell, i) {
-                        var mobileClass = (headers[i] && headers[i].hideOnMobile) ? ' ui-hide-mobile' : '';
-                        var align = (headers[i] && headers[i].align) ? headers[i].align : 'left';
-                        tbody += '<td class="ui-td' + mobileClass + '" style="text-align:' + align + ';">' + cell + '</td>';
+                        var mobileClass = (headers[i] && headers[i].hideOnMobile) ? ' hide-mobile' : '';
+                        var alignClass = (headers[i] && headers[i].align === 'center') ? ' text-center' : ((headers[i] && headers[i].align === 'right') ? ' text-right' : '');
+                        tbody += '<td class="ui-td' + mobileClass + alignClass + '">' + cell + '</td>';
                     });
                 }
                 tbody += '</tr>';
@@ -180,8 +180,9 @@
         cardGrid: function (opts) {
             opts = opts || {};
             var minW = opts.minWidth || 140;
-            var cls = 'ui-card-grid' + (opts.cssClass ? ' ' + opts.cssClass : '');
-            return '<div class="' + cls + '" style="grid-template-columns:repeat(auto-fill,minmax(' + minW + 'px,1fr));">' +
+            var cls = 'ui-card-grid grid-auto' + (opts.cssClass ? ' ' + opts.cssClass : '');
+            var customGrid = minW !== 140 ? ' style="grid-template-columns:repeat(auto-fill,minmax(' + minW + 'px,1fr));"' : '';
+            return '<div class="' + cls + '"' + customGrid + '>' +
                 (opts.cards || []).join('') +
                 '</div>';
         },
@@ -206,10 +207,8 @@
          */
         button: function (opts) {
             opts = opts || {};
-            var variant = opts.variant || 'default';
-            var size = opts.size || 'md';
-            var cls = 'btn ui-btn ui-btn-' + variant + ' ui-btn-' + size;
-            var iconHtml = opts.icon ? '<span class="ui-btn-icon">' + opts.icon + '</span>' : '';
+            var cls = 'btn' + (opts.active ? ' btn-active' : '');
+            var iconHtml = opts.icon ? '<span>' + opts.icon + '</span> ' : '';
             return '<button class="' + cls + '"' +
                 (opts.onclick ? ' onclick="' + opts.onclick + '"' : '') +
                 (opts.id ? ' id="' + opts.id + '"' : '') +

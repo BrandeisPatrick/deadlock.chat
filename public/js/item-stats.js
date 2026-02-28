@@ -47,9 +47,9 @@ export async function initializeItemStats() {
     }
     
     container.innerHTML = `
-        <div style="text-align: center; padding: 2rem;">
-            <div class="spinner" style="margin: 0 auto 1rem;"></div>
-            <p style="color: var(--text-primary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Loading item statistics...</p>
+        <div class="ui-state-container">
+            <div class="spinner"></div>
+            <p class="ui-state-text">Loading item statistics...</p>
         </div>
     `;
     
@@ -71,10 +71,10 @@ export async function initializeItemStats() {
     } catch (error) {
         console.error('❌ [Item Stats] Error loading items:', error);
         container.innerHTML = `
-            <div style="text-align: center; padding: 2rem;">
-                <div style="font-size: 3rem; margin-bottom: 1rem;">❌</div>
-                <h3 style="margin-bottom: 0.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em;">Failed to Load Items</h3>
-                <p style="color: var(--text-secondary);">Unable to fetch item statistics.</p>
+            <div class="ui-state-container">
+                <div class="ui-state-icon">&#10060;</div>
+                <h3 class="ui-state-title">Failed to Load Items</h3>
+                <p class="ui-state-message">Unable to fetch item statistics.</p>
                 <button onclick="window.loadItemStats()" class="btn">Retry</button>
             </div>
         `;
@@ -555,14 +555,13 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
     let html = `
         <div>
             <!-- Filter Controls -->
-            <div class="item-stats-filters" style="margin-bottom: 1rem;">
-                <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; margin-bottom: 1rem;">
-                    <!-- Hero Filter -->
-                    <div style="flex: 0 0 auto; min-width: 120px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Hero</label>
+            <div class="item-stats-filters">
+                <div class="flex-wrap">
+                    <div class="filter-group">
+                        <label class="filter-label">Hero</label>
                         <select id="itemHeroFilter" class="form-input">
                             <option value="all">All Heroes</option>
-                            ${heroesData && heroesData.length > 0 ? 
+                            ${heroesData && heroesData.length > 0 ?
                                 heroesData
                                     .sort((a, b) => a.name.localeCompare(b.name))
                                     .map(hero => `<option value="${hero.id}" ${window.itemStatsState.heroFilter === hero.id.toString() ? 'selected' : ''}>${hero.name}</option>`)
@@ -571,10 +570,8 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                             }
                         </select>
                     </div>
-                    
-                    <!-- Category Filter -->
-                    <div style="flex: 0 0 auto; min-width: 120px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Category</label>
+                    <div class="filter-group">
+                        <label class="filter-label">Category</label>
                         <select id="itemCategoryFilter" class="form-input">
                             <option value="all">All Categories</option>
                             <option value="weapon" ${window.itemStatsState.categoryFilter === 'weapon' ? 'selected' : ''}>Weapon</option>
@@ -582,10 +579,8 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                             <option value="spirit" ${window.itemStatsState.categoryFilter === 'spirit' ? 'selected' : ''}>Spirit</option>
                         </select>
                     </div>
-                    
-                    <!-- Tier Filter -->
-                    <div style="flex: 0 0 auto; min-width: 120px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Tier</label>
+                    <div class="filter-group">
+                        <label class="filter-label">Tier</label>
                         <select id="itemTierFilter" class="form-input">
                             <option value="all">All Tiers</option>
                             <option value="1" ${window.itemStatsState.tierFilter === '1' ? 'selected' : ''}>Tier 1</option>
@@ -594,10 +589,8 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                             <option value="4" ${window.itemStatsState.tierFilter === '4' ? 'selected' : ''}>Tier 4</option>
                         </select>
                     </div>
-                    
-                    <!-- Sort By -->
-                    <div style="flex: 0 0 auto; min-width: 120px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Sort By</label>
+                    <div class="filter-group">
+                        <label class="filter-label">Sort By</label>
                         <select id="itemSortBy" class="form-input">
                             <option value="name" ${window.itemStatsState.sortBy === 'name' ? 'selected' : ''}>Name</option>
                             <option value="winrate" ${window.itemStatsState.sortBy === 'winrate' ? 'selected' : ''}>Win Rate</option>
@@ -605,118 +598,56 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                             <option value="pickrate" ${window.itemStatsState.sortBy === 'pickrate' ? 'selected' : ''}>Pick %</option>
                         </select>
                     </div>
-                    
-                    <!-- Sort Order -->
-                    <div style="flex: 0; min-width: 100px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Order</label>
-                        <button id="itemSortOrder" style="
-                            width: 100%;
-                            min-height: 44px;
-                            background: var(--primary);
-                            color: var(--secondary);
-                            border: 2px solid var(--secondary);
-                            padding: 0.75rem 1rem;
-                            font-weight: 800;
-                            text-transform: uppercase;
-                            letter-spacing: 0.1em;
-                            cursor: pointer;
-                            transition: all 0.3s var(--ease-out);
-                            font-size: 0.875rem;
-                            box-sizing: border-box;
-                        " onmouseover="this.style.background='var(--bg-card)'; this.style.borderColor='var(--accent)'" 
-                           onmouseout="this.style.background='var(--primary)'; this.style.borderColor='var(--secondary)'">
+                    <div class="filter-group">
+                        <label class="filter-label">Order</label>
+                        <button id="itemSortOrder" class="btn">
                             ${window.itemStatsState.sortOrder === 'desc' ? '↓ DESC' : '↑ ASC'}
                         </button>
                     </div>
-                    
-                    <!-- View Toggle -->
-                    <div style="flex: 0; min-width: 140px;">
-                        <label style="display: block; font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">View</label>
-                        <div class="item-view-controls" style="display: flex; gap: 0;">
-                            <button id="itemViewCards" style="
-                                flex: 1;
-                                min-height: 44px;
-                                background: ${window.itemStatsState.view === 'cards' ? 'var(--accent)' : 'var(--primary)'};
-                                color: ${window.itemStatsState.view === 'cards' ? 'var(--primary)' : 'var(--secondary)'};
-                                border: 2px solid var(--secondary);
-                                border-right: none;
-                                padding: 0.75rem 1rem;
-                                font-weight: 800;
-                                text-transform: uppercase;
-                                letter-spacing: 0.1em;
-                                cursor: pointer;
-                                transition: all 0.3s var(--ease-out);
-                                font-size: 0.875rem;
-                                box-sizing: border-box;
-                            " onmouseover="if('${window.itemStatsState.view}' !== 'cards') { this.style.background='var(--bg-card)'; }" 
-                               onmouseout="if('${window.itemStatsState.view}' !== 'cards') { this.style.background='var(--primary)'; }">
-                                CARDS
-                            </button>
-                            <button id="itemViewTable" style="
-                                flex: 1;
-                                min-height: 44px;
-                                background: ${window.itemStatsState.view === 'table' ? 'var(--accent)' : 'var(--primary)'};
-                                color: ${window.itemStatsState.view === 'table' ? 'var(--primary)' : 'var(--secondary)'};
-                                border: 2px solid var(--secondary);
-                                padding: 0.75rem 1rem;
-                                font-weight: 800;
-                                text-transform: uppercase;
-                                letter-spacing: 0.1em;
-                                cursor: pointer;
-                                transition: all 0.3s var(--ease-out);
-                                font-size: 0.875rem;
-                                box-sizing: border-box;
-                            " onmouseover="if('${window.itemStatsState.view}' !== 'table') { this.style.background='var(--bg-card)'; }" 
-                               onmouseout="if('${window.itemStatsState.view}' !== 'table') { this.style.background='var(--primary)'; }">
-                                TABLE
-                            </button>
+                    <div class="filter-group">
+                        <label class="filter-label">View</label>
+                        <div class="view-toggle">
+                            <button id="itemViewCards" class="btn ${window.itemStatsState.view === 'cards' ? 'btn-active' : ''}">CARDS</button>
+                            <button id="itemViewTable" class="btn ${window.itemStatsState.view === 'table' ? 'btn-active' : ''}">TABLE</button>
                         </div>
                     </div>
                 </div>
                 
                 <!-- Stats Summary -->
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; text-align: center;">
-                    <div style="padding: 0 1rem;">
-                        <div style="font-size: 1.5rem; font-weight: 900; color: var(--accent);">${filteredItems.length}</div>
-                        <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Showing</div>
+                <div class="stats-summary">
+                    <div>
+                        <div class="stat-val text-accent">${filteredItems.length}</div>
+                        <div class="stat-label">Showing</div>
                     </div>
-                    <div style="border-left: 2px solid var(--border); border-right: 2px solid var(--border); padding: 0 1rem;">
-                        <div style="font-size: 1.5rem; font-weight: 900; color: var(--secondary);">${items.length}</div>
-                        <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Total Items</div>
+                    <div>
+                        <div class="stat-val">${items.length}</div>
+                        <div class="stat-label">Total Items</div>
                     </div>
-                    <div style="padding: 0 1rem;">
-                        <div style="font-size: 1.5rem; font-weight: 900; color: var(--success);">${filteredItems.filter(i => i.hasData).length}</div>
-                        <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">With Stats</div>
+                    <div>
+                        <div class="stat-val text-success">${filteredItems.filter(i => i.hasData).length}</div>
+                        <div class="stat-label">With Stats</div>
                     </div>
                 </div>
             </div>
             
-            ${window.itemStatsState.view === 'cards' ? 
-                `<div class="item-cards-grid" style="
-                    display: grid;
-                    grid-template-columns: ${isMobileDevice() ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))'};
-                    gap: ${isMobileDevice() ? '0.5rem' : '1rem'};
-                    padding: ${isMobileDevice() ? '0.25rem' : '1rem'};
-                ">` :
-                `<div style="
-                    overflow-x: auto; 
-                    -webkit-overflow-scrolling: touch;
-                ">
+            ${window.itemStatsState.view === 'cards' ?
+                `<div class="ui-card-grid grid-auto" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));">` :
+                `<div class="ui-table-wrapper">
                     <table class="ui-data-table">
                         <thead>
                             <tr>
-                                <th class="ui-th" style="text-align: left;">#</th>
-                                <th class="ui-th" style="text-align: left;">Name</th>
-                                <th class="ui-th" style="text-align: center;">Tier</th>
-                                <th class="ui-th ui-hide-mobile" style="text-align: center;">Category</th>
-                                <th class="ui-th" style="text-align: center;">
+                                <th class="ui-th">#</th>
+                                <th class="ui-th">Name</th>
+                                <th class="ui-th text-center">Tier</th>
+                                <th class="ui-th hide-mobile text-center">Category</th>
+                                <th class="ui-th text-center">
                                     Win%${window.itemStatsState.heroFilter !== 'all' && heroesData ?
-                                        `<br><span style="font-size: 0.7rem; opacity: 0.8;">(as ${heroesData.find(h => h.id.toString() === window.itemStatsState.heroFilter)?.name || 'Hero'})</span>` :
+                                        `<br><span class="t-sm">(as ${heroesData.find(h => h.id.toString() === window.itemStatsState.heroFilter)?.name || 'Hero'})</span>` :
                                         ''
                                     }
                                 </th>
-                                <th class="ui-th" style="text-align: center;">Usage</th>
-                                <th class="ui-th ui-hide-mobile" style="text-align: center;">Pick %</th>
+                                <th class="ui-th text-center">Usage</th>
+                                <th class="ui-th hide-mobile text-center">Pick %</th>
                             </tr>
                         </thead>
                         <tbody>`
@@ -727,313 +658,90 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
         if (window.itemStatsState.view === 'cards') {
             // Card view
             html += `
-                <div class="item-card" style="
-                    background: var(--primary);
-                    border: 2px solid var(--secondary);
-                    border-radius: 0;
-                    padding: 1.5rem;
-                    transition: all 0.3s var(--ease-out);
-                    position: relative;
-                    overflow: hidden;
-                " onmouseover="this.style.borderWidth='4px'; this.style.borderColor='var(--accent)'; this.style.boxShadow='0 0 0 2px var(--accent)';" 
-                   onmouseout="this.style.borderWidth='2px'; this.style.borderColor='var(--secondary)'; this.style.boxShadow='none';">
-                    
+                <div class="item-card card-hover">
                     <!-- Card Header -->
-                    <div style="display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1rem;">
+                    <div class="flex-gap flex-start">
                         ${(item.imageOptimized || item.imageFallback) ? `
-                            <img 
-                                src="${item.imageOptimized || item.imageFallback}" 
-                                alt="${item.name}" 
-                                loading="lazy"
+                            <img src="${item.imageOptimized || item.imageFallback}" alt="${item.name}" loading="lazy"
                                 onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';"
-                                style="
-                                    width: 64px;
-                                    height: 64px;
-                                    border-radius: 0;
-                                    border: 2px solid var(--secondary);
-                                    background: var(--primary);
-                                    flex-shrink: 0;
-                                "
-                            />
-                            <div style="
-                                width: 64px;
-                                height: 64px;
-                                background: var(--primary);
-                                border: 2px solid var(--secondary);
-                                border-radius: 0;
-                                display: none;
-                                align-items: center;
-                                justify-content: center;
-                                font-size: 1.5rem;
-                                color: var(--text-secondary);
-                                flex-shrink: 0;
-                            ">🛡️</div>
+                                class="item-img">
+                            <div class="item-img item-img-fallback" style="display: none;">🛡️</div>
                         ` : `
-                            <div style="
-                                width: 64px;
-                                height: 64px;
-                                background: var(--primary);
-                                border: 2px solid var(--secondary);
-                                border-radius: 0;
-                                display: flex;
-                                align-items: center;
-                                justify-content: center;
-                                font-size: 1.5rem;
-                                color: var(--text-secondary);
-                                flex-shrink: 0;
-                            ">🛡️</div>
+                            <div class="item-img item-img-fallback">🛡️</div>
                         `}
-                        
-                        <div style="flex: 1; min-width: 0;">
-                            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-                                <span style="
-                                    background: var(--secondary);
-                                    color: var(--primary);
-                                    border: 2px solid var(--secondary);
-                                    padding: 0.25rem 0.5rem;
-                                    font-size: 0.75rem;
-                                    font-weight: 800;
-                                    text-transform: uppercase;
-                                    letter-spacing: 0.05em;
-                                    border-radius: 0;
-                                ">#${index + 1}</span>
-                                
-                                <div style="
-                                    background: var(--secondary);
-                                    color: var(--primary);
-                                    border: 2px solid ${tierColors[item.tier] || '#666'};
-                                    padding: 0.25rem 0.5rem;
-                                    font-weight: 800;
-                                    text-transform: uppercase;
-                                    letter-spacing: 0.05em;
-                                    font-size: 0.75rem;
-                                    border-radius: 0;
-                                ">T${item.tier}</div>
-                                
-                                <div style="
-                                    background: var(--secondary);
-                                    color: var(--primary);
-                                    border: 2px solid ${categoryColors[item.category] || '#666'};
-                                    padding: 0.25rem 0.75rem;
-                                    font-weight: 800;
-                                    font-size: 0.7rem;
-                                    border-radius: 0;
-                                    text-transform: uppercase;
-                                    letter-spacing: 0.05em;
-                                ">${item.category}</div>
+
+                        <div class="flex-fill">
+                            <div class="flex-gap">
+                                <span class="ui-badge">#${index + 1}</span>
+                                <span class="ui-badge" style="border-color: ${tierColors[item.tier] || '#666'};">T${item.tier}</span>
+                                <span class="ui-badge" style="border-color: ${categoryColors[item.category] || '#666'};">${item.category}</span>
                             </div>
-                            
-                            <h3 class="ui-name" style="
-                                font-size: 1.25rem;
-                                font-weight: 800;
-                                color: var(--text-primary);
-                                margin: 0 0 0.25rem 0;
-                                line-height: 1.2;
-                                text-transform: uppercase;
-                                letter-spacing: 0.05em;
-                            " title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</h3>
-                            
-                            <div style="
-                                font-size: 0.875rem;
-                                color: #fbbf24;
-                                font-weight: 600;
-                                display: flex;
-                                align-items: center;
-                                gap: 0.25rem;
-                            ">
-                                💰 ${item.cost.toLocaleString()} souls
-                            </div>
+                            <h3 class="t-lg truncate" title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</h3>
+                            <div class="cost">💰 ${item.cost.toLocaleString()} souls</div>
                         </div>
                     </div>
-                    
+
                     <!-- Card Stats -->
-                    <div style="
-                        display: grid;
-                        grid-template-columns: repeat(3, 1fr);
-                        gap: 1rem;
-                        margin-top: 1rem;
-                        padding-top: 1rem;
-                        border-top: 2px solid var(--secondary);
-                    ">
-                        <div style="text-align: center;">
-                            <div style="
-                                font-size: 1.5rem;
-                                font-weight: 800;
-                                color: ${item.winRate >= 52 ? '#22c55e' : item.winRate >= 48 ? '#fbbf24' : '#ef4444'};
-                                margin-bottom: 0.25rem;
-                            ">${item.winRate.toFixed(1)}%</div>
-                            <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Win Rate</div>
+                    <div class="card-stats grid-3 text-center">
+                        <div>
+                            <div class="stat-val" style="color: ${item.winRate >= 52 ? '#22c55e' : item.winRate >= 48 ? '#fbbf24' : '#ef4444'};">${item.winRate.toFixed(1)}%</div>
+                            <div class="stat-label">Win Rate</div>
                         </div>
-                        
-                        <div style="text-align: center;">
-                            <div style="
-                                font-size: 1.5rem;
-                                font-weight: 800;
-                                color: var(--text-primary);
-                                margin-bottom: 0.25rem;
-                            ">${item.usagePercent.toFixed(1)}%</div>
-                            <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Usage</div>
+                        <div>
+                            <div class="stat-val">${item.usagePercent.toFixed(1)}%</div>
+                            <div class="stat-label">Usage</div>
                         </div>
-                        
-                        <div style="text-align: center;">
-                            <div style="
-                                font-size: 1.5rem;
-                                font-weight: 800;
-                                color: var(--secondary);
-                                margin-bottom: 0.25rem;
-                            ">${item.usagePercent.toFixed(1)}%</div>
-                            <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Pick Rate</div>
+                        <div>
+                            <div class="stat-val">${item.usagePercent.toFixed(1)}%</div>
+                            <div class="stat-label">Pick Rate</div>
                         </div>
                     </div>
-                    
+
                     ${item.hasWinData && item.matches > 0 ? `
-                        <div style="
-                            margin-top: 1rem;
-                            padding-top: 1rem;
-                            border-top: 1px solid var(--border);
-                            font-size: 0.75rem;
-                            color: var(--text-secondary);
-                            text-align: center;
-                        ">
-                            Based on ${item.matches.toLocaleString()} matches
-                        </div>
+                        <div class="match-count">Based on ${item.matches.toLocaleString()} matches</div>
                     ` : ''}
                 </div>
             `;
         } else {
             // Table view
             html += `
-                <tr style="border-bottom: 2px solid var(--border); transition: all 0.3s var(--ease-out);" 
-                    onmouseover="this.style.background='var(--bg-card)'; this.style.borderColor='var(--accent)'" 
-                    onmouseout="this.style.background='transparent'; this.style.borderColor='var(--border)'">
-                    
-                    <td style="padding: 0.75rem; color: var(--text-secondary); font-weight: 600;">
-                        ${index + 1}
+                <tr class="ui-tr">
+                    <td class="ui-td muted t-bold">${index + 1}</td>
+                    <td class="ui-td">
+                        <div class="flex-gap">
+                            ${(item.imageOptimized || item.imageFallback) ? `
+                                <img src="${item.imageOptimized || item.imageFallback}" alt="${item.name}" loading="lazy"
+                                    onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="item-img-sm">
+                                <div class="item-img-sm item-img-fallback" style="display: none;">🛡️</div>
+                            ` : `
+                                <div class="item-img-sm item-img-fallback">🛡️</div>
+                            `}
+                            <div>
+                                <div class="t-md t-bold truncate" title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</div>
+                                <div class="t-sm">💰 ${item.cost.toLocaleString()}</div>
+                            </div>
+                        </div>
                     </td>
-                
-                <td style="padding: 0.75rem;">
-                    <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        ${(item.imageOptimized || item.imageFallback) ? `
-                            <img 
-                                src="${item.imageOptimized || item.imageFallback}" 
-                                alt="${item.name}" 
-                                loading="lazy"
-                                onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.style.display='flex';"
-                                style="
-                                    width: 40px;
-                                    height: 40px;
-                                    object-fit: contain;
-                                    border: 2px solid var(--secondary);
-                                    background: var(--primary);
-                                    border-radius: 0;
-                                ">
-                            <div style="
-                                width: 40px;
-                                height: 40px;
-                                background: var(--primary);
-                                border: 2px solid var(--secondary);
-                                border-radius: 0;
-                                display: none;
-                                align-items: center;
-                                justify-content: center;
-                                font-size: 1.2rem;
-                                color: var(--text-secondary);
-                            ">🛡️</div>
-                        ` : `
-                            <div style="
-                                width: 40px;
-                                height: 40px;
-                                background: var(--primary);
-                                border: 2px solid var(--secondary);
-                                border-radius: 0;
-                                display: flex;
-                                align-items: center;
-                                justify-content: center;
-                                font-size: 1.2rem;
-                                color: var(--text-secondary);
-                            ">🛡️</div>
-                        `}
-                        <div>
-                            <div class="ui-name" style="font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em;" title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</div>
-                            <div style="font-size: 0.7rem; color: #fbbf24; margin-top: 0.125rem;">💰 ${item.cost.toLocaleString()}</div>
-                        </div>
-                    </div>
-                </td>
-                
-                <td style="padding: 0.75rem; text-align: center;">
-                    <div style="
-                        background: var(--secondary);
-                        color: var(--primary);
-                        border: 2px solid ${tierColors[item.tier] || '#666'};
-                        padding: 0.25rem 0.5rem;
-                        font-weight: 800;
-                        text-transform: uppercase;
-                        letter-spacing: 0.05em;
-                        font-size: 0.8rem;
-                        border-radius: 0;
-                        display: inline-block;
-                        min-width: 40px;
-                    ">
-                        T${item.tier}
-                    </div>
-                </td>
-                
-                <td class="ui-hide-mobile" style="padding: 0.75rem; text-align: center;">
-                    <div style="
-                        background: var(--secondary);
-                        color: var(--primary);
-                        border: 2px solid ${categoryColors[item.category] || '#666'};
-                        padding: 0.25rem 0.75rem;
-                        font-weight: 800;
-                        font-size: 0.75rem;
-                        border-radius: 0;
-                        display: inline-block;
-                        text-transform: uppercase;
-                        letter-spacing: 0.05em;
-                    ">
-                        ${item.category}
-                    </div>
-                </td>
-                
-                <td style="padding: 0.75rem; text-align: center;">
-                    ${item.hasWinData && item.winRate > 0 ? `
-                        <div style="
-                            font-size: 1rem;
-                            font-weight: 700;
-                            color: ${item.winRate >= 52 ? '#22c55e' : item.winRate >= 48 ? '#fbbf24' : '#ef4444'};
-                        ">
-                            ${item.winRate.toFixed(1)}%
-                        </div>
-                    ` : `
-                        <span style="color: var(--text-secondary); font-style: italic;">-</span>
-                    `}
-                </td>
-                
-                <td style="padding: 0.75rem; text-align: center; font-weight: 600; color: var(--text-primary);">
-                    ${item.usage > 0 ? `
-                        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.25rem;">
-                            <span style="font-size: 1rem; font-weight: 700;">${item.usage.toLocaleString()}</span>
-                            <span style="font-size: 0.75rem; color: var(--text-secondary);">builds</span>
-                        </div>
-                    ` : `
-                        <span style="color: var(--text-secondary); font-style: italic;">-</span>
-                    `}
-                </td>
-                
-                <td class="ui-hide-mobile" style="padding: 0.75rem; text-align: center;">
-                    ${item.usagePercent > 0 ? `
-                        <div style="
-                            font-size: 0.875rem;
-                            font-weight: 600;
-                            color: ${item.usagePercent >= 10 ? '#22c55e' : item.usagePercent >= 5 ? '#fbbf24' : 'var(--text-secondary)'};
-                        ">
-                            ${item.usagePercent.toFixed(2)}%
-                        </div>
-                    ` : `
-                        <span style="color: var(--text-secondary); font-style: italic;">-</span>
-                    `}
-                </td>
-            </tr>
+                    <td class="ui-td text-center"><span class="ui-badge" style="border-color: ${tierColors[item.tier] || '#666'};">T${item.tier}</span></td>
+                    <td class="ui-td hide-mobile text-center"><span class="ui-badge" style="border-color: ${categoryColors[item.category] || '#666'};">${item.category}</span></td>
+                    <td class="ui-td text-center">
+                        ${item.hasWinData && item.winRate > 0 ? `
+                            <span class="t-bold" style="color: ${item.winRate >= 52 ? '#22c55e' : item.winRate >= 48 ? '#fbbf24' : '#ef4444'};">${item.winRate.toFixed(1)}%</span>
+                        ` : `<span class="muted">-</span>`}
+                    </td>
+                    <td class="ui-td text-center t-bold">
+                        ${item.usage > 0 ? `
+                            <div>${item.usage.toLocaleString()}</div>
+                            <div class="t-sm">builds</div>
+                        ` : `<span class="muted">-</span>`}
+                    </td>
+                    <td class="ui-td hide-mobile text-center">
+                        ${item.usagePercent > 0 ? `
+                            <span class="t-bold" style="color: ${item.usagePercent >= 10 ? '#22c55e' : item.usagePercent >= 5 ? '#fbbf24' : 'var(--text-secondary)'};">${item.usagePercent.toFixed(2)}%</span>
+                        ` : `<span class="muted">-</span>`}
+                    </td>
+                </tr>
             `;
         }
     });
@@ -1049,19 +757,19 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
     }
     
     html += `
-            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--bg-card); border: 1px solid var(--border); font-size: 0.875rem;">
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+            <div class="legend">
+                <div class="legend-grid">
                     <div>
-                        <strong style="color: var(--text-primary);">Legend:</strong>
-                        <div style="margin-top: 0.25rem; color: var(--text-secondary);">
+                        <strong>Legend:</strong>
+                        <div class="muted">
                             <div>• <span style="color: #22c55e;">Green</span> = High win rate (≥52%)</div>
                             <div>• <span style="color: #fbbf24;">Yellow</span> = Average (48-52%)</div>
-                            <div>• <span style="color: #ef4444;">Red</span> = Low win rate (<48%)</div>
+                            <div>• <span style="color: #ef4444;">Red</span> = Low win rate (&lt;48%)</div>
                         </div>
                     </div>
                     <div>
-                        <strong style="color: var(--text-primary);">Tiers:</strong>
-                        <div style="margin-top: 0.25rem; color: var(--text-secondary);">
+                        <strong>Tiers:</strong>
+                        <div class="muted">
                             <div>• T1 = Weapon items (500 souls)</div>
                             <div>• T2 = Vitality items (1,250+ souls)</div>
                             <div>• T3 = Spirit items (3,000+ souls)</div>
@@ -1091,9 +799,9 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
             
             // Show loading state
             container.innerHTML = `
-                <div style="text-align: center; padding: 2rem;">
-                    <div class="spinner" style="margin: 0 auto 1rem;"></div>
-                    <p style="color: var(--text-primary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Loading hero-specific statistics...</p>
+                <div class="ui-state-container">
+                    <div class="spinner"></div>
+                    <p class="ui-state-text">Loading hero-specific statistics...</p>
                 </div>
             `;
             

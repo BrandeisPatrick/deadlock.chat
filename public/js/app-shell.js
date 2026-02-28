@@ -32,19 +32,7 @@ function showSectionLoadingOverlay() {
                 <p>Loading data...</p>
             </div>
         `;
-        overlay.style.cssText = `
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.9);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-            animation: fadeIn 0.2s ease-out;
-        `;
+        overlay.className = 'loading-overlay';
         document.body.appendChild(overlay);
     }
     overlay.style.display = 'flex';
@@ -190,9 +178,9 @@ async function initializeSection(sectionId) {
                     const container = document.getElementById('item-stats-container');
                     if (container) {
                         container.innerHTML = `
-                            <div style="text-align: center; padding: 2rem;">
-                                <div style="font-size: 3rem;">❌</div>
-                                <p>Failed to load item statistics</p>
+                            <div class="ui-state-container">
+                                <div class="ui-state-icon">&#10060;</div>
+                                <p class="ui-state-message">Failed to load item statistics</p>
                             </div>
                         `;
                     }
@@ -482,47 +470,23 @@ class SavedProfilesManager {
         
         if (profiles.length === 0) {
             profileMenu.innerHTML = `
-                <div class="dropdown-option profile-option" data-value="" style="
-                    padding: var(--space-md);
-                    border-bottom: 1px solid var(--border);
-                    cursor: pointer;
-                    color: var(--text-secondary);
-                    font-style: italic;
-                ">
+                <div class="dropdown-option profile-option muted" data-value="">
                     <span>No saved profiles</span>
                 </div>
             `;
             return;
         }
-        
+
         const optionsHTML = profiles.map(profile => {
             const initials = this.getInitials(profile.name);
             const lastUsed = new Date(profile.lastUsed).toLocaleDateString();
-            
+
             return `
-                <div class="dropdown-option profile-option" data-value="${profile.id}" style="
-                    padding: var(--space-md);
-                    border-bottom: 1px solid var(--border);
-                    cursor: pointer;
-                    display: flex;
-                    align-items: center;
-                    gap: 0.75rem;
-                    transition: all 0.3s;
-                " onmouseover="this.style.background='var(--bg-card)'; this.style.borderColor='var(--accent)';"
-                   onmouseout="this.style.background='transparent'; this.style.borderColor='var(--border)';">
-                    <div style="
-                        width: 32px;
-                        height: 32px;
-                        border: 2px solid var(--secondary);
-                        display: flex;
-                        align-items: center;
-                        justify-content: center;
-                        font-weight: 800;
-                        font-size: 0.875rem;
-                    ">${initials}</div>
-                    <div style="flex: 1;">
-                        <div style="font-weight: 700; font-size: var(--font-size-small);">${profile.name}</div>
-                        <div style="color: var(--text-secondary); font-size: var(--font-size-micro);">Last used: ${lastUsed}</div>
+                <div class="dropdown-option profile-option flex-gap" data-value="${profile.id}">
+                    <div class="profile-avatar">${initials}</div>
+                    <div>
+                        <div class="t-md t-bold">${profile.name}</div>
+                        <div class="t-sm">Last used: ${lastUsed}</div>
                     </div>
                 </div>
             `;
@@ -748,12 +712,10 @@ window.toggleMatchView = function(viewType) {
         }
         // Update fallback buttons
         if (fallbackCardBtn && fallbackTableBtn) {
-            fallbackCardBtn.style.background = 'var(--secondary)';
-            fallbackCardBtn.style.color = 'var(--primary)';
-            fallbackTableBtn.style.background = 'var(--primary)';
-            fallbackTableBtn.style.color = 'var(--secondary)';
+            fallbackCardBtn.classList.add('btn-active');
+            fallbackTableBtn.classList.remove('btn-active');
         }
-        
+
         // Re-render as cards if we have matches
         if (playerSearch && playerSearch.currentMatches) {
             playerSearch.renderMatchesAsCards(playerSearch.currentMatches);
@@ -768,10 +730,8 @@ window.toggleMatchView = function(viewType) {
         }
         // Update fallback buttons
         if (fallbackCardBtn && fallbackTableBtn) {
-            fallbackTableBtn.style.background = 'var(--secondary)';
-            fallbackTableBtn.style.color = 'var(--primary)';
-            fallbackCardBtn.style.background = 'var(--primary)';
-            fallbackCardBtn.style.color = 'var(--secondary)';
+            fallbackTableBtn.classList.add('btn-active');
+            fallbackCardBtn.classList.remove('btn-active');
         }
         
         // Re-render as table if we have matches
@@ -823,9 +783,9 @@ window.handleMatchFromTab = async function(matchId) {
         if (results) {
             results.innerHTML = `
                 <div class="result-item error">
-                    <h4>❌ Failed to Load Match</h4>
-                    <p style="color: var(--text-secondary);">Match ID: ${matchId}</p>
-                    <p style="color: var(--error); margin-top: 1rem;">
+                    <h4>&#10060; Failed to Load Match</h4>
+                    <p class="muted">Match ID: ${matchId}</p>
+                    <p class="text-error">
                         ${error.message || 'Unable to fetch match data. Please try again.'}
                     </p>
                 </div>
@@ -847,8 +807,8 @@ async function searchPlayer() {
     if (!playerSearch) {
         results.innerHTML = `
             <div class="result-item">
-                <h4>❌ Player Search Service Unavailable</h4>
-                <p style="color: var(--text-secondary);">Player search module failed to initialize. Please refresh the page.</p>
+                <h4>&#10060; Player Search Service Unavailable</h4>
+                <p class="muted">Player search module failed to initialize. Please refresh the page.</p>
             </div>
         `;
         return;
@@ -894,14 +854,14 @@ async function searchPlayer() {
         
         results.innerHTML = `
             <div class="result-item">
-                <h4 style="color: var(--error);">❌ Player Search Failed</h4>
-                <p style="color: var(--text-secondary);">Search query: ${input.value}</p>
-                <p style="color: var(--text-secondary); margin-top: 1rem;">
+                <h4 class="text-error">&#10060; Player Search Failed</h4>
+                <p class="muted">Search query: ${input.value}</p>
+                <p class="muted">
                     ${error.message || 'Unable to find player. Please check the Steam profile URL or player name and try again.'}
                 </p>
-                <div style="margin-top: 1rem; padding: 0.75rem; background: var(--bg-card); border: 1px solid var(--border);">
-                    <div style="font-weight: 700; margin-bottom: 0.5rem;">💡 Tips:</div>
-                    <ul style="margin: 0; padding-left: 1rem; font-size: 0.875rem; color: var(--text-secondary);">
+                <div class="tips-box">
+                    <div class="t-bold">💡 Tips:</div>
+                    <ul>
                         <li>Use the full Steam profile URL (e.g., https://steamcommunity.com/profiles/...)</li>
                         <li>Check if the Steam profile is public</li>
                         <li>Try using the Steam vanity URL (e.g., https://steamcommunity.com/id/username)</li>
@@ -980,9 +940,9 @@ async function performMatchSearch(matchId, results) {
         console.error('Error fetching match data:', error);
         results.innerHTML = `
             <div class="result-item error">
-                <h4>❌ Failed to Load Match</h4>
-                <p style="color: var(--text-secondary);">Match ID: ${matchId}</p>
-                <p style="color: var(--error); margin-top: 1rem;">
+                <h4>&#10060; Failed to Load Match</h4>
+                <p class="muted">Match ID: ${matchId}</p>
+                <p class="text-error">
                     ${error.message || 'Unable to fetch match data. Please check the match ID and try again.'}
                 </p>
             </div>

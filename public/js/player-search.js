@@ -882,70 +882,57 @@ class PlayerSearch {
         
         return `
             <!-- Player Info Card -->
-            <div class="result-item" id="playerInfoCard" style="margin-bottom: var(--space-lg);">
-                <div style="display: flex; gap: var(--space-lg); margin-bottom: var(--space-lg);">
-                    <div style="position: relative; width: 80px; height: 80px;">
-                        <img src="${steamProfile.avatarfull || steamProfile.avatarmedium || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgdmlld0JveD0iMCAwIDEwMCAxMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiBmaWxsPSIjMUUyOTNCIi8+CjxjaXJjbGUgY3g9IjUwIiBjeT0iMzUiIHI9IjE1IiBmaWxsPSIjNjQ3NDhCIi8+CjxlbGxpcHNlIGN4PSI1MCIgY3k9Ijc1IiByeD0iMjUiIHJ5PSIyMCIgZmlsbD0iIzY0NzQ4QiIvPgo8L3N2Zz4='}" 
-                             alt="Player Avatar" style="width: 100%; height: 100%; border: 2px solid var(--accent);">
+            <div class="result-item" id="playerInfoCard">
+                <div class="flex-gap-lg">
+                    <div class="avatar-lg">
+                        <img src="${steamProfile.avatarfull || steamProfile.avatarmedium || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgdmlld0JveD0iMCAwIDEwMCAxMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiBmaWxsPSIjMUUyOTNCIi8+CjxjaXJjbGUgY3g9IjUwIiBjeT0iMzUiIHI9IjE1IiBmaWxsPSIjNjQ3NDhCIi8+CjxlbGxpcHNlIGN4PSI1MCIgY3k9Ijc1IiByeD0iMjUiIHJ5PSIyMCIgZmlsbD0iIzY0NzQ4QiIvPgo8L3N2Zz4='}"
+                             alt="Player Avatar" class="avatar">
                     </div>
-                    <div style="flex: 1;">
-                        <h4 class="player-name" style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 var(--space-sm) 0;" title="${steamProfile.personaname || 'Unknown Player'}">${window.truncatePlayerName ? window.truncatePlayerName(steamProfile.personaname || 'Unknown Player', 20) : (steamProfile.personaname || 'Unknown Player')}</h4>
-                        <p style="font-family: var(--font-mono); opacity: 0.8; margin: 0;">Steam ID: ${String(playerData.steamId64 || playerData.steamid || '').substring(0, 16)}...</p>
-                        <a href="https://steamcommunity.com/profiles/${playerData.steamId64 || playerData.steamid}" target="_blank" 
-                           style="color: var(--accent); text-decoration: none; font-family: var(--font-mono); font-size: 0.875rem;">🔗 VIEW STEAM PROFILE</a>
+                    <div>
+                        <h4 class="t-lg truncate" title="${steamProfile.personaname || 'Unknown Player'}">${window.truncatePlayerName ? window.truncatePlayerName(steamProfile.personaname || 'Unknown Player', 20) : (steamProfile.personaname || 'Unknown Player')}</h4>
+                        <p class="t-mono">Steam ID: ${String(playerData.steamId64 || playerData.steamid || '').substring(0, 16)}...</p>
+                        <a href="https://steamcommunity.com/profiles/${playerData.steamId64 || playerData.steamid}" target="_blank" class="steam-link">🔗 VIEW STEAM PROFILE</a>
                     </div>
-                    <div style="text-align: center;">
-                        <div style="font-size: 2rem; font-weight: 800; color: var(--accent);">${matchHistory.totalMatches || 0}</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.875rem; opacity: 0.8; text-transform: uppercase;">Total Matches</div>
+                    <div class="text-center">
+                        <div class="stat-val text-accent">${matchHistory.totalMatches || 0}</div>
+                        <div class="stat-label t-mono">Total Matches</div>
                     </div>
                 </div>
-                
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-md);">
-                    <div style="background: var(--primary); border: 2px solid var(--secondary); padding: var(--space-md);">
-                        <div style="font-size: 1.25rem; font-weight: 800; text-transform: uppercase;">${stats.winRate || 0}%</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.875rem; opacity: 0.8;">Win Rate</div>
+
+                <div class="grid-auto">
+                    <div class="card">
+                        <div class="stat-val">${stats.winRate || 0}%</div>
+                        <div class="stat-label t-mono">Win Rate</div>
                     </div>
-                    <div style="background: var(--primary); border: 2px solid var(--secondary); padding: var(--space-md);">
-                        <div style="font-size: 1.25rem; font-weight: 800; text-transform: uppercase;">${stats.averageKDA || 0}</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.875rem; opacity: 0.8;">Avg KDA</div>
+                    <div class="card">
+                        <div class="stat-val">${stats.averageKDA || 0}</div>
+                        <div class="stat-label t-mono">Avg KDA</div>
                     </div>
-                    <div style="background: var(--primary); border: 2px solid var(--secondary); padding: var(--space-md);">
-                        <div style="font-size: 1.25rem; font-weight: 800; text-transform: uppercase;">${stats.averageKills || 0}/${stats.averageDeaths || 0}/${stats.averageAssists || 0}</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.875rem; opacity: 0.8;">K/D/A Ratio</div>
+                    <div class="card">
+                        <div class="stat-val">${stats.averageKills || 0}/${stats.averageDeaths || 0}/${stats.averageAssists || 0}</div>
+                        <div class="stat-label t-mono">K/D/A Ratio</div>
                     </div>
                 </div>
             </div>
             
             <!-- Match History Section -->
             <div class="result-item" id="playerSearchResults">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-lg);">
-                    <h4 style="font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 0;">
+                <div class="flex-between">
+                    <h4 class="t-lg">
                         Recent Matches
-                        <span style="background: var(--accent); color: var(--primary); padding: 4px 8px; font-size: 0.75rem; margin-left: var(--space-sm); font-weight: 800;">
-                            ${matches.length}
-                        </span>
+                        <span class="ui-badge btn-active">${matches.length}</span>
                     </h4>
-                    <div style="display: flex; gap: 2px;">
-                        <button onclick="toggleMatchView('card')" 
-                                style="background: var(--secondary); color: var(--primary); border: 2px solid var(--secondary); padding: var(--space-sm) var(--space-md); cursor: pointer; font-weight: 800; text-transform: uppercase; font-size: 0.75rem;"
-                                onmouseover="this.style.boxShadow='0 0 0 2px var(--accent)'; this.style.borderColor='var(--accent)';"
-                                onmouseout="this.style.boxShadow=''; this.style.borderColor='var(--secondary)';">
-                            CARD VIEW
-                        </button>
-                        <button onclick="toggleMatchView('table')" 
-                                style="background: var(--primary); border: 2px solid var(--secondary); color: var(--secondary); padding: var(--space-sm) var(--space-md); cursor: pointer; font-weight: 800; text-transform: uppercase; font-size: 0.75rem;"
-                                onmouseover="this.style.boxShadow='0 0 0 2px var(--accent)'; this.style.borderColor='var(--accent)';"
-                                onmouseout="this.style.boxShadow=''; this.style.borderColor='var(--secondary)';">
-                            TABLE VIEW
-                        </button>
+                    <div class="view-toggle">
+                        <button onclick="toggleMatchView('card')" class="btn btn-active">CARD VIEW</button>
+                        <button onclick="toggleMatchView('table')" class="btn">TABLE VIEW</button>
                     </div>
                 </div>
-                
+
                 <div id="matchTabsWrapper" class="match-tabs-wrapper card-view">
-                    ${matches.length > 0 ? 
+                    ${matches.length > 0 ?
                         matches.map((match, index) => this.createSimpleMatchCard(match, index)).join('')
                     : `
-                        <div style="text-align: center; padding: var(--space-xl); font-family: var(--font-mono); opacity: 0.8;">
+                        <div class="ui-state-container t-mono">
                             <p>NO RECENT MATCHES FOUND FOR THIS PLAYER.</p>
                         </div>
                     `}
@@ -965,29 +952,23 @@ class PlayerSearch {
         const isWin = match.result === 'win';
         
         return `
-            <div style="background: var(--primary); border: 2px solid var(--secondary); padding: var(--space-md); cursor: pointer; transition: all 0.3s var(--ease-out); position: relative;" 
-                 onmouseover="this.style.borderWidth='4px'; this.style.transform='translateX(4px)'; this.style.boxShadow='0 0 0 2px var(--secondary)';" 
-                 onmouseout="this.style.borderWidth='2px'; this.style.transform=''; this.style.boxShadow='';"
+            <div class="match-card-simple"
                  onclick="if(window.handleMatchFromTab) window.handleMatchFromTab('${match.matchId}')">
-                
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
+                <div class="flex-between">
                     <div>
-                        <h4 style="font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; color: ${isWin ? 'var(--accent)' : 'var(--secondary)'};">${match.heroName || 'UNKNOWN'}</h4>
-                        <p style="font-family: var(--font-mono); opacity: 0.8; margin: 0; font-size: 0.75rem;">${dateStr} ${timeStr}</p>
+                        <h4 class="t-lg" style="color: ${isWin ? 'var(--accent)' : 'var(--secondary)'};">${match.heroName || 'UNKNOWN'}</h4>
+                        <p class="t-sm t-mono">${dateStr} ${timeStr}</p>
                     </div>
-                    <div style="background: ${isWin ? 'var(--accent)' : 'var(--secondary)'}; color: var(--primary); padding: 4px 8px; font-weight: 800; font-size: 0.75rem;">
-                        ${isWin ? '✓ WIN' : '✗ LOSS'}
-                    </div>
+                    <span class="ui-badge" style="background: ${isWin ? 'var(--accent)' : 'var(--secondary)'};">${isWin ? '✓ WIN' : '✗ LOSS'}</span>
                 </div>
-                
-                <div style="border-top: 2px solid var(--secondary); padding-top: var(--space-sm); display: flex; justify-content: space-between;">
+                <div class="border-top flex-between">
                     <div>
-                        <p style="font-family: var(--font-mono); opacity: 0.8; margin: 0; font-size: 0.75rem; text-transform: uppercase;">K/D/A</p>
-                        <div style="font-weight: 800; font-size: 1.125rem; text-transform: uppercase;">${kda}</div>
+                        <p class="t-sm t-mono">K/D/A</p>
+                        <div class="t-lg">${kda}</div>
                     </div>
-                    <div style="text-align: right;">
-                        <p style="font-family: var(--font-mono); opacity: 0.8; margin: 0; font-size: 0.75rem; text-transform: uppercase;">Match ID</p>
-                        <div style="font-family: var(--font-mono); font-size: 0.875rem;">${String(match.matchId).substring(0, 8)}...</div>
+                    <div class="text-right">
+                        <p class="t-sm t-mono">Match ID</p>
+                        <div class="t-mono t-md">${String(match.matchId).substring(0, 8)}...</div>
                     </div>
                 </div>
             </div>
