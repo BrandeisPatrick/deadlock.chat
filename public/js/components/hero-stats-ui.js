@@ -30,39 +30,37 @@ class HeroStatsUI {
      * Render loading state
      */
     renderLoading() {
-        return `
-            <div style="text-align: center; padding: 2rem;">
-                <div class="spinner" style="margin: 0 auto 1rem;"></div>
-                <p style="color: var(--text-primary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Loading all heroes and analytics data...</p>
-            </div>
-        `;
+        if (window.UIComponents) {
+            return window.UIComponents.loading('Loading all heroes and analytics data...');
+        }
+        return `<div class="ui-state-container"><div class="spinner" style="margin:0 auto 1rem;"></div><p class="ui-state-text">Loading all heroes and analytics data...</p></div>`;
     }
 
     /**
      * Render error state
      */
     renderError(error) {
-        return `
-            <div style="text-align: center; padding: 2rem;">
-                <div style="font-size: 3rem; margin-bottom: 1rem;">❌</div>
-                <h3 style="margin-bottom: 0.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em;">Failed to Load Heroes</h3>
-                <p style="color: var(--text-secondary);">${error.message}</p>
-                <button onclick="window.retryHeroStats()" class="btn">Retry</button>
-            </div>
-        `;
+        if (window.UIComponents) {
+            return window.UIComponents.error({ title: 'Failed to Load Heroes', message: error.message, onRetry: 'window.retryHeroStats()' });
+        }
+        return `<div class="ui-state-container"><div class="ui-state-icon">&#10060;</div><h3 class="ui-state-title">Failed to Load Heroes</h3><p class="ui-state-message">${error.message}</p><button onclick="window.retryHeroStats()" class="btn">Retry</button></div>`;
     }
 
     /**
      * Render empty state
      */
     renderEmpty() {
-        return `
-            <div style="text-align: center; padding: 2rem;">
-                <div style="font-size: 3rem; margin-bottom: 1rem;">🦸</div>
-                <h3 style="font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em;">No Hero Data Available</h3>
-                <p style="color: var(--text-secondary);">Hero statistics will appear here once data is loaded.</p>
-            </div>
-        `;
+        if (window.UIComponents) {
+            return window.UIComponents.empty({ icon: '&#129464;', title: 'No Hero Data Available', message: 'Hero statistics will appear here once data is loaded.' });
+        }
+        return `<div class="ui-state-container"><div class="ui-state-icon">&#129464;</div><h3 class="ui-state-title">No Hero Data Available</h3><p class="ui-state-message">Hero statistics will appear here once data is loaded.</p></div>`;
+    }
+
+    /**
+     * Get display name — abbreviates on mobile
+     */
+    getDisplayName(name) {
+        return window.abbreviateName ? window.abbreviateName(name) : (name || 'Unknown');
     }
 
     /**
@@ -96,17 +94,16 @@ class HeroStatsUI {
      */
     renderCardView(heroes) {
         const cards = heroes.map(hero => this.renderHeroCard(hero)).join('');
-        
+        const isMobile = window.isMobileViewport ? window.isMobileViewport() : window.innerWidth <= 768;
+        const minCard = isMobile ? '120px' : '150px';
+        const gap = isMobile ? '0.5rem' : '1rem';
+        const pad = isMobile ? '0.5rem' : '1rem';
+
         return `
-            <div style="
-                display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-                gap: 1rem;
-                padding: 1rem;
-                overflow-y: auto;
-                max-height: none;
-                width: 100%;
-                box-sizing: border-box;
+            <div class="ui-card-grid" style="
+                grid-template-columns: repeat(auto-fill, minmax(${minCard}, 1fr));
+                gap: ${gap};
+                padding: ${pad};
             ">
                 ${cards}
             </div>
@@ -175,7 +172,7 @@ class HeroStatsUI {
                                 url('${imageUrl}') center/cover;
                     position: relative;
                 ">
-                    <div style="
+                    <div class="hero-name" style="
                         position: absolute;
                         bottom: 0.5rem;
                         left: 0.5rem;
@@ -183,7 +180,10 @@ class HeroStatsUI {
                         color: white;
                         font-weight: bold;
                         text-shadow: 0 2px 4px rgba(0,0,0,0.8);
-                    ">${hero.name}</div>
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        white-space: nowrap;
+                    " title="${hero.name}">${this.getDisplayName(hero.name)}</div>
                 </div>
                 
                 <!-- Stats -->
@@ -216,20 +216,21 @@ class HeroStatsUI {
      */
     renderTableView(heroes) {
         const rows = heroes.map((hero, index) => this.renderHeroRow(hero, index + 1)).join('');
-        
+        const thStyle = 'padding: 0.625rem 0.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.8125rem; white-space: nowrap;';
+
         return `
-            <div style="overflow-x: auto; border: 2px solid var(--secondary); border-radius: 0;">
-                <table style="width: 100%; border-collapse: collapse; background: var(--primary);">
+            <div class="ui-table-wrapper">
+                <table class="ui-data-table">
                     <thead>
-                        <tr style="border-bottom: 2px solid var(--secondary); background: var(--secondary); color: var(--primary);">
-                            <th style="text-align: left; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">#</th>
-                            <th style="text-align: left; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Hero</th>
-                            <th style="text-align: center; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Tier</th>
-                            <th style="text-align: right; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Win Rate</th>
-                            <th style="text-align: right; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Pick Rate</th>
-                            <th style="text-align: right; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Matches</th>
-                            <th style="text-align: center; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">K/D/A</th>
-                            <th style="text-align: right; padding: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">KDA</th>
+                        <tr>
+                            <th class="ui-th" style="text-align: left;">#</th>
+                            <th class="ui-th" style="text-align: left;">Hero</th>
+                            <th class="ui-th" style="text-align: center;">Tier</th>
+                            <th class="ui-th" style="text-align: right;">Win%</th>
+                            <th class="ui-th ui-hide-mobile" style="text-align: right;">Pick%</th>
+                            <th class="ui-th ui-hide-mobile" style="text-align: right;">Matches</th>
+                            <th class="ui-th" style="text-align: center;">K/D/A</th>
+                            <th class="ui-th" style="text-align: right;">KDA</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -246,58 +247,46 @@ class HeroStatsUI {
     renderHeroRow(hero, rank) {
         const tierColor = this.getTierColor(hero.tier);
         const imageUrl = this.getHeroImageUrl(hero);
-        
+        const isMobile = window.isMobileViewport ? window.isMobileViewport() : window.innerWidth <= 768;
+        const imgSize = isMobile ? 28 : 40;
+        const displayName = this.getDisplayName(hero.name);
+
         return `
-            <tr style="border-bottom: 2px solid var(--border); transition: all 0.3s var(--ease-out);"
-                onmouseover="this.style.background='var(--bg-card)'; this.style.borderColor='var(--accent)'"
-                onmouseout="this.style.background='transparent'; this.style.borderColor='var(--border)'">
-                
-                <td style="padding: 1rem; color: var(--text-secondary); font-weight: 600;">${rank}</td>
-                
-                <td style="padding: 1rem;">
-                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <tr class="ui-tr">
+                <td class="ui-td" style="color: var(--text-secondary); font-weight: 600;">${rank}</td>
+
+                <td class="ui-td">
+                    <div style="display: flex; align-items: center; gap: ${isMobile ? '0.375rem' : '0.75rem'};">
                         <img src="${imageUrl}" alt="${hero.name}" style="
-                            width: 40px;
-                            height: 40px;
+                            width: ${imgSize}px; height: ${imgSize}px;
                             border: 2px solid var(--secondary);
-                            border-radius: 0;
-                            object-fit: cover;
+                            object-fit: cover; flex-shrink: 0;
                         ">
-                        <span style="font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">${hero.name}</span>
+                        <span class="ui-name hero-name" style="font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;" title="${hero.name}">${displayName}</span>
                     </div>
                 </td>
-                
-                <td style="padding: 1rem; text-align: center;">
-                    <span style="
-                        background: var(--secondary);
-                        color: var(--primary);
-                        border: 2px solid ${tierColor};
-                        padding: 0.25rem 0.5rem;
-                        border-radius: 0;
-                        font-weight: 800;
-                        text-transform: uppercase;
-                        letter-spacing: 0.05em;
-                        font-size: 0.875rem;
-                    ">${hero.tier}</span>
+
+                <td class="ui-td" style="text-align: center;">
+                    <span class="ui-badge" style="border-color: ${tierColor}; font-size: ${isMobile ? '0.75rem' : '0.875rem'};">${hero.tier}</span>
                 </td>
-                
-                <td style="padding: 1rem; text-align: right; color: ${this.getWinRateColor(hero.winRate)}; font-weight: 800;">
+
+                <td class="ui-td" style="text-align: right; color: ${this.getWinRateColor(hero.winRate)}; font-weight: 800;">
                     ${hero.winRate.toFixed(1)}%
                 </td>
-                
-                <td style="padding: 1rem; text-align: right; font-weight: 600;">
+
+                <td class="ui-td ui-hide-mobile" style="text-align: right; font-weight: 600;">
                     ${hero.pickRate.toFixed(1)}%
                 </td>
-                
-                <td style="padding: 1rem; text-align: right; font-weight: 600;">
+
+                <td class="ui-td ui-hide-mobile" style="text-align: right; font-weight: 600;">
                     ${this.formatNumber(hero.matches)}
                 </td>
-                
-                <td style="padding: 1rem; text-align: center; color: var(--text-secondary); font-family: var(--font-mono);">
+
+                <td class="ui-td" style="text-align: center; color: var(--text-secondary); font-family: var(--font-mono);">
                     ${hero.kda.kills}/${hero.kda.deaths}/${hero.kda.assists}
                 </td>
-                
-                <td style="padding: 1rem; text-align: right; font-weight: 700;">
+
+                <td class="ui-td" style="text-align: right; font-weight: 700;">
                     ${hero.kda.ratio.toFixed(2)}
                 </td>
             </tr>

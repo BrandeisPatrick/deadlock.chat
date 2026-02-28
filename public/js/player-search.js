@@ -538,7 +538,7 @@ class PlayerSearch {
                 </td>
                 <td class="table-cell-hero">
                     <div class="hero-cell" style="--hero-color: ${matchData.heroColor}">
-                        <span class="hero-name">${matchData.heroName || 'Unknown'}</span>
+                        <span class="hero-name" title="${matchData.heroName || 'Unknown'}">${window.abbreviateName ? window.abbreviateName(matchData.heroName || 'Unknown') : (matchData.heroName || 'Unknown')}</span>
                     </div>
                 </td>
                 <td class="table-cell-kda">
@@ -600,7 +600,7 @@ class PlayerSearch {
                             `}
                         </div>
                         <div class="hero-details">
-                            <div class="hero-name-enhanced">${matchData.heroName || 'Unknown'}</div>
+                            <div class="hero-name-enhanced" title="${matchData.heroName || 'Unknown'}">${window.abbreviateName ? window.abbreviateName(matchData.heroName || 'Unknown') : (matchData.heroName || 'Unknown')}</div>
                             <div class="match-time-enhanced">
                                 <svg class="time-icon" width="12" height="12" viewBox="0 0 12 12" fill="none">
                                     <circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1"/>
@@ -694,7 +694,7 @@ class PlayerSearch {
                 </div>
                 <div class="player-details-section">
                     <div class="player-name-group">
-                        <h3 class="player-name">${steamProfile.personaname || 'Unknown Player'}</h3>
+                        <h3 class="player-name" title="${steamProfile.personaname || 'Unknown Player'}">${window.truncatePlayerName ? window.truncatePlayerName(steamProfile.personaname || 'Unknown Player', 20) : (steamProfile.personaname || 'Unknown Player')}</h3>
                         <div class="player-badges">
                             <span class="badge badge-steam">Steam Player</span>
                         </div>
@@ -889,7 +889,7 @@ class PlayerSearch {
                              alt="Player Avatar" style="width: 100%; height: 100%; border: 2px solid var(--accent);">
                     </div>
                     <div style="flex: 1;">
-                        <h4 style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 var(--space-sm) 0;">${steamProfile.personaname || 'Unknown Player'}</h4>
+                        <h4 class="player-name" style="font-size: 1.5rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 var(--space-sm) 0;" title="${steamProfile.personaname || 'Unknown Player'}">${window.truncatePlayerName ? window.truncatePlayerName(steamProfile.personaname || 'Unknown Player', 20) : (steamProfile.personaname || 'Unknown Player')}</h4>
                         <p style="font-family: var(--font-mono); opacity: 0.8; margin: 0;">Steam ID: ${String(playerData.steamId64 || playerData.steamid || '').substring(0, 16)}...</p>
                         <a href="https://steamcommunity.com/profiles/${playerData.steamId64 || playerData.steamid}" target="_blank" 
                            style="color: var(--accent); text-decoration: none; font-family: var(--font-mono); font-size: 0.875rem;">🔗 VIEW STEAM PROFILE</a>

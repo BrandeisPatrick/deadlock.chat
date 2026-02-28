@@ -702,21 +702,21 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                     overflow-x: auto; 
                     -webkit-overflow-scrolling: touch;
                 ">
-                    <table style="width: 100%; border-collapse: collapse; background: var(--primary); border: 2px solid var(--secondary);">
+                    <table class="ui-data-table">
                         <thead>
-                            <tr style="background: var(--secondary); color: var(--primary);">
-                                <th style="padding: 1rem; text-align: left; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">#</th>
-                                <th style="padding: 1rem; text-align: left; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">Name</th>
-                                <th style="padding: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">Tier</th>
-                                <th style="padding: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">Category</th>
-                                <th style="padding: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">
-                                    Win Rate${window.itemStatsState.heroFilter !== 'all' && heroesData ? 
-                                        `<br><span style="font-size: 0.7rem; opacity: 0.8;">(as ${heroesData.find(h => h.id.toString() === window.itemStatsState.heroFilter)?.name || 'Hero'})</span>` : 
+                            <tr>
+                                <th class="ui-th" style="text-align: left;">#</th>
+                                <th class="ui-th" style="text-align: left;">Name</th>
+                                <th class="ui-th" style="text-align: center;">Tier</th>
+                                <th class="ui-th ui-hide-mobile" style="text-align: center;">Category</th>
+                                <th class="ui-th" style="text-align: center;">
+                                    Win%${window.itemStatsState.heroFilter !== 'all' && heroesData ?
+                                        `<br><span style="font-size: 0.7rem; opacity: 0.8;">(as ${heroesData.find(h => h.id.toString() === window.itemStatsState.heroFilter)?.name || 'Hero'})</span>` :
                                         ''
                                     }
                                 </th>
-                                <th style="padding: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">Usage</th>
-                                <th style="padding: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid var(--primary);">Pick %</th>
+                                <th class="ui-th" style="text-align: center;">Usage</th>
+                                <th class="ui-th ui-hide-mobile" style="text-align: center;">Pick %</th>
                             </tr>
                         </thead>
                         <tbody>`
@@ -823,7 +823,7 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                                 ">${item.category}</div>
                             </div>
                             
-                            <h3 style="
+                            <h3 class="ui-name" style="
                                 font-size: 1.25rem;
                                 font-weight: 800;
                                 color: var(--text-primary);
@@ -831,7 +831,7 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                                 line-height: 1.2;
                                 text-transform: uppercase;
                                 letter-spacing: 0.05em;
-                            ">${item.name}</h3>
+                            " title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</h3>
                             
                             <div style="
                                 font-size: 0.875rem;
@@ -954,7 +954,7 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                             ">🛡️</div>
                         `}
                         <div>
-                            <div style="font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em;">${item.name}</div>
+                            <div class="ui-name" style="font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em;" title="${item.name}">${window.abbreviateName ? window.abbreviateName(item.name, 14) : item.name}</div>
                             <div style="font-size: 0.7rem; color: #fbbf24; margin-top: 0.125rem;">💰 ${item.cost.toLocaleString()}</div>
                         </div>
                     </div>
@@ -978,7 +978,7 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                     </div>
                 </td>
                 
-                <td style="padding: 0.75rem; text-align: center;">
+                <td class="ui-hide-mobile" style="padding: 0.75rem; text-align: center;">
                     <div style="
                         background: var(--secondary);
                         color: var(--primary);
@@ -1020,7 +1020,7 @@ function displaySimpleItemTable(container, itemsData, buildStats, itemStats, tot
                     `}
                 </td>
                 
-                <td style="padding: 0.75rem; text-align: center;">
+                <td class="ui-hide-mobile" style="padding: 0.75rem; text-align: center;">
                     ${item.usagePercent > 0 ? `
                         <div style="
                             font-size: 0.875rem;
