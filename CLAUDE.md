@@ -2,195 +2,84 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Common Development Commands
+## Commands
 
-### Build Commands
 ```bash
-# Build CSS for development (watch mode)
-npm run build-css
-
-# Build CSS for production (minified)
-npm run build-css-prod
-
-# Full build (static files already in public/)
-npm run build
+npm run dev    # local server on http://localhost:3000 that mirrors vercel.json (static files, api/ functions, /api/* rewrite)
 ```
 
-### Development Workflow
-- No test framework is currently configured (`npm test` exits with error)
-- Static files are served from the `public/` directory
-- CSS is generated using Tailwind CSS from `src/input.css`
-- The application is deployed on Vercel with serverless functions
+- No build step and no dependencies: `public/` is served as-is (plain ES modules, hand-written CSS).
+- No automated test suite. Check changes in a browser at phone width (~390px) and desktop width; every page is reachable by URL hash.
+- `STEAM_API_KEY` is optional. Without it, everything works, including `steamcommunity.com/id/<name>` links (resolved through the public Steam community profile XML).
 
-## Architecture Overview
+## Architecture
 
-### Frontend Architecture
-This is a single-page web application for analyzing Deadlock game match data with three main sections:
+Single-page app with hash routing, deployed on Vercel.
 
-1. **Dashboard** (`public/index.html`): Match and player search interface
-2. **Hero Stats**: Hero performance statistics and rankings  
-3. **Item Stats**: Item usage and effectiveness data
-
-### Key Components
-- **Main App** (`public/index.html` + `public/js/app-init-refactored.js`): Navigation, section management, and search functionality
-- **API Service** (`public/js/deadlock-api-service.js`): Handles all API calls to Deadlock API with caching and rate limiting
-- **Hero Stats** (`public/js/components/hero-stats-ui.js`): Hero data visualization and management
-- **Item Stats** (`public/js/item-stats.js`): Item usage and effectiveness data
-- **Player Search** (`public/js/player-search.js`): Player lookup and profile management
-
-### API Architecture
-The application uses a hybrid API approach:
-- **Proxy Functions** (`api/`): Custom serverless functions for Steam API integration and CORS handling
-  - `deadlock-proxy.mjs`: Generic proxy for Deadlock API requests
-  - `steam-user.mjs`: Steam user profile data fetching
-- **Direct API Calls**: Most Deadlock API calls go directly to `https://api.deadlock-api.com/v1/`
-- **Vercel Rewrites**: API routing configured in `vercel.json` redirects `/api/*` to appropriate endpoints
-
-### Data Flow
-1. User searches by match ID or player profile
-2. API service fetches data from Deadlock API (with rate limiting and caching)
-3. Data is processed and displayed using Chart.js for visualizations
-4. Hero and item statistics are aggregated across multiple matches
-
-### Asset Management
-- Hero thumbnails stored in `public/downloads/hero_thumbnails/`
-- Hero name mapping handled by `public/hero_mapping/hero-mappings.js`
-- CSS built with Tailwind CSS from `src/input.css` to `styles.css` (needs to be generated)
-
-### Deployment Configuration
-- Hosted on Vercel with serverless function timeout of 10 seconds
-- CORS headers configured for API endpoints
-- API rewrites proxy most requests to external Deadlock API
-
-## File Organization
+| Route | View | Notes |
+| --- | --- | --- |
+| `#home` | `views/home.js` | Player search, saved/recent players, match ID box, 7-day meta snapshot |
+| `#player-search[/<accountId>]` | `views/player.js` | Search by Steam name / link / ID; profile, rank, stats, match history |
+| `#match-search[/<matchId>]` | `views/match.js` | Teams, ranks, damage; on-demand team balance |
+| `#hero-stats` | `views/heroes.js` | Hero win/pick rate, real KDA; period + rank filters |
+| `#item-stats[/<heroId>]` | `views/items.js` | Item win/pick rate and buy time, overall or per hero |
 
 ```
 public/
-├── index.html                     # Main HTML file
-├── js/                            # JavaScript modules
-│   ├── app-init-refactored.js     # Application initialization
-│   ├── deadlock-api-service.js    # API service layer
-│   ├── item-stats.js              # Item statistics
-│   ├── player-search.js           # Player search functionality
-│   ├── simple-stats.js            # Basic statistics
-│   └── components/
-│       └── hero-stats-ui.js       # Hero statistics UI
-├── config/api-config.js           # API configuration
-├── hero_mapping/                  # Hero data mappings
-└── downloads/hero_thumbnails/     # Hero image assets
-
-api/                               # Serverless functions
-├── deadlock-proxy.mjs             # Generic API proxy
-└── steam-user.mjs                 # Steam API integration
-
-src/                               # Source files (refactoring in progress)
-├── input.css                      # Tailwind CSS input file
-└── components/                    # Refactored components (not yet integrated)
+├── index.html          # shell: header, nav (bottom tab bar on phones), one <section> per view
+├── styles/app.css      # mobile-first; desktop layout in @media (min-width: …) blocks
+├── js/
+│   ├── main.js         # hash router; lazy-loads views, prefetches the rest when idle
+│   ├── api.js          # the only fetch layer (timeouts, retries, dedupe, cache, /api fallback)
+│   ├── assets.js       # heroes / items / ranks from /v1/assets (cached in localStorage)
+│   ├── players.js      # Steam name search, profiles, ranks, custom-URL resolution, saved/recent players
+│   ├── search-box.js   # player search box with live suggestions + saved/recent chips
+│   ├── ui.js           # shared markup helpers (loading/error states, hero icon, rank pill, segmented control, navigate)
+│   ├── util.js         # escaping, formatting, Steam ID conversion, query parsing, safe localStorage
+│   └── views/*.js      # each exports { mount(el), show(arg) }
+├── manifest.json
+└── sw.js               # kill switch that removes an old offline service worker; safe to delete later
+api/                    # Vercel serverless functions
+├── steam-user.mjs      # /api/steam-user?vanityurl=… (and ?steamids=… with STEAM_API_KEY)
+├── steam-api.mjs       # Steam Web API + community XML helpers
+└── deadlock-proxy.mjs  # /api/deadlock-proxy?url=… restricted to https://api.deadlock-api.com
+scripts/dev-server.mjs  # local dev server
+vercel.json             # /api/* (except the functions above) is rewritten to https://api.deadlock-api.com/v1/*
 ```
 
-## Important Notes
+### Conventions
 
-- The application handles BigInt values for Steam IDs using `bigint-utils.js`
-- Rate limiting is implemented (1 second between API requests)
-- All API responses are cached for 5 minutes
-- The app uses ES6 modules throughout the frontend
-- No backend framework - pure serverless functions with static frontend
+- Fetch only through `apiGet()` / `getJson()` in `api.js`. Calls go straight to `https://api.deadlock-api.com/v1` (CORS is allowed) so rate limits are per visitor; on a network-level failure the client switches to the `/api` rewrite for the session.
+- Escape every API or user value interpolated into HTML with `esc()` (or build images with `img()`), never raw strings.
+- Hero names, colours and images come from `assets.js` (`hero(id)` after `loadHeroes()`). Don't hard-code hero names or image file names: they change (Abrams' image is `bull_*`, not `atlas_*`).
+- Views guard async work with a token so a slow response never overwrites a newer one.
+- Phones first: tap targets ≥ 44px, inputs at 16px font (stops iOS zoom), no hover-only affordances, `env(safe-area-inset-*)` for notches and the home indicator.
 
-## Deadlock API Documentation
+## Deadlock API notes
 
-### Assets API (https://assets.deadlock-api.com)
-The assets site is public and provides static game data with CORS headers enabled for direct browser access.
+Everything lives on `https://api.deadlock-api.com` (OpenAPI spec at `/openapi.json`). The old `assets.deadlock-api.com` host no longer resolves. Images are served from `assets-bucket.deadlock-api.com`.
 
-#### Heroes Endpoints
-- **GET /v2/heroes** - Returns array of all hero objects with metadata, images, abilities
-  - Optional query params: `language`, `client_version`, `active_only`
-- **GET /v2/heroes/{id}** - Returns single hero by numeric ID
-- **GET /v2/heroes/by-name/{name}** - Fetches hero by name
+### Assets (`/v1/assets/...`)
+- `heroes` – names, `images.icon_image_small_webp`, `images.icon_hero_card_webp`, `colors.style_hex`, `player_selectable`, `disabled`
+- `items/by-type/upgrade` – shop items (`shopable`, `item_slot_type`, `item_tier`, `cost`, `image_webp` = small glyph, `shop_image_webp` = card art). `items` (all) is ~6 MB: avoid.
+- `ranks` – tier names/colours; badge images (~40 KB each)
 
-#### Items Endpoints  
-- **GET /v2/items** - Returns all abilities, weapons and upgrades
-- **GET /v2/items/{id_or_class_name}** - Returns single item by ID or class name
-- **GET /v2/items/by-type/{type}** - Returns items filtered by type (ability/weapon/upgrade)
-- **GET /v2/items/by-hero-id/{id}** - Returns items used by specific hero
+### Players
+- `GET /v1/players/steam-search?search_query=<name>&limit=` – search Steam profiles of Deadlock players by name or account id. **404 means no results.** Defaults to players with ≥5 matches in 30 days; pass `min_matches_played_last_30d=0` to include inactive ones.
+- `GET /v1/players/steam?account_ids=a,b,…` – batch Steam profiles (name, avatar, profileurl), no Steam key needed
+- `GET /v1/players/rank?account_ids=a,b,…` – batch current rank (`badge`)
+- `GET /v1/players/hero-stats?account_ids=a,b,…` – per-player, per-hero lifetime stats (used for team balance)
+- `GET /v1/players/{account_id}/match-history` – full history: `player_team`, `match_result` (win = equal), `player_kills/deaths/assists`, `net_worth`, `match_duration_s`, `match_mode` (1 unranked, 4 ranked), `game_mode` (4 street brawl), `ranked_display_badge`
 
-#### Other Assets
-- **GET /v2/ranks** - Ranking tiers (Obscurus, Phantom, Eternus) with images and colors
-- **GET /v2/build-tags** - Tags used in hero build guides
-- **GET /v2/client-versions** - Valid client version numbers
-- **GET /v1/map** - Map details (radius, objective positions)
-- **GET /v1/colors** - Color definitions used in game UI
-- **GET /v1/icons** - Dictionary of icon assets
-- **GET /v1/sounds** - Dictionary of sound assets
+### Matches
+- `GET /v1/matches/{id}/metadata` – `match_info.players[]` with explicit `team` (0 = Amber, 1 = Sapphire), `stats[]` snapshots (last = final), `winning_team`. Matches not yet stored are fetched from Steam on demand; when Steam is throttled this returns **503 with a long `Retry-After`** (minutes), so don't retry blindly.
 
-### Analytics API (https://api.deadlock-api.com)
-Provides game statistics including win rates, K/D/A, pick rates, and match data. Protected by Cloudflare in production.
+### Analytics
+- `GET /v1/analytics/hero-stats` – per hero: `matches`, `wins`, `total_kills/deaths/assists`, `total_net_worth`. Pick rate = `matches / (Σmatches / 12)`.
+- `GET /v1/analytics/item-stats` (`hero_id=` optional) – per item: `matches`, `wins`, `avg_buy_time_s`. Pick rate = `matches / Σ hero-stats matches` (same time window).
+- Both default to the last 30 days; pass `min_unix_timestamp` rounded to the hour so repeat requests hit the API cache.
+- Shared analytics rate limit; responses send `Retry-After` on 429.
 
-#### Hero Statistics
-- **GET /v1/analytics/hero-stats** - Aggregated performance statistics per hero
-  - Returns: `hero_id`, `matches`, `wins`, `losses`, `total_kills`, `total_deaths`, `total_assists`, `net_worth`, `last_hits`
-  - Filters: `min/max_unix_timestamp`, `min/max_duration_s`, `min/max_average_badge`
-  
-- **GET /v1/analytics/scoreboards/heroes** - Hero leaderboard
-  - Required: `sort_by` parameter (winrate, avg_kills_per_match, avg_deaths_per_match, etc.)
-  - Returns ranked list with `hero_id` and metric value
-  - Filters: `order`, `min_matches`, time range, badge level
-
-- **GET /v1/analytics/scoreboards/players** - Player leaderboard with same metrics as hero scoreboard
-
-#### Hero Matchups & Synergies
-- **GET /v1/analytics/hero-counter-stats** - Hero vs hero matchup statistics
-  - Returns kills, deaths, assists, win counts, net worth for each matchup
-  
-- **GET /v1/analytics/hero-comb-stats** - Hero combination statistics
-  - Filter `hero_ids.length === 1` for individual hero stats
-  - Parameters: `combination_size`, `include_heroes`, `exclude_heroes`, `limit`
-  
-- **GET /v1/analytics/hero-synergy-stats** - Statistics for hero pairs on same team
-  - Returns matches, wins, kills, deaths, assists, last hits, net worth
-
-#### Build Statistics
-- **GET /v1/analytics/ability-order-stats** - Ability leveling statistics by hero
-- **GET /v1/analytics/build-item-stats** - Item purchase statistics in builds
-
-#### Match Data
-- **GET /v1/matches/{matchId}/metadata** - Detailed match information
-  - Returns `match_info` with overall details and `players` array with performance data
-  
-- **GET /v1/players/{playerId}** - Player profile data
-- **GET /v1/players/{playerId}/match-history** - Player match history
-  - Parameters: `limit`, `offset`, `only_stored_history=true` (bypasses rate limits)
-
-### Rank/Badge Level Filtering
-Convert rank names to badge levels for API filtering:
-- Formula: `badge_level = tier * 6 + (sub_rank - 1)`
-- Example: Phantom 1 (tier 9, sub-rank 1) = 9×6 + 0 = 54
-- Example: Eternus 6 (tier 11, sub-rank 6) = 11×6 + 5 = 71
-- Use as `min_average_badge=54&max_average_badge=71`
-
-### Time Filtering
-- Use Unix timestamps for date filtering
-- Latest patch (Aug 18, 2025): `min_unix_timestamp=1755489600`
-- Current time: Use `Date.now() / 1000` for max_unix_timestamp
-
-### Implementation Notes
-
-1. **Combining Hero Data with Statistics**:
-   - Call `/v2/heroes` for metadata (names, images)
-   - Call `/v1/analytics/hero-stats` for performance data
-   - Calculate: Win rate = wins/matches, K/D/A = (kills+assists)/deaths
-   - Join data by hero_id for complete profiles
-
-2. **CORS Handling**:
-   - Assets API: Direct browser access allowed
-   - Analytics API: May require proxy/serverless function
-   - Use Vercel rewrites in production
-
-3. **Rate Limiting**:
-   - Implement 1-second delay between requests
-   - Cache responses for 5 minutes
-   - Use `only_stored_history=true` for player data to avoid limits
-
-4. **Error Handling**:
-   - Graceful fallbacks for missing data
-   - Show placeholder UI when APIs unavailable
-   - Retry with exponential backoff for 429 errors
+### Ranks / badges
+- Badge = `tier * 10 + subrank` (e.g. 33 = Acolyte 3, 116 = Eternus 6). Tiers 0–11: Obscurus, Initiate, Seeker, Acolyte, Sentinel, Mystic, Ritualist, Emissary, Oracle, Phantom, Ascendant, Eternus.
+- Filter analytics with `min_average_badge` / `max_average_badge` in the same format.

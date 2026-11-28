@@ -1,24 +1,16 @@
 {
   "name": "deadlock_web",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "A web application to analyze team performance in Deadlock matches by comparing players' recent statistics.",
-  "main": "index.js",
+  "private": true,
+  "description": "Deadlock stats: player search by Steam name, match analysis, and hero and item win rates.",
   "scripts": {
-    "build-css": "tailwindcss -i ./src/input.css -o ./styles.css --watch",
-    "build-css-prod": "tailwindcss -i ./src/input.css -o ./styles.css --minify",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "echo 'Build already complete - files are in public directory'"
+    "dev": "node scripts/dev-server.mjs",
+    "build": "echo 'No build step: static files are served from public/'",
+    "test": "echo \"No automated tests yet. Run npm run dev and check each page on a phone-sized window.\" && exit 0"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "@vercel/analytics": "^1.5.0",
-    "chart.js": "^4.5.0",
-    "node-fetch": "^3.0.0"
+  "engines": {
+    "node": ">=18"
   },
-  "devDependencies": {
-    "tailwindcss": "^3.4.17"
-  }
+  "license": "ISC"
 }

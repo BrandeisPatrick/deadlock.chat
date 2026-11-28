@@ -6,72 +6,65 @@
 
 ## ✨ Features
 
-- **🔍 Match Analysis**: Search and analyze individual matches with detailed statistics
-- **🦸 Hero Stats**: Comprehensive hero performance analytics with win rates, K/D/A ratios, and meta insights
-- **📊 Item Analytics**: Track item usage, effectiveness, and build optimization data
-- **👤 Player Search**: Look up player profiles and match history via Steam integration
-- **📱 Mobile Responsive**: Fully optimized for mobile and desktop experiences
-- **⚡ Real-time Data**: Live data from the official Deadlock API with intelligent caching
+- **👤 Player Search**: Find anyone by **Steam name** (live suggestions as you type), Steam profile link (`/profiles/…` or `/id/…`), SteamID64 or account ID. Profile, rank, win rate, KDA, most-played heroes and full match history with ranked/unranked filters.
+- **🔍 Match Analysis**: Both teams with names, ranks, K/D/A, souls and damage, plus an on-demand team-balance check.
+- **🦸 Hero Stats**: Win rate, pick rate and real KDA for every hero, filterable by period and rank.
+- **📊 Item Stats**: Win rate, pick rate and average buy time for every shop item, overall or per hero.
+- **⭐ Saved & recent players**: One tap to get back to the profiles you check most.
+- **📱 Mobile first**: Bottom tab bar, large tap targets, safe-area aware, no zoom lock; shareable links for every player and match.
+- **⚡ Reliable**: Timeouts, automatic retries, cached game data, and clear error messages with a retry button.
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- Node.js 16+
-- npm or yarn
-- Steam API key (for player search functionality)
+- Node.js 18+ (no npm dependencies)
 
-### Installation
+### Run locally
 
 ```bash
-# Clone the repository
 git clone https://github.com/BrandeisPatrick/deadlock-chat.git
 cd deadlock-chat
-
-# Install dependencies
-npm install
-
-# Build CSS assets
-npm run build-css
-
-# Start development server (using Vercel CLI)
-vercel dev
+npm run dev        # http://localhost:3000
 ```
 
-### Environment Variables
+`npm run dev` serves `public/`, runs the functions in `api/`, and proxies other `/api/*` calls to the Deadlock API, just like `vercel.json` does in production. `vercel dev` also works.
 
-Create a `.env.local` file or set up environment variables in your deployment:
+### Environment Variables (optional)
 
 ```env
 STEAM_API_KEY=your_steam_api_key_here
 ```
 
+Not required. Player search, profiles and avatars come from the Deadlock API, and `steamcommunity.com/id/<name>` links fall back to Steam's public profile data when no key is set.
+
 ## 🛠️ Tech Stack
 
-- **Frontend**: Vanilla JavaScript (ES6 modules), HTML5, CSS3
-- **Styling**: Tailwind CSS with custom responsive design
-- **Charts**: Chart.js for data visualizations
-- **API**: Serverless functions (Vercel) with CORS handling
+- **Frontend**: Vanilla JavaScript (ES modules), HTML, hand-written mobile-first CSS. No build step.
+- **API**: Vercel serverless functions for Steam lookups
 - **Data Sources**:
-  - [Deadlock API](https://api.deadlock-api.com) for match/hero data
-  - [Steam API](https://steamcommunity.com/dev) for player profiles
-- **Hosting**: Vercel with edge functions
+  - [Deadlock API](https://api.deadlock-api.com) for players, matches, hero/item analytics and game assets
+  - [Steam](https://steamcommunity.com/dev) for custom profile URL lookups
+- **Hosting**: Vercel
 
 ## 📁 Project Structure
 
 ```
-├── api/                    # Serverless API functions
-│   ├── deadlock-proxy.mjs  # Deadlock API proxy
-│   ├── steam-api.mjs       # Steam API utilities
-│   └── steam-user.mjs      # Player profile endpoint
-├── public/                 # Static frontend assets
-│   ├── js/                 # JavaScript modules
-│   │   ├── components/     # UI components
-│   │   └── services/       # Data services
-│   ├── sections/          # HTML page sections
-│   └── styles/           # CSS stylesheets
-├── src/                   # Source files for build process
-└── vercel.json           # Deployment configuration
+├── api/                    # Serverless functions
+│   ├── deadlock-proxy.mjs  # Deadlock API proxy (api.deadlock-api.com only)
+│   ├── steam-api.mjs       # Steam helpers
+│   └── steam-user.mjs      # Custom URL → SteamID lookup
+├── public/
+│   ├── index.html          # App shell
+│   ├── js/
+│   │   ├── main.js         # Hash router
+│   │   ├── api.js          # Fetch layer (timeouts, retries, caching)
+│   │   ├── assets.js       # Heroes, items, ranks
+│   │   ├── players.js      # Player search & profiles
+│   │   └── views/          # Home, player, match, heroes, items
+│   └── styles/app.css      # Mobile-first styles
+├── scripts/dev-server.mjs  # Local dev server
+└── vercel.json             # Deployment configuration
 ```
 
 ## 🤝 Contributing
@@ -106,27 +99,24 @@ We welcome contributions from the community! Here's how you can help:
 ## 📊 Development Commands
 
 ```bash
-# Development
-npm run build-css          # Build Tailwind CSS (watch mode)
-npm run build-css-prod     # Build production CSS (minified)
+npm run dev                # Local dev server on http://localhost:3000
 
-# Deployment
 vercel                     # Deploy preview
-vercel --prod             # Deploy to production
+vercel --prod              # Deploy to production
 ```
 
 ## 🔧 API Documentation
 
 ### Deadlock API
-- **Base URL**: `https://api.deadlock-api.com/v1/`
-- **Assets**: `https://assets.deadlock-api.com/v2/`
-- **Rate Limiting**: 1 request per second (handled automatically)
+- **Base URL**: `https://api.deadlock-api.com/v1/` (game assets under `/v1/assets/`)
+- Requests are retried automatically on rate limits and server errors.
 
 ### Key Endpoints Used
-- `/analytics/hero-stats` - Hero performance statistics
-- `/analytics/scoreboards/heroes` - Hero leaderboards
-- `/matches/{id}/metadata` - Detailed match information
+- `/players/steam-search` - Search players by Steam name
+- `/players/steam`, `/players/rank` - Batch profiles and ranks
 - `/players/{id}/match-history` - Player match history
+- `/matches/{id}/metadata` - Match details
+- `/analytics/hero-stats`, `/analytics/item-stats` - Hero and item statistics
 
 ## 🚦 Roadmap
 
