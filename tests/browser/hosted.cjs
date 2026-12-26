@@ -194,12 +194,14 @@ async function smoke() {
   try {
     const context = await b.newContext(viewport(390, 844));
     const { page, errors } = await openSite(context, base);
-    const search = page.getByRole('combobox');
+    const search = page.getByRole('combobox', { name: 'Steam name, profile link or match ID', exact: true });
     await search.fill('frog');
     await page.locator('[role="option"][href^="#/player/"]').first().click();
     await page.locator('.match-row, .match-table tbody tr').first().waitFor();
-    for (const tab of ['heroes', 'items']) {
+    for (const [tab, heading] of [['heroes', 'Heroes'], ['items', 'Items']]) {
       await page.locator('#nav [data-tab="' + tab + '"]').click();
+      // Both lists share markup. Wait until the requested route replaces the previous one.
+      await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor();
       await page.locator('[data-list] [data-open]').first().waitFor();
     }
     await page.locator('#nav [data-tab="home"]').click();
