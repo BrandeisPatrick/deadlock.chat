@@ -1,6 +1,7 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "public",
+  "git": {
+    "deploymentEnabled": false
+  },
   "functions": {
     "api/steam-user.mjs": {
       "maxDuration": 10

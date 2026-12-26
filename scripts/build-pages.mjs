@@ -1,0 +1,39 @@
+/**
+ * GitHub Pages serves every uploaded file. Copy the browser entry point, the
+ * modules and styles it uses, and a fixed list of public assets. Never upload
+ * the repository, server functions, environment files or legacy app directory.
+ */
+import { copyFile, lstat, mkdir, readFile, rm } from 'node:fs/promises';
+import { dirname, join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const source = fileURLToPath(new URL('../public/', import.meta.url));
+const output = fileURLToPath(new URL('../_site/', import.meta.url));
+const files = new Set([
+    'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
+    'fonts/inter-latin.woff2', 'fonts/space-mono-400.woff2', 'fonts/space-mono-700.woff2',
+    'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',
+    'styles/base.css', 'js/app.js'
+]);
+
+// Follow the same literal imports and loadStyles calls as the service worker.
+for (const file of files) {
+    if (!file.endsWith('.js') || file === 'sw.js') continue;
+    const code = await readFile(join(source, file), 'utf8');
+    for (const [, specifier] of code.matchAll(/(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+\.js)'/g)) {
+        const module = posix.join(posix.dirname(file), specifier);
+        if (!/^js\/[a-z0-9-]+\/[a-z0-9-]+\.js$/i.test(module)) throw new Error('Unexpected app import: ' + module);
+        files.add(module);
+    }
+    for (const [, name] of code.matchAll(/loadStyles\('([a-z-]+)'\)/g)) files.add('styles/views/' + name + '.css');
+}
+
+await rm(output, { recursive: true, force: true });
+for (const file of files) {
+    const from = join(source, file);
+    const to = join(output, file);
+    if (!(await lstat(from)).isFile()) throw new Error('Expected a regular file: ' + file);
+    await mkdir(dirname(to), { recursive: true });
+    await copyFile(from, to);
+}
+console.log('Prepared ' + files.size + ' static files in _site/');

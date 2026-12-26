@@ -2,14 +2,14 @@
 
 **Player search, match breakdowns, hero matchups and AI match reviews for Deadlock.**
 
-Live site: [batlock.vercel.app](https://batlock.vercel.app)
+The release target is a static GitHub Pages project at `/deadlock.chat/`. Only the contents of `_site/` belong on the public host.
 
 ## Features
 
-- **Player search** by Steam name, with live suggestions. Also takes Steam profile links, SteamID64, SteamID3 and match IDs.
+- **Player search** by Steam name, with live suggestions. Also takes numeric profile links, SteamID64, SteamID3 and match IDs. For custom Steam links such as `/id/name`, search by display name instead.
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns**: scoreboard, lanes, soul lead, objectives, items, who killed whom, and how even the match looked beforehand. Everything exports as JSON.
-- **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), or with one the site provides.
+- **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), kept in page memory until reload or tab close.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -23,37 +23,39 @@ Needs Node.js 22 or newer. There is nothing to compile: the browser runs the fil
 git clone https://github.com/BrandeisPatrick/deadlock.chat.git
 cd deadlock.chat
 npm install
-npm run dev        # http://localhost:5173, with the same headers and functions as production
+npm run dev        # edit and test the source at http://localhost:5173/
 ```
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Local server for `public/` and `api/`, using the headers in `vercel.json` |
-| `npm test` | Unit tests |
-| `npm run gather` | Refreshes the hero, ability, item and rank snapshots in `public/data/` |
-| `npm run build` | Runs `gather` and gives the service worker a new version, so that offline copies update; Vercel does this on every deploy. If the API is down, the committed snapshot is used |
+| `npm run dev` | Serve the source files at the root. Includes the old API handlers for local regression tests |
+| `npm test` | Run unit tests |
+| `npm run gather` | Refresh the checked-in snapshots in `public/data/` |
+| `npm run build` | Recreate `_site/`, refresh the four snapshots there, stamp the service worker and check the output. If the API is down, use the checked-in data |
+| `npm run preview:pages` | Serve only `_site/` at [the project path](http://localhost:4173/deadlock.chat/) without backend routes or hosting headers |
 
-### Environment variables
+### GitHub Pages
 
-All are optional. Set them in Vercel under Settings, Environment Variables.
+Build with Node.js 22 or newer. The static build requires no package installation or credentials. Run the [browser checks](tests/browser/README.md) against the preview before publication. Publish only the contents of `_site/`. The repository contains historical files, tests and server functions that are intentionally absent from this directory. A Pages deployment can expose all uploaded files even if the repository is private.
 
-Site-funded reviews are off by default. First set and verify a monthly spend limit on a dedicated workspace in [Claude Console](https://platform.claude.com/spending/spend-limits). Then add that workspace's key and enable reviews in Vercel's Production environment. Redeploy and check `/api/analyze?status=1`. The switch and the per-instance rate limits do not enforce a monthly budget. Personal keys work independently.
+The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. Automatic Vercel deployments from Git are disabled in `vercel.json`. This setting does not pause a site that is already live.
 
-| Variable | Purpose |
-|---|---|
-| `ANTHROPIC_API_KEY` | Server-only key from the capped Claude workspace |
-| `SITE_AI_ENABLED` | Set to `true` to allow the site to pay for reviews using that key. Leave unset to disable spending. |
-| `ANTHROPIC_MODEL` | Claude model for those reviews (default `claude-opus-5-6`) |
-| `STEAM_API_KEY` | Steam profile lookups through `/api/steam-user?steamids=`. Custom Steam URLs resolve without it |
+Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. The old Vercel version predates that share feature, so those players may need to be added again.
 
-### How AI keys are handled
+### Personal keys
 
-A visitor's own key is kept in their browser and sent only to the provider they chose, never to this site's server. By default it is forgotten when the tab closes. The Content-Security-Policy in `vercel.json` limits which hosts the page can contact, and all text from Steam and from AI models is escaped before it is shown.
+AI reviews are optional. The visitor pays their chosen provider. The app sends the key in a request header directly to that provider, refuses redirects, and keeps the key in page memory. Reloading or closing the tab clears it. Completed reviews and follow-up answers remain available in IndexedDB. A new request requires a key again.
+
+A browser page cannot protect a key from a compromised script or a browser extension with page access. Use a restricted, low-limit key if you accept that risk. A dedicated hostname gives the app its own origin. GitHub project paths on the same hostname share browser storage. The page includes a Content Security Policy because GitHub Pages does not use Vercel's headers. The key form is disabled inside frames.
+
+Never put a credential in the repository, a generated file, build variables or a URL. The output check catches common credential patterns and unexpected files.
+
+Before publishing, build a clean checkout without AI or Steam credentials. Scan both the source tree and the final `_site/` contents for secrets and resolve each finding. Run the static browser checks against those exact files, then publish only the verified directory. Any rebuild needs its own check because it can fetch newer game data.
 
 ## How it fits together
 
 ```
-api/                      Vercel functions
+api/                      Legacy server code, excluded from GitHub Pages
   analyze.mjs             AI review with the site's own key
   steam-user.mjs          Steam custom URL lookup
   deadlock-proxy.mjs      Proxy limited to the Deadlock API
@@ -66,12 +68,12 @@ public/
   js/ai/                  AI providers, prompt and review panel
   js/views/               One module per screen, loaded on demand
   styles/                 base.css and one file per view
-scripts/                  Dev server, data gathering and version stamp
+scripts/                  Local servers, static export, snapshot gathering and checks
 tests/unit/               node --test
-tests/browser/            Browser checks (unfinished, see its README)
+tests/browser/            Cross-browser checks, including the static build
 ```
 
-Current status and next steps are in [HANDOFF.md](HANDOFF.md).
+The [original handoff](HANDOFF.md) describes the earlier Vercel project and historical decisions.
 
 Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve.
 

@@ -7,7 +7,7 @@
  * screens. Its styles are in styles/views/home.css.
  */
 import { getProfiles, getRanks, searchPlayers } from './deadlock.js';
-import { resolveVanity } from './players.js';
+import { canResolveVanity, resolveVanity } from './players.js';
 import { go } from './router.js';
 import { avatar, debounce, html, icon, loadStyles, on, rankTag, render, $, $$ } from './ui.js';
 import { parseQuery } from '../lib/steam-id.js';
@@ -267,6 +267,10 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         try {
             if (parsed.type === 'account') await offerAccount(parsed.accountId, [], current);
             else if (parsed.type === 'vanity') {
+                if (!canResolveVanity) {
+                    show({ note: noteBox('Custom Steam links need a lookup server', 'Search by Steam name or paste a numeric Steam profile link instead.') });
+                    return;
+                }
                 const accountId = await resolveVanity(parsed.vanity);
                 if (!current()) return;
                 if (accountId) await offerAccount(accountId, [], current);

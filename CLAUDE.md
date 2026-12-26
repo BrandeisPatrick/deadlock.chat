@@ -8,16 +8,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev      # public/ + api/ on http://localhost:5173, with the headers from vercel.json (CSP included)
 npm test         # unit tests (node --test, tests/unit)
 npm run gather   # refresh public/data/*.json from the Deadlock API
-npm run build    # gather, then scripts/stamp-version.mjs; runs on every Vercel deploy and keeps the old snapshot if the API is down
+npm run build    # create and check _site/ without any credentials
+npm run preview:pages  # serve the built files at http://localhost:4173/deadlock.chat/
 ```
 
-Status, open decisions and next steps: `HANDOFF.md`. Browser checks: `tests/browser/README.md`.
+See `README.md` for GitHub Pages setup and `tests/browser/README.md` for checks. `HANDOFF.md` records the earlier Vercel project.
 
 There is no bundler and no framework. The browser runs the ES modules in `public/js` as they are.
 
 ## Architecture
 
-Static app in `public/`, hash-routed, deployed on Vercel with three functions in `api/`.
+The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old functions in `api/` stay out of that export. The Pages site uses personal keys only. Custom Steam URLs require a lookup server, so offer name search and numeric profile links on Pages.
 
 - `js/app.js` starts the shell, navigation, background sync and router.
 - `js/core/router.js` lists the routes and loads `js/views/<name>.js` on demand. A view exports `title` and `mount(root, { params, query, signal })`, which may return a cleanup function. After each `await`, check `signal.aborted`.
@@ -31,9 +32,9 @@ Static app in `public/`, hash-routed, deployed on Vercel with three functions in
 
 ### Rules that matter
 
-- **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Steam names and AI output are untrusted, and visitors' AI keys are in web storage.
+- **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Steam names and AI output are untrusted, and visitors' AI keys must stay out of web storage.
 - A visitor's AI key goes only to the provider they chose. Never send it to `api/`, a URL or a log.
-- A new external host has to be added to the CSP in `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build writes a version into `sw.js`; do not commit that line. Visitors of the old site still have its cache-first service worker (`deadlock-analytics-v1`) until their first visit to the new one, so no file the first page needs may use a path from the old site with other content (that is why the stylesheet is `base.css`, not `app.css`).
+- Keep browser paths relative to the project folder. The CSP for Pages lives in `public/index.html`. The local development server also reads `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build stamps only `_site/sw.js`. Keep the source version at `dev`. Visitors of the old site still have its cache-first service worker (`deadlock-analytics-v1`) until their first visit to the new one, so no file the first page needs may use a path from the old site with other content (that is why the stylesheet is `base.css`, not `app.css`).
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.
 

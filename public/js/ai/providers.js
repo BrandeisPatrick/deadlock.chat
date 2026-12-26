@@ -77,6 +77,8 @@ async function request(provider, path, key, { body, signal, beta } = {}) {
     try {
         response = await fetch(`${base}${path}`, {
             method: body ? 'POST' : 'GET',
+            // A provider redirect must never forward a key to another host.
+            redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
             headers: { ...headers(key), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(beta ? { 'anthropic-beta': beta } : {}) },
             body: body && JSON.stringify(body),
             signal

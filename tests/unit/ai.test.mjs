@@ -271,25 +271,41 @@ test('only chat models are offered, and the default follows the preference', asy
     assert.equal(modelLabel('openai/gpt-6.2-sol'), 'openai/gpt-6.2-sol');
 });
 
-test('the key lives in one storage at a time and is removed from both', () => {
-    const storage = () => { const map = new Map(); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k), map }; };
-    Object.defineProperty(globalThis, 'sessionStorage', { value: storage(), configurable: true });
-    Object.defineProperty(globalThis, 'localStorage', { value: storage(), configurable: true });
-    try {
-        assert.equal(aiConfig(), null);
-        saveAiConfig({ provider: 'openai', key: KEY, model: 'm' });
-        assert.equal(sessionStorage.map.size, 1);
-        assert.equal(localStorage.map.size, 0);
-        saveAiConfig({ provider: 'openai', key: KEY, model: 'm' }, true);
-        assert.equal(sessionStorage.map.size, 0);
-        setModel('m2');
-        assert.deepEqual(aiConfig(), { provider: 'openai', key: KEY, model: 'm2', remembered: true });
-        removeKey();
-        assert.equal(sessionStorage.map.size + localStorage.map.size, 0);
-        assert.equal(aiConfig(), null);
-    } finally {
-        delete globalThis.sessionStorage;
-        delete globalThis.localStorage;
+test('personal keys stay in memory, old copies are discarded and reload requires a new key', async (t) => {
+    const areas = ['localStorage', 'sessionStorage'];
+    const removed = [];
+    for (const area of areas) {
+        const original = Object.getOwnPropertyDescriptor(globalThis, area);
+        t.after(() => {
+            if (original) Object.defineProperty(globalThis, area, original);
+            else delete globalThis[area];
+        });
+        Object.defineProperty(globalThis, area, { configurable: true, value: {
+            getItem() { assert.fail('must not read a saved credential'); },
+            setItem() { assert.fail('must not store a credential'); },
+            removeItem(slot) { removed.push([area, slot]); }
+        } });
+    }
+    saveAiConfig({ provider: 'openai', key: KEY, model: 'm' });
+    setModel('m2');
+    assert.deepEqual(aiConfig(), { provider: 'openai', key: KEY, model: 'm2' });
+    const afterReload = await import('../../public/js/ai/keys.js?reload');
+    assert.equal(afterReload.aiConfig(), null);
+    assert.deepEqual(removed.sort(), areas.map((area) => [area, 'deadlock_ai']));
+    removeKey();
+    assert.equal(aiConfig(), null);
+});
+
+test('provider requests never follow redirects, send cookies, include a referrer or use the HTTP cache', async () => {
+    for (const provider of ['anthropic', 'openai', 'gemini', 'openrouter']) {
+        let sent;
+        globalThis.fetch = async (url, options) => { sent = { url, ...options }; return json({ data: [] }); };
+        await listModels(provider, KEY);
+        assert.equal(sent.redirect, 'error');
+        assert.equal(sent.credentials, 'omit');
+        assert.equal(sent.referrerPolicy, 'no-referrer');
+        assert.equal(sent.cache, 'no-store');
+        assert(!sent.url.includes(KEY));
     }
 });
 

@@ -9,15 +9,18 @@
  * browser install this file again, which saves all app files as one matching set.
  */
 const VERSION = 'dev';
-const APP = `app-${VERSION}`;
-const IMAGES = 'images-v3';
+// Cache Storage is shared across projects on a github.io hostname.
+const ROOT = new URL(self.registration.scope).pathname;
+const PREFIX = `app-deadlock:${ROOT}:`;
+const APP = `${PREFIX}${VERSION}`;
+const IMAGES = `images-deadlock:${ROOT}:v3`;
 const IMAGE_LIMIT = 500;
-const ENTRY = '/js/app.js';
+const ENTRY = `${ROOT}js/app.js`;
 const SHELL = [
-    '/', '/styles/base.css', '/icon.svg', '/manifest.json',
-    '/data/heroes.json', '/data/items.json', '/data/ranks.json',
-    '/fonts/inter-latin.woff2', '/fonts/space-mono-400.woff2', '/fonts/space-mono-700.woff2'
-];
+    '', 'styles/base.css', 'icon.svg', 'manifest.json',
+    'data/heroes.json', 'data/items.json', 'data/ranks.json',
+    'fonts/inter-latin.woff2', 'fonts/space-mono-400.woff2', 'fonts/space-mono-700.woff2'
+].map((path) => ROOT + path);
 
 /** Saves the entry module and everything it imports, with view styles, by following the source. */
 async function saveModules(cache) {
@@ -31,7 +34,7 @@ async function saveModules(cache) {
         if (!path.endsWith('.js')) return;
         const source = await response.text();
         const modules = [...source.matchAll(/(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+\.js)'/g)].map((m) => new URL(m[1], new URL(path, self.location.origin)).pathname);
-        const styles = [...source.matchAll(/loadStyles\('([a-z-]+)'\)/g)].map((m) => `/styles/views/${m[1]}.css`);
+        const styles = [...source.matchAll(/loadStyles\('([a-z-]+)'\)/g)].map((m) => `${ROOT}styles/views/${m[1]}.css`);
         await Promise.all([...modules, ...styles].map(visit));
     };
     await visit(ENTRY);
@@ -48,7 +51,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const names = await caches.keys();
-        await Promise.all(names.filter((name) => name !== APP && name !== IMAGES).map((name) => caches.delete(name)));
+        const obsolete = names.filter((name) => (name.startsWith(PREFIX) && name !== APP)
+            || (ROOT === '/' && name === 'deadlock-analytics-v1'));
+        await Promise.all(obsolete.map((name) => caches.delete(name)));
         await self.clients.claim();
     })());
 });
@@ -61,13 +66,13 @@ async function networkFirst(request) {
     // All routes live behind the hash, so every page of the app is the same document. Another file
     // opened in a tab (/manifest.json, for one) is a page load too, and must not be saved in its place.
     const page = request.mode === 'navigate';
-    const key = page && ['/', '/index.html'].includes(new URL(request.url).pathname) ? '/' : request;
+    const key = page && [ROOT, ROOT + 'index.html'].includes(new URL(request.url).pathname) ? ROOT : request;
     try {
         const response = await fetch(request);
         if (response.ok) await save(cache, key, response.clone());
         return response;
     } catch (error) {
-        const saved = await cache.match(key) ?? (page ? await cache.match('/') : undefined);
+        const saved = await cache.match(key) ?? (page ? await cache.match(ROOT) : undefined);
         if (saved) return saved;
         throw error;
     }
@@ -94,7 +99,7 @@ self.addEventListener('fetch', (event) => {
     if (request.method !== 'GET') return;
     const url = new URL(request.url);
     if (url.origin === self.location.origin) {
-        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_vercel/')) return;
+        if (!url.pathname.startsWith(ROOT) || url.pathname.startsWith(ROOT + 'api/')) return;
         event.respondWith(networkFirst(request));
     } else if (url.hostname === 'assets-bucket.deadlock-api.com' && request.destination === 'image') {
         event.respondWith(imageFirst(request));

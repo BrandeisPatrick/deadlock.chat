@@ -55,7 +55,7 @@ async function check(context, width, name, [hash, ready]) {
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) messages.add(m.text().slice(0, 200)); });
   page.on('pageerror', (e) => failures.push(`PAGEERROR ${e.message}`));
   try {
-    await page.goto('http://localhost:5173/' + hash);
+    await page.goto((process.env.BASE || 'http://localhost:5173/') + hash);
     await page.locator(ready).first().waitFor({ timeout: 30000 });
     // Give background requests (e.g. hero trends and Steam names) time to redraw.
     await page.waitForLoadState('networkidle', { timeout: 15000 });

@@ -12,7 +12,7 @@ import { getJson } from '../public/js/core/http.js';
 import { abilityText, slimHero, slimItem, slimRank } from '../public/js/lib/slim.js';
 
 const API = 'https://api.deadlock-api.com/v1/assets';
-const OUT = fileURLToPath(new URL('../public/data/', import.meta.url));
+const OUT = fileURLToPath(new URL(process.argv.includes('--pages') ? '../_site/data/' : '../public/data/', import.meta.url));
 
 // A partial answer must never replace a good snapshot.
 const MINIMUM = { heroes: 30, abilities: 100, items: 100, ranks: 10 };

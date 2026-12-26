@@ -1,8 +1,8 @@
 # Handoff
 
-> **Release update, 2026-12-26.** Pat approved shipping and site-funded reviews subject to a monthly limit. The code now uses MIT. Keep site funding off until the Claude workspace limit is verified. Follow the [current setup instructions](README.md#environment-variables). Removing old files or branches and changing the name or domain still need approval.
+> **GitHub Pages update, 2026-12-26.** Pat stopped the Vercel release and chose GitHub Pages with personal keys only. The original plan below is historical. Use the [current setup and privacy notes](README.md#github-pages) and [browser checks](tests/browser/README.md). No AI or Steam keys belong in the build. Do not merge or publish pending the release decision. Pausing the old Vercel project is a separate operation that requires account access.
 >
-> The original handoff below describes the old live site and `main` at `2793baa`. Since then, the four [browser checks](tests/browser/README.md) have passed on Chromium, Firefox and WebKit. Real phones and paid AI responses still need checking.
+> The original handoff describes `main` at `2793baa`. Since then the browser checks have passed on Chromium, Firefox and WebKit. The WebKit match layout, saved-player undo and offline recovery have been fixed. The code uses MIT. Deleting old files or branches and changing the domain still need approval.
 
 Written on 2026-12-26 for whoever takes over, person or model. It assumes you know nothing about this project. Everything you need is in this repository; no earlier chat is required.
 
@@ -152,13 +152,13 @@ Get the branch ready to ship, without shipping it. None of these steps needs a d
 
 ## Waiting on Pat
 
-1. **Ship it?** Approved for release through a pull request into `main`.
+1. **Ship it?** The Vercel release was canceled. The replacement is a static GitHub Pages build.
 2. **Delete the old code?** Asked, not answered. With these files removed from a copy, the home page still worked, also for visitors who come back from the old site; the other screens were not checked that way. 63 files, about 26,000 lines:
    - `public/js/`: `app-shell.js`, `app-init.js`, `app-init-refactored.js`, `player-search.js`, `section-loader.js`, `simple-stats.js`, `item-stats.js`, `item-stats-refactored.js`, `deadlock-api-service.js`, `bigint-utils.js`, and the folders `services/`, `state/`, `components/`, `mobile/`
    - `public/sections/`, `public/styles/sections.css`, `public/config/api-config.js`, `public/hero_mapping/hero-mappings.js`, `src/`, `tailwind.config.js`, `tests/test-*.html`
    - Packages nothing else uses: `chart.js`, `node-fetch`, `@vercel/analytics`, `tailwindcss`, and the two `build-css` scripts
 3. **Name and domain.** The repository is named after `deadlock.chat`, but a domain reseller registered that domain in December 2026 and it no longer leads here.
-4. **Should the site pay for AI reviews?** Approved with a monthly limit. Verify that limit in Claude Console before setting the server key and enabling reviews. The rate limits in `api/analyze.mjs` count per server instance.
+4. **Should the site pay for AI reviews?** No. The GitHub Pages app uses only personal keys and keeps them in memory until reload.
 5. **License.** The [MIT License](LICENSE) now matches the README and `package.json`.
 6. **Two older branches**, not merged and replaced by this one: [claude/focused-dirac-b29f22](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/focused-dirac-b29f22) (2026-11-28, another rebuild) and [claude/mobile-ui-improvements-YlIcT](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/mobile-ui-improvements-YlIcT) (2026-02-28). Keep or delete?
 
@@ -181,7 +181,6 @@ Get the branch ready to ship, without shipping it. None of these steps needs a d
 - The draft helper is weak evidence. It called 59.7% of 6,000 later matches right, against 59.1% for hero win rates alone. `DRAFT_ACCURACY` in `public/js/lib/stats.js` is that measurement from December 2026, typed in by hand and shown to users. The script and its data are not in the repository. To measure again: take the hero, counter and synergy numbers of one period, predict matches played after it, and count how often the favourite won.
 - `public/data/` is a snapshot of heroes, items and ranks. The build refreshes it. A hero released after the last deploy is looked up one by one while the app runs.
 - Everything depends on the Deadlock API, which has changed before (`average_badge_team0/1` stopped on 2026-07-30). The facts that cost the most time are under "Things that are easy to get wrong" in [CLAUDE.md](CLAUDE.md).
-- Small and rare: if a visitor undoes removing a player while Steam names are loading, that row has no picture until the next reload.
 
 ## Words used here
 

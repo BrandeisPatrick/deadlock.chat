@@ -1,5 +1,5 @@
 const { browser, viewport, out } = require('./engine.cjs');
-const base = 'http://localhost:5173/';
+const base = process.env.BASE || 'http://localhost:5173/';
 const ok = (name, v, x = '') => {
   console.log(v ? 'ok  ' : 'FAIL', name, x);
   if (!v) process.exitCode = 1;
@@ -34,11 +34,12 @@ const tests = {
   },
   async undo(p) {
     // Let the profiles arrive while the first player is off the list.
+    const avatar = new URL('icon.svg', base).pathname;
     const { promise, resolve } = Promise.withResolvers();
     await p.route('**/players/steam?*', async (route) => {
       const ids = new URL(route.request().url()).searchParams.get('account_ids').split(',');
       await promise;
-      await route.fulfill({ json: ids.map((id) => ({ account_id: Number(id), avatarmedium: '/icon.svg' })) });
+      await route.fulfill({ json: ids.map((id) => ({ account_id: Number(id), avatarmedium: avatar })) });
     });
     const request = p.waitForRequest('**/players/steam?*');
     await p.goto(base);
@@ -51,8 +52,9 @@ const tests = {
     await p.locator('.saved-row').nth(1).locator('.avatar img').waitFor();
     await row.locator('[data-undo]').click();
     ok('Undo preserves the player position', await row.getAttribute('data-id') === id);
-    await row.locator('.avatar img[src="/icon.svg"]').waitFor({ timeout: 3000 });
-    ok('Undo recovers the avatar without a reload', true);
+    const image = row.locator(`.avatar img[src="${avatar}"]`);
+    await image.waitFor({ timeout: 3000 });
+    ok('Undo recovers the avatar without a reload', await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
   },
   async scroll(p) {
     await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row', { timeout: 40000 }); await p.waitForTimeout(2500);
@@ -121,26 +123,39 @@ const tests = {
     loads = 0; await p.goto(base + '#/'); await p.waitForTimeout(1000); loads = 0; await p.route('**/js/views/draft.js', (r) => r.abort()); await p.evaluate(() => { location.hash = '#/draft'; }); await p.waitForTimeout(4000); ok('no reload loop', loads === 1 && await p.locator('[data-retry]').count() === 1, String(loads)); await p.unroute('**/js/views/draft.js'); await p.click('[data-retry]'); await p.waitForSelector('.draft-slots', { timeout: 20000 }); ok('try again works', true);
   },
   async ai(p, c) {
-    let body; const bodies = []; await c.route('https://api.anthropic.com/**', (r) => { bodies.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'text/event-stream' }, body: claude(`Answer ${bodies.length}`) }); });
-    await p.goto(base + '#/'); await p.evaluate(() => sessionStorage.setItem('deadlock_ai', JSON.stringify({ provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' })));
+    const bodies = [];
+    await c.route('https://api.anthropic.com/**', (r) => {
+      const headers = { 'access-control-allow-origin': '*' };
+      if (r.request().method() === 'GET') return r.fulfill({ headers, json: { data: [{ id: 'claude-opus-5-6' }] } });
+      bodies.push(JSON.parse(r.request().postData() || '{}'));
+      return r.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: claude(`Answer ${bodies.length}`) });
+    });
+    async function addKey(page) {
+      await page.goto(base + '#/settings');
+      await page.fill('#ai-key', 'sk-ant-fake-000000');
+      await page.click('[data-save]');
+      await page.waitForSelector('[data-model]');
+      ok('no browser storage for the key', await page.evaluate(() => !localStorage.getItem('deadlock_ai') && !sessionStorage.getItem('deadlock_ai')));
+    }
+    await addKey(p);
     const id = process.env.BRAWL ?? '159794531'; await p.goto(base + `#/match/${id}`); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(4000); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 });
     ok('brawl questions', !/lane|objectives/i.test(await p.innerText('.ai-suggest')), (await p.innerText('.ai-suggest')).replace(/\n/g, ' | ')); const user = bodies[0].messages[0].content; ok('brawl prompt', /Street Brawl games on this hero/.test(user) && !/Standard/.test(user), user.slice(0, 900)); require('fs').writeFileSync(out + '/brawl-prompt.txt', user);
     await p.focus('.ai-suggest button'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /Answer 2/.test(document.querySelector('[data-thread]').innerText)); await p.waitForTimeout(300); ok('focus goes to Ask', await p.evaluate(() => document.activeElement.matches('[data-form] button')), await p.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
     // a second tab with a newer review
-    const q = await c.newPage(); await q.goto(base + '#/'); await q.evaluate(() => sessionStorage.setItem('deadlock_ai', JSON.stringify({ provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' }))); await q.goto(base + `#/match/${id}`); await q.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('second tab shows the saved review and answer', /Answer 2/.test(await q.innerText('.ai'))); await q.click('.ai [data-run]'); await q.waitForFunction(() => /Answer 3/.test(document.querySelector('.ai-review')?.innerText ?? '')); await q.waitForTimeout(300);
-    await p.click('.ai-suggest button'); await p.waitForSelector('#toast.show'); ok('older tab does not overwrite', /newer review/.test(await p.innerText('#toast')), await p.innerText('#toast')); await q.reload(); await q.waitForSelector('.ai-review', { timeout: 60000 }); ok('newer review is still saved', /Answer 3/.test(await q.innerText('.ai-review'))); await q.close();
+    const q = await c.newPage(); await addKey(q); await q.goto(base + `#/match/${id}`); await q.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('second tab shows the saved review and answer', /Answer 2/.test(await q.innerText('.ai'))); await q.click('.ai [data-run]'); await q.waitForFunction(() => /Answer 3/.test(document.querySelector('.ai-review')?.innerText ?? '')); await q.waitForTimeout(300);
+    await p.click('.ai-suggest button'); await p.waitForSelector('#toast.show'); ok('older tab does not overwrite', /newer review/.test(await p.innerText('#toast')), await p.innerText('#toast')); await q.reload(); await q.waitForSelector('.ai-review', { timeout: 60000 }); ok('newer review is still saved', /Answer 3/.test(await q.innerText('.ai-review'))); ok('reload keeps the review and forgets the key', await q.locator('.ai [data-settings]').isVisible() && !await q.locator('.ai [data-run]').count()); await q.close();
     // leaving while an answer is running leaves no half answer behind
-    await c.unroute('https://api.anthropic.com/**'); await c.route('https://api.anthropic.com/**', () => {}); await p.reload(); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); await p.click('.ai-suggest button'); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/items'; }); await p.waitForTimeout(1000); await p.goBack(); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('no half answer', !/Thinking/.test(await p.innerText('.ai')) && await p.locator('.ai-suggest button').count() === 3);
+    await c.unroute('https://api.anthropic.com/**'); await c.route('https://api.anthropic.com/**', () => {}); await p.goto(base + '#/'); await p.goto(base + `#/match/${id}`); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); await p.click('.ai-suggest button'); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/items'; }); await p.waitForTimeout(1000); await p.goBack(); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('no half answer', !/Thinking/.test(await p.innerText('.ai')) && await p.locator('.ai-suggest button').count() === 3);
     await c.unroute('https://api.anthropic.com/**');
   },
   async gemini(p, c) {
     const seen = []; await c.route('https://generativelanguage.googleapis.com/**', (r) => { const u = r.request().url(); if (r.request().method() === 'OPTIONS') return r.continue(); seen.push([r.request().method(), u, r.request().headers()['x-goog-api-key']]); const h = { 'access-control-allow-origin': '*' };
       if (/pageSize/.test(u)) return r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', supportedGenerationMethods: ['generateContent'] }] }) });
       return r.fulfill({ status: 200, headers: h, contentType: 'text/event-stream', body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'secret', thought: true }] } }] })}\n\ndata: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '## Verdict\nGemini answer' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 40, thoughtsTokenCount: 60 } })}\n\n` }); });
-    await p.goto(base + '#/settings?back=%23%2Fmatch%2F159225071'); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefake'); await p.click('[data-save]'); await p.waitForSelector('[data-model]'); await p.waitForTimeout(300); ok('gemini key saved', /accepted the key. 2 models/.test(await p.innerText('[data-status]')), await p.innerText('[data-status]')); ok('default model', await p.inputValue('[data-model]') === 'gemini-4-hydrogen');
+    await p.goto(base + '#/settings?back=%23%2Fmatch%2F159225071'); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefake'); await p.click('[data-save]'); await p.waitForSelector('[data-model]'); await p.waitForTimeout(300); ok('gemini key checked', /accepted the key. 2 models/.test(await p.innerText('[data-status]')), await p.innerText('[data-status]')); ok('default model', await p.inputValue('[data-model]') === 'gemini-4-hydrogen');
     await p.goto(base + '#/match/159225071'); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(1500); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); const t = await p.innerText('.ai-review'); ok('gemini review', /Gemini answer/.test(t) && !/secret/.test(t), t.replace(/\n/g, ' | ')); ok('key only in the header', seen.every(([, u, k]) => !u.includes('AQ.') && k === 'AQ.Ab8RN6fakefakefake'), seen.map((s) => s.slice(0, 2).join(' ')).join('\n     '));
     await c.unroute('https://generativelanguage.googleapis.com/**');
-    await p.evaluate(() => { sessionStorage.clear(); }); await p.goto(base + '#/settings'); await p.reload(); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefakefakefakefake'); await p.click('[data-save]'); await p.waitForFunction(() => document.querySelector('#ai-key-error')?.textContent, null, { timeout: 20000 }); ok('real endpoint refuses a fake key with our text', /wait a minute/.test(await p.innerText('#ai-key-error')), await p.innerText('#ai-key-error'));
+    await p.goto(base + '#/settings'); await p.reload(); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefakefakefakefake'); await p.click('[data-save]'); await p.waitForFunction(() => document.querySelector('#ai-key-error')?.textContent, null, { timeout: 20000 }); ok('real endpoint refuses a fake key with our text', /wait a minute/.test(await p.innerText('#ai-key-error')), await p.innerText('#ai-key-error'));
   },
   async before(p) {
     for (const id of ['159225071', process.env.OLD].filter(Boolean)) { await p.goto(base + `#/match/${id}`); await p.waitForFunction(() => !/Comparing/.test(document.querySelector('[data-part="before"]')?.innerText ?? 'Comparing'), null, { timeout: 90000 }); await p.waitForTimeout(500); console.log(id, (await p.innerText('[data-part="before"]')).replace(/\n+/g, ' | ')); }

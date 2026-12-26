@@ -29,3 +29,6 @@ styles.css
 # Screenshots of the browser checks
 tests/browser/out/
 tests/browser/sync/out/
+
+# Static GitHub Pages output
+_site/

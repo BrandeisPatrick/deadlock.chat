@@ -3,9 +3,9 @@
  * Black, white, one pink. Square corners, hairlines, Inter for words, Space Mono for numbers.
  */
 
-@font-face { font-family: Inter; font-weight: 400 900; font-display: swap; src: url('/fonts/inter-latin.woff2') format('woff2'); }
-@font-face { font-family: 'Space Mono'; font-weight: 400; font-display: swap; src: url('/fonts/space-mono-400.woff2') format('woff2'); }
-@font-face { font-family: 'Space Mono'; font-weight: 700; font-display: swap; src: url('/fonts/space-mono-700.woff2') format('woff2'); }
+@font-face { font-family: Inter; font-weight: 400 900; font-display: swap; src: url('../fonts/inter-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Space Mono'; font-weight: 400; font-display: swap; src: url('../fonts/space-mono-400.woff2') format('woff2'); }
+@font-face { font-family: 'Space Mono'; font-weight: 700; font-display: swap; src: url('../fonts/space-mono-700.woff2') format('woff2'); }
 
 :root {
     --bg: #000;

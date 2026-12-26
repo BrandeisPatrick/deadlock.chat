@@ -17,6 +17,8 @@ const LEGACY_KEY = 'deadlock_saved_profiles';
 const MIGRATED_KEY = 'deadlock_players_migrated';
 export const LIMIT = 24;
 const REFRESH_MS = minutes(5);
+/** Custom /id/ links need a server. Static hosts support numeric profile links and name search. */
+export const canResolveVanity = !globalThis.document?.documentElement?.hasAttribute('data-static');
 
 // Shown to first-time visitors, as before. Vanity URLs are stored as resolved ids.
 // sample: nobody chose these, so they make room when a share link brings more players than fit.
@@ -51,6 +53,7 @@ function read(key) {
 
 /** Account id behind a Steam custom URL (steamcommunity.com/id/...), or null when nobody uses it. */
 export async function resolveVanity(vanity) {
+    if (!canResolveVanity) return null;
     const { data } = await load(`vanity:${vanity.toLowerCase()}`, async () => {
         const response = await fetch(`/api/steam-user?vanityurl=${encodeURIComponent(vanity)}`);
         if (response.status === 404 || response.status === 400) return null;
@@ -96,6 +99,7 @@ export const missingOldPlayers = () => (tried ? oldNames().length : 0);
 
 /** Custom URLs in the old list need the server to look them up. Done in the background, and again until each had an answer. */
 export function moveOldPlayers() {
+    if (!canResolveVanity) return Promise.resolve();
     moving ??= (async () => {
         const waiting = oldNames();
         if (!waiting.length) return;

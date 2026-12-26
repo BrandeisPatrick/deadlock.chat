@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 /**
- * Local server that behaves like the Vercel deployment: static files from public/,
- * functions from api/, and the headers in vercel.json (including the CSP).
+ * The Pages preview serves only the built files at the project path.
+ * Local development retains the old API handlers for regression checks.
  *
  *   npm run dev            http://localhost:5173
+ *   npm run preview:pages  http://localhost:4173/deadlock.chat/
  *   PORT=8080 npm run dev
  */
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PUBLIC = join(ROOT, 'public');
-const PORT = Number(process.env.PORT ?? 5173);
+const PAGES = process.argv.includes('--pages');
+const BASE = PAGES ? '/deadlock.chat/' : '/';
+const PUBLIC = join(ROOT, PAGES ? '_site' : 'public');
+const PORT = Number(process.env.PORT ?? (PAGES ? 4173 : 5173));
 const TYPES = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain'
@@ -42,13 +45,16 @@ async function callFunction(name, request, response, url) {
 createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host}`);
     try {
-        for (const { key, value } of await configuredHeaders(url.pathname)) response.setHeader(key, value);
-        const api = url.pathname.match(/^\/api\/([a-z-]+)$/);
-        if (api) return await callFunction(api[1], request, response, url);
+        if (!url.pathname.startsWith(BASE)) return response.writeHead(404).end('Not found');
+        if (!PAGES) {
+            for (const { key, value } of await configuredHeaders(url.pathname)) response.setHeader(key, value);
+            const api = url.pathname.match(/^\/api\/([a-z-]+)$/);
+            if (api) return await callFunction(api[1], request, response, url);
+        }
 
-        const path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
+        const path = normalize(decodeURIComponent(url.pathname.slice(BASE.length - 1)));
         const file = join(PUBLIC, path.endsWith('/') ? `${path}index.html` : path);
-        if (!file.startsWith(PUBLIC)) throw Object.assign(new Error('outside public'), { code: 'ENOENT' });
+        if (!file.startsWith(PUBLIC + sep)) throw Object.assign(new Error('outside public'), { code: 'ENOENT' });
         const body = await readFile(file);
         response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
         response.setHeader('Cache-Control', 'no-cache');
@@ -59,4 +65,4 @@ createServer(async (request, response) => {
         if (!response.headersSent) response.statusCode = missing ? 404 : 500;
         response.end(missing ? 'Not found' : 'Server error');
     }
-}).listen(PORT, () => console.log(`http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`http://localhost:${PORT}${BASE}`));

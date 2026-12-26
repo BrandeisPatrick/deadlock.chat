@@ -1,6 +1,6 @@
 // First visit only on #/settings, then go offline and open each other route cold.
 const { browser, viewport } = require('./engine.cjs');
-const base = 'http://localhost:5173/#/';
+const base = (process.env.BASE || 'http://localhost:5173/') + '#/';
 const offlineNotice = '.notice:has-text("You are offline. Saved data still works.")';
 const routes = [
   ['', '.saved-form'],
@@ -22,10 +22,16 @@ const routes = [
     const page = await context.newPage();
     page.on('pageerror', (error) => { console.log('FAIL page error', error.message); process.exitCode = 1; });
     await page.goto(base + 'settings');
-    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); });
+    await page.evaluate(async () => {
+      await caches.open('another-project');
+      await navigator.serviceWorker.register('./sw.js');
+    });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await page.locator('#sync[data-state="synced"]').waitFor();
-    console.log('caches', await page.evaluate(async () => (await caches.keys()).join(' ')));
+    const names = await page.evaluate(() => caches.keys());
+    if (!names.includes('another-project')) throw new Error('Deleted a cache owned by a different site');
+    if (!names.some((n) => n.startsWith('app-deadlock:' + new URL(base).pathname + ':'))) throw new Error('Wrong app scope');
+    console.log('caches', names.join(' '));
     await context.setOffline(true);
     for (const [route, ready] of routes) {
       try {

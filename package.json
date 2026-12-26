@@ -6,9 +6,10 @@
   "main": "index.js",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
+    "preview:pages": "node scripts/dev-server.mjs --pages",
     "gather": "node scripts/gather-data.mjs",
     "test": "node --test \"tests/unit/*.test.mjs\"",
-    "build": "npm run gather && node scripts/stamp-version.mjs",
+    "build": "node scripts/build-pages.mjs && node scripts/gather-data.mjs --pages && node scripts/stamp-version.mjs && node scripts/check-pages.mjs",
     "build-css": "tailwindcss -i ./src/input.css -o ./styles.css --watch",
     "build-css-prod": "tailwindcss -i ./src/input.css -o ./styles.css --minify"
   },

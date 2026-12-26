@@ -35,7 +35,7 @@ export function loadStyles(name) {
         styles.set(name, new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = `/styles/views/${name}.css`;
+            link.href = `./styles/views/${name}.css`;
             link.onload = link.onerror = resolve;
             document.head.append(link);
         }));

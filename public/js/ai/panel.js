@@ -1,8 +1,8 @@
 /**
  * The "AI review" section of the match page.
  *
- * Uses the visitor's own key when there is one, else the key the site provides. Finished
- * reviews are saved, so opening the match again shows the text instead of paying twice.
+ * Uses only the visitor's own key. Finished reviews are saved so reopening the
+ * match shows the text without another paid request.
  */
 import { $, copyText, html, icon, loadStyles, on, render, toast } from '../core/ui.js';
 import { store } from '../core/store.js';
@@ -13,7 +13,6 @@ import { aiConfig } from './keys.js';
 import { markdown } from './markdown.js';
 import { buildAnalysisPrompt } from './prompt.js';
 import { PROVIDERS, streamChat } from './providers.js';
-import { siteReview, siteStatus } from './site.js';
 
 /** Rough size of a token in this number-heavy text. */
 const CHARS_PER_TOKEN = 2.7;
@@ -34,7 +33,7 @@ let abilities;
 
 /** Ability descriptions make the review better, but it works without them. */
 function loadAbilities() {
-    abilities ??= fetch('/data/abilities.json')
+    abilities ??= fetch('./data/abilities.json')
         .then((response) => response.json())
         .then((rows) => new Map(rows.map((row) => [row.id, row.text])))
         .catch(() => { abilities = undefined; });
@@ -70,7 +69,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
 
     const latestKey = `ai:${matchId}:${accountId ?? 'team'}`;
     let review = null; // { text, provider, model, writtenBy, usage, finishedAt, turns: [{ question, answer }] }
-    let source = null; // who writes the next review: { provider, model, key? }
+    let source = null; // who writes the next review: { provider, model, key }
     let run = null; // the request in progress: { controller, text, startedAt }
     let frame = 0;
 
@@ -98,29 +97,21 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
         return buildAnalysisPrompt({ ...dossier, players }, { abilities: texts });
     }
 
-    async function findSource() {
-        const own = aiConfig();
-        if (own) return own;
-        const site = await siteStatus();
-        return site.available ? { provider: 'site', model: site.model } : null;
-    }
-
     // ---------- Screens ----------
 
     function drawSetup() {
         draw(html`<p class="muted">Get a written review of this match: what decided it, what to change next time. It uses your own key from Anthropic, OpenAI, Google or OpenRouter.</p>
-            <div class="row row-wrap">${settingsLink(html`${icon('key')}Add your API key`, 'btn')}<span class="muted small">The key stays in this browser.</span></div>`, '[data-settings]');
+            <div class="row row-wrap">${settingsLink(html`${icon('key')}Add your API key`, 'btn')}<span class="muted small">The key is cleared on reload.</span></div>`, '[data-settings]');
     }
 
     function sourceLine() {
-        if (source.provider === 'site') return html`<p class="muted small">Written by ${modelLabel(source.model)} at no cost to you. ${settingsLink('Use your own key')} to choose the model and ask follow-up questions.</p>`;
         return html`<p class="muted small">Uses ${modelLabel(source.model)} with your ${PROVIDERS[source.provider].name} key<span data-size></span>. ${settingsLink('Change')}</p>`;
     }
 
     function drawReady() {
         draw(html`<p class="muted">${accountId ? 'What went well, what cost you, and three things to do next match.' : 'Why the match was won, when it turned, and what the losing team could change.'}</p>
             <div class="stack"><div><button class="btn btn-primary" type="button" data-run>${icon('spark')}Review ${accountId ? 'my' : 'this'} match</button></div>${sourceLine()}</div>`, '[data-run]');
-        if (source.provider !== 'site') showSize();
+        showSize();
     }
 
     async function showSize() {
@@ -134,7 +125,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
 
     function drawWorking() {
         draw(html`<div class="ai-bar"><span><span data-phase></span> <span class="mono" data-clock>0:00</span></span><button class="btn" type="button" data-stop>Stop</button></div>
-            <div class="ai-text" data-live>${waiting(source.provider === 'site' ? 'This takes up to a minute.' : 'The model thinks before it writes. The first words can take 30 seconds or more.')}</div>`, '[data-stop]');
+            <div class="ai-text" data-live>${waiting('The model thinks before it writes. The first words can take 30 seconds or more.')}</div>`, '[data-stop]');
     }
 
     const waiting = (text) => html`<p class="muted">${text}</p><div aria-hidden="true"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line ai-short"></div></div>`;
@@ -145,7 +136,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
                 <div class="ai-bar"><span>${modelLabel(review.writtenBy)}, ${timeAgo(review.finishedAt)}</span><button class="btn" type="button" data-copy>Copy</button></div>
                 <div class="ai-text">${markdown(review.text)}</div>
                 ${note(review.usage)}
-                ${source && !(source.provider === 'site' && review.provider === 'site')
+                ${source
                     ? html`<div class="stack"><div><button class="btn" type="button" data-run>Run again</button></div>${sourceLine()}</div>` : ''}
             </div>
             <div class="ai-chat">${chat()}</div>
@@ -154,7 +145,9 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
     }
 
     function chat() {
-        if (!source?.key) return html`<h3>Follow-up questions</h3><p class="muted small">Asking about this review needs your own API key.</p><div>${settingsLink('Add your API key', 'btn')}</div>`;
+        if (!source?.key) return html`<h3>Follow-up questions</h3>
+            <div class="ai-thread" data-thread>${thread()}</div>
+            <p class="muted small">Asking about this review needs your own API key.</p><div>${settingsLink('Add your API key', 'btn')}</div>`;
         return html`<h3>Ask about this match</h3>
             <div class="ai-thread" data-thread>${thread()}</div>
             <form class="ai-ask" data-form>
@@ -170,7 +163,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
             ${turn.answer ? html`<div class="ai-text">${markdown(turn.answer)}</div>` : ''}
             ${turn.live ? html`<div class="ai-text" data-live><p class="muted"><span data-phase>Thinking</span> <span class="mono" data-clock>0:00</span></p></div>` : ''}
             ${turn.problem ? html`<div class="ai-problem" ${turn.stopped ? '' : html`role="alert"`}><p>${turn.problem}</p><button class="btn" type="button" data-question="${turn.question}">Ask again</button></div>` : ''}</div>`)}
-            ${run ? '' : html`<div class="ai-suggest">${open.map((q) => html`<button class="btn" type="button" data-question="${q}">${q}</button>`)}</div>`}`;
+            ${run || !source?.key ? '' : html`<div class="ai-suggest">${open.map((q) => html`<button class="btn" type="button" data-question="${q}">${q}</button>`)}</div>`}`;
     }
 
     function drawThread() {
@@ -192,7 +185,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
 
     function errorNotice(error, partial = false) {
         return html`<div class="notice notice-error" role="alert">${icon('alert')}<strong>The review ${partial ? 'did not finish' : 'could not be written'}</strong><p>${sentence(error)}</p>
-            <div class="row row-wrap"><button class="btn" type="button" data-run>Try again</button>${FIX_IN_SETTINGS.has(error?.kind) || source?.provider === 'site' ? settingsLink(source?.key ? 'Open settings' : 'Use your own key', 'btn') : ''}</div></div>`;
+            <div class="row row-wrap"><button class="btn" type="button" data-run>Try again</button>${FIX_IN_SETTINGS.has(error?.kind) ? settingsLink('Open settings', 'btn') : ''}</div></div>`;
     }
 
     /** error is null when the user pressed Stop. */
@@ -243,15 +236,13 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
     }
 
     async function write() {
-        if (run) return;
-        source = await findSource();
         if (life.signal.aborted || run) return;
+        source = aiConfig();
         if (!source) return drawSetup();
         const { provider, key, model } = source;
         await request({
-            begin() { drawWorking(); phase(provider === 'site' ? 'Writing the review' : 'Collecting the match record'); say('Review started.'); },
+            begin() { drawWorking(); phase('Collecting the match record'); say('Review started.'); },
             async send(stop) {
-                if (provider === 'site') return siteReview({ matchId, accountId, signal: stop });
                 const { system, user } = await orAbort(prompt(), stop);
                 phase(`Waiting for ${modelLabel(model)}`);
                 return streamChat({ provider, key, model, system, messages: [{ role: 'user', content: user }], onText, signal: stop });
@@ -267,7 +258,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
     }
 
     async function ask(question) {
-        source = await findSource();
+        source = aiConfig();
         if (run || life.signal.aborted) return;
         if (!source?.key) return drawDone();
         const { provider, key, model } = source;
@@ -348,10 +339,6 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
     review = await savedReview();
     if (life.signal.aborted) return;
     source = aiConfig();
-    if (review) drawDone();
-    if (source && review) return;
-    source = await findSource();
-    if (life.signal.aborted || run) return;
     if (review) drawDone();
     else if (source) drawReady();
     else drawSetup();

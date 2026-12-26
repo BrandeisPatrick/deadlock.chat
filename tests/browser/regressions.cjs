@@ -1,5 +1,6 @@
 const { run, base, y } = require('./lib.cjs');
-const ok = (name, v, x = '') => console.log(v ? 'ok  ' : 'FAIL', name, x);
+const { out } = require('./engine.cjs');
+const ok = (name, v, x = '') => { if (!v) process.exitCode = 1; console.log(v ? 'ok  ' : 'FAIL', name, x); };
 const only = process.argv.slice(2);
 const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 const answer = (text) => sse([
@@ -8,8 +9,8 @@ const answer = (text) => sse([
   { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
   { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 50 } }, { type: 'message_stop' }]);
 const LONG = '## Verdict\n' + Array.from({ length: 14 }, (_, i) => `- Point ${i}: a sentence that is long enough to wrap on a phone and take some room on the screen.`).join('\n');
-const KEY = JSON.stringify({ provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' });
-const key = (p) => p.evaluate((v) => sessionStorage.setItem('deadlock_ai', v), KEY);
+const KEY = { provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' };
+const key = (p) => p.evaluate(async (v) => (await import('./js/ai/keys.js')).saveAiConfig(v), KEY);
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 const tests = {
@@ -19,13 +20,23 @@ const tests = {
       await c.route('https://api.anthropic.com/**', (r) => { bodies.push(r.request().postData()); return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: answer(LONG) }); });
       await p.goto(base + '#/'); await key(p); await p.goto(base + '#/match/125632282');
       await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(3500); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button'); await p.waitForTimeout(400);
-      require('fs').writeFileSync(__dirname + '/out/ranked-prompt.txt', JSON.parse(bodies[0]).messages[0].content);
+      require('fs').writeFileSync(out + '/ranked-prompt.txt', JSON.parse(bodies[0]).messages[0].content);
       const link = p.locator('a[href^="#/player/"]:visible').last();
       const row = p.locator('[data-open]:visible').nth(4); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(400); await link.scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
-      const at = await y(p); const top = await row.evaluate((e) => Math.round(e.getBoundingClientRect().top)); await link.click(); await p.waitForSelector('.match-row, .match-table, .empty'); await p.waitForTimeout(800);
+      const at = await y(p);
+      const position = () => row.evaluate((e) => ({ id: e.dataset.open, top: Math.round(e.getBoundingClientRect().top) }));
+      const before = await position();
+      const sameRow = (after) => before.id === after.id && Math.abs(before.top - after.top) < 30;
+      await link.click(); await p.waitForSelector('.match-row, .match-table, .empty'); await p.waitForTimeout(800);
       await p.goBack(); await p.waitForSelector('.ai-suggest button'); await p.waitForTimeout(3000);
-      ok(`${width}: Back to a match with a saved review`, Math.abs(await y(p) - at) < 30, `${at} -> ${await y(p)}, row ${top} -> ${await p.locator('[data-open]:visible').nth(4).evaluate((e) => Math.round(e.getBoundingClientRect().top))}`);
-      const before = await y(p); await p.reload(); await p.waitForSelector('.ai-suggest button'); await p.waitForTimeout(3000); ok(`${width}: reload keeps it`, Math.abs(await y(p) - before) < 30, `${before} -> ${await y(p)}`);
+      const back = await position();
+      ok(`${width}: Back to a match with a saved review`, Math.abs(await y(p) - at) < 30 && sameRow(back), `row ${before.top} -> ${back.top}`);
+      // Reload drops the key and shortens the review controls. Keep the player at the
+      // same point on screen even though the document's absolute scroll offset changes.
+      await p.reload(); await p.waitForSelector('.ai-review'); await p.waitForTimeout(3000);
+      const reloaded = await position();
+      ok(`${width}: reload keeps the same player in view`, sameRow(reloaded), `row ${before.top} -> ${reloaded.top}`);
+      ok(`${width}: reload keeps the review and drops the key`, await p.locator('.ai-review').getByText('Point 13:', { exact: false }).count() > 0 && !await p.locator('[data-run], .ai-suggest button').count());
     }, { width, mobile: width < 700 });
   },
   async stop() {
@@ -41,7 +52,7 @@ const tests = {
   async toast() {
     await run(async (p) => {
       await p.goto(base + '#/'); await p.waitForSelector('.saved-row'); await p.waitForTimeout(1500);
-      const link = await p.evaluate(async () => { const ui = await import('/js/core/ui.js'); ui.toast('Test', { href: '#/items', label: 'Open' }); return document.querySelector('#toast')?.outerHTML; });
+      const link = await p.evaluate(async () => { const ui = await import('./js/core/ui.js'); ui.toast('Test', { href: '#/items', label: 'Open' }); return document.querySelector('#toast')?.outerHTML; });
       const a = p.locator('#toast a'); if (!(await a.count())) { console.log('toast markup', link); return; }
       await a.click(); await p.waitForTimeout(500); ok('toast goes away with its link', !(await p.evaluate(() => document.querySelector('#toast').classList.contains('show'))), p.url());
     });
@@ -50,7 +61,7 @@ const tests = {
     for (const width of [1100, 1280]) await run(async (p) => {
       await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-table tbody tr'); await p.waitForTimeout(2500);
       const r = await p.evaluate(() => { const t = document.querySelector('.match-table'); const w = t.closest('.table-wrap') ?? t.parentElement; return { table: t.scrollWidth, wrap: w.clientWidth, unscored: [...t.querySelectorAll('td')].filter((e) => /not scored/i.test(e.innerText)).length }; });
-      ok(`${width}: match table fits`, r.table <= r.wrap, JSON.stringify(r)); await p.screenshot({ path: `${__dirname}/out/table-${width}.png` });
+      ok(`${width}: match table fits`, r.table <= r.wrap, JSON.stringify(r)); await p.screenshot({ path: `${out}/table-${width}.png` });
     }, { width, height: 900, mobile: false });
   },
   async picker() {
@@ -89,7 +100,7 @@ const tests = {
       await p.goto(base + `#/match/${id}${q}`); await p.waitForSelector('.player-row', { timeout: 60000 }); await p.waitForTimeout(7000); const t = (await p.innerText('main')).split('\n').map((l) => l.trim()).filter(Boolean);
       console.log('    ', id, t.filter((l) => /rank|not count|not scored/i.test(l)).slice(0, 9).join(' // '));
     });
-    await run(async (p) => { await p.goto(base + '#/matchups/13'); await p.waitForSelector('.mu-table, .empty', { timeout: 60000 }); await p.waitForTimeout(2500); console.log('    ', await p.evaluate(() => [...document.querySelectorAll('main h2, main .muted')].map((e) => e.innerText).slice(0, 14).join(' // '))); await p.screenshot({ path: __dirname + '/out/heropage.png', fullPage: true }); });
+    await run(async (p) => { await p.goto(base + '#/matchups/13'); await p.waitForSelector('.mu-table, .empty', { timeout: 60000 }); await p.waitForTimeout(2500); console.log('    ', await p.evaluate(() => [...document.querySelectorAll('main h2, main .muted')].map((e) => e.innerText).slice(0, 14).join(' // '))); await p.screenshot({ path: out + '/heropage.png', fullPage: true }); });
   }
 };
 (async () => { for (const [name, fn] of Object.entries(tests)) { if (only.length && !only.includes(name)) continue; console.log('---', name); if (name === 'review') { await fn(390); await fn(1280); } else await fn(); } })();

@@ -6,7 +6,6 @@ import { plural } from '../lib/format.js';
 import { modelLabel } from '../ai/claude.js';
 import { aiConfig, removeKey, saveAiConfig, setModel } from '../ai/keys.js';
 import { checkKey, cleanKey, defaultModel, listModels, ownerOfKey, PROVIDERS } from '../ai/providers.js';
-import { siteStatus } from '../ai/site.js';
 
 export const title = 'Settings';
 
@@ -41,7 +40,7 @@ export async function mount(root, { query, signal }) {
         <section class="section settings" aria-labelledby="ai-heading">
             <div class="settings-intro">
                 <h2 id="ai-heading">AI match reviews</h2>
-                <p class="muted" data-intro>Reviews are written by an AI provider of your choice, with your own key. Your browser sends the match record and the key straight to that provider, and the provider bills you for it.</p>
+                <p class="muted">Your browser sends your key directly to the provider you choose. When you request a review, that provider receives the match record and bills you.</p>
             </div>
             <div class="settings-body">
                 <p class="settings-status" role="status" data-status></p>
@@ -73,7 +72,7 @@ export async function mount(root, { query, signal }) {
         if (!config) { render(current, ''); return; }
         const { name } = PROVIDERS[config.provider];
         render(current, html`<div class="card">
-            <div class="settings-key"><div class="stack-tight"><strong>${name} key is set</strong><span class="muted small">${config.remembered ? 'Saved in this browser until you remove it.' : 'Forgotten when you close this tab.'}</span></div>
+            <div class="settings-key"><div class="stack-tight"><strong>${name} key is set</strong><span class="muted small">Forgotten when you reload or close the tab.</span></div>
                 <button class="btn" type="button" data-remove>Remove key</button></div>
             <label class="field"><span>Model</span>
                 <select class="select" data-model>${modelOptions(config.provider, models, config.model)}</select></label>
@@ -93,15 +92,12 @@ export async function mount(root, { query, signal }) {
             <fieldset class="settings-providers"><legend>Provider</legend>${Object.entries(PROVIDERS).map(([id, p]) => html`<label class="settings-provider"><input type="radio" name="provider" value="${id}" ${id === chosen ? html`checked` : ''}><span><strong>${p.name}</strong><small>${p.makes}</small></span></label>`)}</fieldset>
             <div class="field">
                 <label for="ai-key" data-key-label></label>
-                <div class="settings-secret"><input class="input" id="ai-key" name="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="ai-key-error ai-key-help"><button class="btn" type="button" data-show aria-pressed="false">Show</button></div>
+                <div class="settings-secret"><input class="input" id="ai-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="ai-key-error ai-key-help"><button class="btn" type="button" data-show aria-pressed="false">Show</button></div>
                 <p class="settings-error" id="ai-key-error" role="alert"></p>
                 <small id="ai-key-help"><a href="" target="_blank" rel="noopener noreferrer" data-key-link></a></small>
             </div>
-            <div class="stack-tight">
-                <label class="check"><input type="checkbox" name="remember" ${config?.remembered ? html`checked` : ''}>Remember on this device</label>
-                <small class="muted">The key is then stored unencrypted in this browser until you remove it; without this it is forgotten when you close the tab.</small>
-            </div>
-            <div><button class="btn ${config ? '' : 'btn-primary'}" data-save>Save and check</button></div>
+            <p class="muted small">Use a restricted key with a spending limit. Page scripts and browser extensions can read keys while you use them. Reloading or closing this tab clears the key.</p>
+            <div><button class="btn ${config ? '' : 'btn-primary'}" data-save>Check and use key</button></div>
         </form>`;
         render(formArea, config ? html`<details class="settings-replace"><summary>Use a different key or provider</summary>${form}</details>` : form);
         nameProvider();
@@ -117,7 +113,7 @@ export async function mount(root, { query, signal }) {
 
     const offerReload = (show) => $('[data-reload-area]', current)?.toggleAttribute('hidden', !show);
 
-    /** Fills the model list for the saved key. Resolves true when it worked. */
+    /** Fills the model list for the active key. Resolves true when it worked. */
     async function loadModels() {
         const config = aiConfig();
         if (!config) return false;
@@ -139,7 +135,8 @@ export async function mount(root, { query, signal }) {
     }
 
     async function save(form) {
-        const { provider: { value: provider }, remember: { checked: remember }, key: field } = form.elements;
+        const provider = form.elements.provider.value;
+        const field = $('#ai-key', form);
         const { name } = PROVIDERS[provider];
         const key = cleanKey(field.value);
         const owner = ownerOfKey(key);
@@ -162,17 +159,18 @@ export async function mount(root, { query, signal }) {
         try { found = await checkKey(provider, key, { signal }); } catch (error) { problem = error; }
         if (signal.aborted) return;
         button.disabled = false;
-        button.textContent = 'Save and check';
+        button.textContent = 'Check and use key';
         if (['key', 'expired'].includes(problem?.kind)) return refuse(problem.message);
 
         const before = aiConfig();
         const model = before?.provider === provider ? before.model : defaultModel(provider, found);
         models = found;
-        saveAiConfig({ provider, key, model }, remember);
+        field.value = '';
+        saveAiConfig({ provider, key, model });
         drawCurrent();
         drawForm();
         offerReload(true);
-        if (problem) tell(`Key saved, but there is a problem. ${reason(problem)}`, 'bad');
+        if (problem) tell(`The key could not be verified. ${reason(problem)}`, 'bad');
         else if (found.some((m) => m.id === model)) tell(`${name} accepted the key. ${plural(found.length, 'model')} to choose from.`, 'good');
         else tell(`${name} accepted the key. ${modelLabel(model)} is not in its list of models, so pick another one if a review fails.`, 'good');
         (back ? $('a.btn-primary', current) : $('[data-model]', current)).focus({ preventScroll: true });
@@ -198,7 +196,7 @@ export async function mount(root, { query, signal }) {
         models = [];
         drawCurrent();
         drawForm();
-        tell('Key removed from this browser. To cancel it for good, delete it at the provider too.');
+        tell('Key removed from this page. To cancel it for good, delete it at the provider too.');
         $('[name=provider]:checked', formArea).focus({ preventScroll: true });
     });
     on(root, 'click', '[data-clear]', async () => { await store.clear(); toast('Downloaded data cleared'); });
@@ -220,10 +218,12 @@ export async function mount(root, { query, signal }) {
         $('[data-model]', current).focus({ preventScroll: true });
     });
 
+    // GitHub Pages cannot set frame-ancestors in a response header.
+    if (window.top !== window.self) {
+        render(formArea, html`<a href="#/settings" target="_blank" rel="noopener noreferrer" class="btn">Open Settings in a new tab to enter a key</a>`);
+        return;
+    }
     drawCurrent();
     drawForm();
     loadModels();
-    const site = await siteStatus();
-    if (signal.aborted || !site.available) return;
-    $('[data-intro]', root).textContent = `Reviews work here without a key: this site pays for them and uses ${modelLabel(site.model)}. With your own key you can also ask follow-up questions and choose the model. Your browser then sends the match record and the key straight to that provider, and the provider bills you.`;
 }

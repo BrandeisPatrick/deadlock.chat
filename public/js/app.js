@@ -66,10 +66,4 @@ async function start() {
 start();
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-if ('serviceWorker' in navigator && !local) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-if (!local) {
-    const script = document.createElement('script');
-    script.src = '/_vercel/insights/script.js';
-    script.defer = true;
-    document.head.append(script);
-}
+if ('serviceWorker' in navigator && !local) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

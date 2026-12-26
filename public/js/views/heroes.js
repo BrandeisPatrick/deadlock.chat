@@ -98,7 +98,7 @@ const NO_PORTRAIT = new Set([38, 70, 71, 73, 74, 75]);
 
 /** Heroes that are in the game files but cannot be picked. Test entries carry their class name. */
 async function unreleasedHeroes() {
-    const response = await fetch('/data/heroes.json');
+    const response = await fetch('./data/heroes.json');
     if (!response.ok) throw new Error('Could not load the hero list');
     return (await response.json())
         .filter((h) => !h.playable && safeUrl(h.icon) && !NO_PORTRAIT.has(h.id) && h.name && !/^hero_/.test(h.name))

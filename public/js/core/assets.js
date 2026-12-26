@@ -16,7 +16,7 @@ let ranks = [];
 let ready;
 
 async function snapshot(name) {
-    const response = await fetch(`/data/${name}.json`);
+    const response = await fetch(`./data/${name}.json`);
     if (!response.ok) throw new Error(`Could not load ${name} data`);
     return response.json();
 }
