@@ -14,7 +14,7 @@ Written on 2026-12-26 for whoever takes over, person or model. Read this first, 
 | | `main` | This branch |
 |---|---|---|
 | Front end | Sections loaded into one page, links never opened the right place | One module per screen in `public/js/views`, hash routes, bottom tab bar on phones |
-| Data | Nothing works offline | IndexedDB first, refresh in the background, works offline |
+| Data | Its service worker keeps only the site's own files, not matches or players | IndexedDB first, refresh in the background, works offline |
 | Hero K/D/A | Random numbers | Real totals |
 | Items, Heroes | Broken: `assets.deadlock-api.com` no longer exists | Snapshots in `public/data/` |
 | `api/deadlock-proxy.mjs` | Passes requests on to any site | Only `api.deadlock-api.com/v1/` |
@@ -70,7 +70,7 @@ Suggested order. Only the first group is needed to ship. The rest are suggestion
 1. Test one review per AI provider with a real key. Pat has to enter the keys; never ask for them in a chat or commit them.
 2. Open the branch on a Vercel preview and on a real iPhone and Android phone.
 3. Settle the license, then open the pull request and merge.
-4. After the deploy, check that `https://batlock.vercel.app/js/core/router.js` answers (404 today) and that players saved on the old site are still in the list.
+4. After the deploy, check that `https://batlock.vercel.app/js/core/router.js` answers (404 today) and that players saved on the old site are still in the list. Do this in a browser that opened the old site before, because its old service worker (`deadlock-analytics-v1`) is still installed there and has to make way for the new `sw.js`. That change has not been tested against the live site.
 
 **Upkeep**
 - Delete the old code once Pat agrees.
