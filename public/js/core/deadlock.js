@@ -5,6 +5,8 @@
  */
 import { getAnswer, getJson } from './http.js';
 import { load, minutes } from './sync.js';
+import { store } from './store.js';
+import { packMetadata } from './match-record.js';
 import { normalizeHistory } from '../lib/history.js';
 import { normalizeMeta } from '../lib/match.js';
 
@@ -146,12 +148,24 @@ export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, bra
     }, { ttl: until ? minutes(7 * 24 * 60) : minutes(60), trim: (rows) => rows.map(({ matches, mvp_rank_counts, ...row }) => row), ...options });
 }
 
-/** One finished match, normalised (see lib/match.js). It never changes, so it is kept for a month. */
-/** Raise this when normalizeMeta() stores other fields, because saved matches are used for 30 days. */
-const MATCH_FORMAT = 2;
+/** Same response supplies the scoreboard, movement estimates and optional full download. */
+const MATCH_FORMAT = 3;
 
-export function getMatch(matchId, options = {}) {
-    return cached(`/matches/${matchId}/metadata`, {}, { key: `match:${MATCH_FORMAT}:${matchId}`, ttl: minutes(30 * 24 * 60), trim: normalizeMeta, attempts: 2, ...options });
+export async function getMatch(matchId, options = {}) {
+    const url = apiUrl(`/matches/${matchId}/metadata`);
+    try {
+        return await load(`match:${MATCH_FORMAT}:${matchId}`, async () => {
+            const { data, text } = await getAnswer(url, { attempts: 2, retainText: true });
+            const match = normalizeMeta(data);
+            if (String(match.matchId) !== String(matchId)) throw new Error('The match number did not match the request.');
+            return { ...match, archive: await packMetadata(text) };
+        }, { ttl: minutes(30 * 24 * 60), ...options });
+    } catch (error) {
+        // Upgrade on the next successful visit, even if the old score is still fresh.
+        const previous = await store.get(`match:2:${matchId}`);
+        if (previous && String(previous.data?.matchId) === String(matchId)) return { ...previous, stale: true, error };
+        throw error;
+    }
 }
 
 export function getHeroStats(filters = {}, options = {}) {

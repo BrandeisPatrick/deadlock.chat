@@ -50,7 +50,7 @@ function orAbort(promise, signal) {
 
 const settingsUrl = () => `#/settings?back=${encodeURIComponent(location.hash)}`;
 const settingsLink = (text, className = 'link') => html`<a class="${className}" href="${settingsUrl()}" data-settings>${text}</a>`;
-const note = (usage) => html`<p class="muted small">Written by AI. It can be wrong, and it saw only the match record: no replay, no positions, no voice chat.${usage?.input && usage.output ? ` It used ${compact(usage.input)} tokens in and ${compact(usage.output)} out.` : ''}</p>`;
+const note = (usage) => html`<p class="muted small">AI can make mistakes. It uses match stats and available movement estimates. It has no replay or voice chat.${usage?.input && usage.output ? ` It used ${compact(usage.input)} tokens in and ${compact(usage.output)} out.` : ''}</p>`;
 
 /**
  * @param {HTMLElement} container the panel fills it; mounting again on the same element replaces the panel

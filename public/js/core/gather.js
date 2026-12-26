@@ -20,14 +20,15 @@ export const GATHER_STEPS = [
  * @param {number} matchId
  * @param {object} options
  *   lookup    { hero, item, rank }
+ *   match     normalized record already loaded for this view
  *   focusId   account id to centre on
  *   onStep    (step, state) => void; state is 'done' | 'failed'
  *   onPartial (dossier) => void; called with what is known so far, as soon as the match is loaded and after each part
  *   signal    AbortSignal
  * @returns {Promise<{ dossier, missing: string[] }>} rejects only when the match itself cannot be loaded
  */
-export async function gatherMatch(matchId, { lookup, focusId = null, onStep, onPartial, signal } = {}) {
-    const match = (await getMatch(matchId, { signal })).data;
+export async function gatherMatch(matchId, { match: loaded, lookup, focusId = null, onStep, onPartial, signal } = {}) {
+    const match = loaded?.matchId === matchId ? loaded : (await getMatch(matchId, { signal })).data;
     onStep?.('match', 'done');
 
     const parts = { match, lookup, focusId };

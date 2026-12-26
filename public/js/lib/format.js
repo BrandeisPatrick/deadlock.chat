@@ -2,7 +2,7 @@
  * HTML templating and number formatting. Runs in the browser and in Node.
  *
  * Every view builds markup with html`...`, which escapes every interpolated
- * value. Steam names are attacker-controlled and AI keys live in web storage,
+ * value. Steam names are attacker-controlled and AI keys live in tab memory,
  * so nothing may reach innerHTML except through this function.
  */
 

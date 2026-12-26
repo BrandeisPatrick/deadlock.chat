@@ -40,7 +40,7 @@ export async function mount(root, { query, signal }) {
         <section class="section settings" aria-labelledby="ai-heading">
             <div class="settings-intro">
                 <h2 id="ai-heading">AI match reviews</h2>
-                <p class="muted">Your browser sends your key directly to the provider you choose. When you request a review, that provider receives the match record and bills you.</p>
+                <p class="muted">Your browser sends your key directly to the provider you choose. For a review, that provider receives player names, match stats and available movement estimates and bills you. Raw paths stay on this device.</p>
             </div>
             <div class="settings-body">
                 <p class="settings-status" role="status" data-status></p>

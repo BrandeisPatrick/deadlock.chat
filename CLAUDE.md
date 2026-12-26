@@ -26,6 +26,7 @@ The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old fu
 - `js/core/deadlock.js` is the only place that calls the Deadlock API from the browser. Each function returns `{ data, at, stale }` through `core/sync.js`, which answers from IndexedDB first and refreshes in the background (pass `onUpdate` to redraw).
 - `js/core/players.js`: saved players, migration from the old site, background refresh, cross-tab updates, share link.
 - `js/core/gather.js` and `js/lib/dossier.js` collect everything about one match into a "dossier". The match page, the JSON export and the AI prompt all use it.
+- `js/core/match-record.js` packs the original metadata text for offline use and full JSON downloads. The v3 match cache can fall back to v2 scores. Keep the archive out of the dossier and prompt. `js/lib/trajectory.js` and `js/lib/damage.js` derive evidence from the same response. Path indices, death times, player stat timestamps and damage matrix times are separate. See [Reading a match](README.md#reading-a-match).
 - `js/lib/` is pure logic with no DOM, shared by the browser, `api/analyze.mjs` and the tests.
 - `js/ai/`: providers (called straight from the browser with the visitor's key), prompt, review panel.
 - `styles/base.css` has the tokens and shared classes; each view adds `styles/views/<name>.css` through `loadStyles()`.

@@ -149,7 +149,7 @@ export function beforeView({ dossier, steps }) {
 
 const STEP_WORDS = { match: 'match record', profiles: 'player names', ranks: 'player ranks', experience: 'hero experience', meta: 'hero statistics' };
 
-export function dataView({ steps }) {
+export function dataView({ steps, metadata }) {
     const named = (state) => Object.keys(STEP_WORDS).filter((step) => steps[step] === state).map((step) => STEP_WORDS[step]);
     const [done, pending, failed] = [named('done'), named('pending'), named('failed')];
     const sentence = (words) => { const text = joinWords(words); return `${text[0].toUpperCase()}${text.slice(1)}`; };
@@ -158,6 +158,10 @@ export function dataView({ steps }) {
         ${failed.length ? html`<div class="notice notice-error" role="alert"><strong>${sentence(failed)} did not load</strong><p>Everything else on this page still works.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}
         <div class="row row-wrap">
             <button class="btn" type="button" data-export ${pending.length ? html`disabled` : ''}>${icon('download', 18)}Export JSON</button>
-            <p class="small muted grow">Everything on this page as one file: both teams, items, deaths, souls over time and the pre-match comparison.</p>
-        </div>`;
+            <p class="small muted grow">Both teams, items, deaths, checkpoint changes, movement estimates and the pre-match comparison.</p>
+        </div>
+        ${metadata ? html`<div class="row row-wrap">
+            <button class="btn" type="button" data-export-raw>${icon('download', 18)}Full match JSON</button>
+            <p class="small muted grow">The original Deadlock API response includes account IDs and any recorded paths, health samples and damage breakdowns. This file stays on your device.</p>
+        </div>` : html`<p class="small muted">The full match file is unavailable in this saved copy. Reopen the match online to download it.</p>`}`;
 }

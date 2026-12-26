@@ -2,12 +2,14 @@
 import { $, download, emptyBox, errorBox, html, loadStyles, on, render, shareLinkOrCopy, skeleton } from '../core/ui.js';
 import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
+import { readMetadata } from '../core/match-record.js';
 import { gatherMatch, GATHER_STEPS } from '../core/gather.js';
 import { savedPlayers } from '../core/players.js';
 import { go, keptHeight, replaceQuery, updateState } from '../core/router.js';
 import { headline, isBrawl, withFocus } from '../match/words.js';
 import { patch } from '../match/patch.js';
 import { mountLeadChart } from '../match/lead-chart.js';
+import { mountMovement } from '../match/movement.js';
 import { resultView } from '../match/result.js';
 import { isSortKey, scoreboardView, teamOrder } from '../match/scoreboard.js';
 import { beforeView, dataView, killsView, lanesView, timelineView } from '../match/story.js';
@@ -27,7 +29,7 @@ function parseMatchId(text) {
 export const title = ({ params }) => (parseMatchId(params[0]) ? `Match ${params[0]}` : 'Match');
 
 export async function mount(root, { params, query, signal }) {
-    await loadStyles('match');
+    await Promise.all([loadStyles('match'), loadStyles('movement')]);
     if (signal.aborted) return undefined;
     bindIdForm(root);
     const matchId = parseMatchId(params[0]);
@@ -68,11 +70,12 @@ function showMatch(root, matchId, query, signal) {
     // Kept for the way back from a player or a matchup.
     const { open, team = null, killers = null } = history.state ?? {};
     const state = {
-        match: null, dossier: null, steps: {}, focusId: Number(query.get('focus')) || null,
+        match: null, metadata: null, dossier: null, steps: {}, focusId: Number(query.get('focus')) || null,
         open: new Set(open), team, killers, sort: { key: 'souls', dir: 'descending' }
     };
     let complete;
     let review;
+    let focusMovement;
 
     /** Everything the section renderers read. */
     function view() {
@@ -95,12 +98,16 @@ function showMatch(root, matchId, query, signal) {
             <div class="match-review"></div>
             <section class="section" data-part="scoreboard"></section>
             ${brawl ? '' : html`<section class="section" data-part="lanes"></section><section class="section" data-part="chart"></section>`}
+            <section class="section" data-part="movement"></section>
             <div class="cols-2">
                 <div class="match-column"><section class="section" data-part="timeline"></section><section class="section" data-part="before"></section></div>
                 <div class="match-column"><section class="section" data-part="kills"></section><section class="section" data-part="data"></section></div>
             </div>`);
         draw();
         if (!brawl) mountLeadChart($('[data-part="chart"]', root), state.dossier, { signal });
+        focusMovement = mountMovement($('[data-part="movement"]', root), state.dossier, {
+            signal, matchPaths: state.metadata?.matchPaths ?? null
+        });
         mountReview();
     }
 
@@ -148,7 +155,7 @@ function showMatch(root, matchId, query, signal) {
         const news = unknownItems(match);
         const learning = ensureItems(news);
         const options = {
-            lookup, signal, focusId: state.focusId,
+            match, lookup, signal, focusId: state.focusId,
             onStep: (step, result) => { state.steps[step] = result; if (!signal.aborted) draw(); },
             onPartial: (partial) => {
                 state.dossier = partial;
@@ -172,6 +179,7 @@ function showMatch(root, matchId, query, signal) {
         signal.addEventListener('abort', () => clearTimeout(slow), { once: true });
         try {
             state.match = (await getMatch(matchId, { signal })).data;
+            if (!signal.aborted) state.metadata = await readMetadata(state.match.archive);
         } catch (error) {
             if (!signal.aborted) showFailure(error);
             return;
@@ -210,6 +218,7 @@ function showMatch(root, matchId, query, signal) {
         state.killers = null;
         replaceQuery({ focus: accountId });
         change();
+        focusMovement?.(accountId);
         mountReview();
         window.scrollTo(0, 0);
         $('h1', root).focus({ preventScroll: true });
@@ -234,6 +243,9 @@ function showMatch(root, matchId, query, signal) {
     });
     on(root, 'click', '[data-share]', () => { const { dossier, focus } = view(); shareLinkOrCopy(`${headline(dossier, focus)}, match ${matchId}`, location.href); });
     on(root, 'click', '[data-export]', () => download(`deadlock-match-${matchId}.json`, JSON.stringify(withFocus(state.dossier, state.focusId), null, 2)));
+    on(root, 'click', '[data-export-raw]', () => {
+        if (state.metadata) download(`deadlock-match-${matchId}-metadata.json`, state.metadata.text);
+    });
     on(root, 'click', '[data-reload], [data-retry]', () => {
         if (!drawn()) { start(); return; }
         gatherRest();

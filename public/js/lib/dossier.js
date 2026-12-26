@@ -97,6 +97,7 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             abandonedAt: p.abandonedAt,
             notScored: p.notScored,
             heroDamage: p.heroDamage,
+            damageBreakdown: p.damageBreakdown ?? null,
             damageTaken: p.damageTaken,
             objectiveDamage: p.objectiveDamage,
             healing: p.healing,
@@ -108,7 +109,8 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             abilities: abilityOrder(p, hero).map((a) => ({ ...a, name: hero.abilities.find((x) => x.id === a.id).name })),
             deathLog: p.deathLog,
             killed: [...(kills.get(p.slot) ?? new Map())].map(([slot, count]) => ({ slot, count })).sort((a, b) => b.count - a.count),
-            samples: p.samples
+            samples: p.samples,
+            trajectory: p.trajectory ?? null
         };
     });
 

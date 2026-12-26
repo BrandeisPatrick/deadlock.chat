@@ -1,5 +1,7 @@
 # Handoff
 
+> **Match analysis update.** The match page now keeps the original metadata, shows recorded movement and checkpoint changes, and shares a limited summary with the selected provider on request. [Reading a match](README.md#reading-a-match) explains the two JSON downloads and the timing limits. The [hosted smoke test](tests/browser/README.md#after-an-approved-pages-release) is ready to run once the Pages site is live. All provider responses used in this QA were simulated.
+
 > **GitHub Pages update, 2026-12-26.** Pat stopped the Vercel release and chose GitHub Pages with personal keys only. The original plan below is historical. Use the [current setup and privacy notes](README.md#github-pages) and [browser checks](tests/browser/README.md). No AI or Steam keys belong in the build. Do not merge or publish pending the release decision. Pausing the old Vercel project is a separate operation that requires account access.
 >
 > The original handoff describes `main` at `2793baa`. Since then the browser checks have passed on Chromium, Firefox and WebKit. The WebKit match layout, saved-player undo and offline recovery have been fixed. The code uses MIT. Deleting old files or branches and changing the domain still need approval.

@@ -8,12 +8,25 @@ The release target is a static GitHub Pages project at `/deadlock.chat/`. Only t
 
 - **Player search** by Steam name, with live suggestions. Also takes numeric profile links, SteamID64, SteamID3 and match IDs. For custom Steam links such as `/id/name`, search by display name instead.
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
-- **Match breakdowns**: scoreboard, lanes, soul lead, objectives, items, who killed whom, and how even the match looked beforehand. Everything exports as JSON.
+- **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
+- **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
 - **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), kept in page memory until reload or tab close.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
 - **Sync**: saved players refresh in the background, open pages stay available offline, and a link moves your players to another device.
+
+## Reading a match
+
+Open `#/match/159225071?focus=187900814` for Lady Geist. Scroll to **Movement and farm**, pick a hero and choose a death. The orange cross marks the recorded location. The slider follows positions in sample order. Pink dots trace recent live samples. Gaps have no known live position.
+
+- Death times come from the event log. Paths have an optional interval and no per-point timestamp or player start offset. In this example, the death at **34:23** matches sample **2,089**. The sample number cannot be used as elapsed seconds. The [game schema](https://github.com/SteamDatabase/Protobufs/blob/master/deadlock/citadel_gcmessages_common.proto) stores separate times for the damage matrix.
+- Health, movement and combat labels refer to the last reliably matched live sample. Distance covers up to 15 nominal seconds in the horizontal plane. It stops at gaps and large jumps. Nearby counts estimate how many tracked players were within 25 metres of the death. Unknown players could also have been there. A path alone cannot establish vision, intent or attendance at a fight.
+- Checkpoints show the change between two recorded stat samples. Their counters can differ from the final scoreboard. Missing values stay blank. The damage breakdown counts only aggregate damage categories that reconcile to each player's final hero damage.
+
+In **Data**, **Export JSON** saves a summary with player records, movement estimates and checkpoint changes. **Full match JSON** saves the original API response, including account IDs, available paths, health, combat and movement states, player stats, deaths, items and the damage matrix. Review a file before sharing it.
+
+Both exports use one match metadata request. The browser keeps the full response in IndexedDB, compressed where supported. Cached matches reopen offline if the browser retains the data. Older cached scores can still open offline and gain full records when reopened online. Some matches lack movement data altogether.
 
 ## Getting started
 
@@ -45,6 +58,8 @@ Players and offline data are stored per browser origin. A new hostname starts wi
 ### Personal keys
 
 AI reviews are optional. The visitor pays their chosen provider. The app sends the key in a request header directly to that provider, refuses redirects, and keeps the key in page memory. Reloading or closing the tab clears it. Completed reviews and follow-up answers remain available in IndexedDB. A new request requires a key again.
+
+The provider receives a text summary with match ID, player names, stats, items, match events and available movement estimates. For an individual review it can include up to 24 recent checkpoint changes and the last 12 reliably matched deaths. A team review uses up to one such death per hero. Raw paths, coordinates, the damage matrix and account ID fields stay out of the prompt. A player can put identifying information in a display name.
 
 A browser page cannot protect a key from a compromised script or a browser extension with page access. Use a restricted, low-limit key if you accept that risk. A dedicated hostname gives the app its own origin. GitHub project paths on the same hostname share browser storage. The page includes a Content Security Policy because GitHub Pages does not use Vercel's headers. The key form is disabled inside frames.
 

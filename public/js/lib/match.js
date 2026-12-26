@@ -3,6 +3,9 @@
  * Pure functions, shared by the browser, the serverless AI endpoint and the tests.
  */
 
+import { analyzeTrajectories } from './trajectory.js';
+import { heroDamageBreakdown } from './damage.js';
+
 export const LANES = { 1: 'York', 3: 'Old lane', 4: 'Broadway', 6: 'Greenwich' };
 export const STREET_BRAWL = 4;
 /** Laning phase ends around here; lane results are read from the sample at 9:00. */
@@ -22,8 +25,8 @@ export const OBJECTIVE_NAMES = {
 // Valve's EGoldSource: 1 players, 2 lane creeps, 3 neutrals, 4 bosses, 5 treasure, 6 assists, 12 breakables.
 const INCOME = { 1: 'kills', 2: 'lane', 3: 'jungle', 4: 'objectives', 5: 'urn', 6: 'kills', 12: 'crates' };
 
-function normalizePlayer(p) {
-    const stats = p.stats ?? [];
+function normalizePlayer(p, trajectory) {
+    const stats = Array.isArray(p.stats) ? p.stats.filter((s) => s && typeof s === 'object') : [];
     const last = stats.at(-1) ?? {};
     const income = { kills: 0, lane: 0, jungle: 0, objectives: 0, urn: 0, crates: 0, other: 0 };
     for (const source of last.gold_sources ?? []) {
@@ -59,16 +62,18 @@ function normalizePlayer(p) {
         purchases: (p.items ?? []).map((i) => ({
             id: i.item_id, at: i.game_time_s, soldAt: i.sold_time_s || null, component: Boolean(i.flags & 1), upgrade: Boolean(i.upgrade_id)
         })).sort((a, b) => a.at - b.at),
-        // by: null when no enemy was credited. Some records name the victim itself.
-        deathLog: (p.death_details ?? []).map((d) => ({ at: d.game_time_s, by: d.killer_player_slot === p.player_slot ? null : d.killer_player_slot ?? null })),
+        // Use the same event clock and credited enemy as the death picker, even without a path.
+        deathLog: (trajectory?.deaths ?? []).map(({ at, by }) => ({ at, by })),
+        trajectory: trajectory ?? null,
         // Samples every 3 to 5 minutes: [seconds, souls, kills, deaths, hero damage, objective damage]
-        samples: stats.map((s) => [s.time_stamp_s, s.net_worth ?? 0, s.kills ?? 0, s.deaths ?? 0, s.player_damage ?? 0, s.boss_damage ?? 0])
+        samples: stats.map((s) => [s.time_stamp_s, s.net_worth ?? null, s.kills ?? null, s.deaths ?? null, s.player_damage ?? null, s.boss_damage ?? null])
     };
 }
 
 export function normalizeMeta(raw) {
     const m = raw?.match_info;
     if (!m || !Array.isArray(m.players) || !m.players.length) throw new Error('This match has no player data yet.');
+    const tracks = analyzeTrajectories(m);
     return {
         matchId: m.match_id,
         startMs: (m.start_time ?? 0) * 1000,
@@ -82,7 +87,10 @@ export function normalizeMeta(raw) {
         // Team averages; the game stopped sending them on 2026-07-30
         badges: [m.average_badge_team0 || null, m.average_badge_team1 || null],
         bans: raw.banned_hero_ids ?? [],
-        players: m.players.map(normalizePlayer).sort((a, b) => a.team - b.team || a.lane - b.lane || a.slot - b.slot),
+        players: m.players.map((p) => ({
+            ...normalizePlayer(p, tracks.get(p.player_slot)), damageBreakdown: heroDamageBreakdown(m, p)
+        }))
+            .sort((a, b) => a.team - b.team || a.lane - b.lane || a.slot - b.slot),
         // team = the side that destroyed or claimed it
         objectives: [
             ...(m.objectives ?? []).filter((o) => o.destroyed_time_s > 0 && OBJECTIVES[o.team_objective_id]).map((o) => {
@@ -98,6 +106,7 @@ export function normalizeMeta(raw) {
 export function soulsAt(player, seconds) {
     let [t0, v0] = [0, 0];
     for (const [t, souls] of player.samples) {
+        if (!Number.isFinite(t) || !Number.isFinite(souls)) continue;
         if (t >= seconds) return t === t0 ? souls : v0 + ((souls - v0) * (seconds - t0)) / (t - t0);
         [t0, v0] = [t, souls];
     }
@@ -106,7 +115,7 @@ export function soulsAt(player, seconds) {
 
 /** Team soul totals over time: [{ at, souls: [team 1, team 2], lead }]. lead > 0 favours team 1. */
 export function soulCurve(match) {
-    const times = [...new Set(match.players.flatMap((p) => p.samples.map((s) => s[0])))].sort((a, b) => a - b);
+    const times = [...new Set(match.players.flatMap((p) => p.samples.map((s) => s[0])))].filter(Number.isFinite).sort((a, b) => a - b);
     return [0, ...times].map((at) => {
         const souls = [0, 1].map((team) => match.players.filter((p) => p.team === team).reduce((sum, p) => sum + soulsAt(p, at), 0));
         return { at, souls: souls.map(Math.round), lead: Math.round(souls[0] - souls[1]) };

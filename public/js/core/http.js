@@ -71,7 +71,7 @@ function retryDelay(attempt, response) {
     return 600 * 2 ** attempt + Math.random() * 300;
 }
 
-async function once(url, timeoutMs, cache) {
+async function once(url, timeoutMs, cache, retainText) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -80,6 +80,11 @@ async function once(url, timeoutMs, cache) {
         if (!response.ok) {
             const detail = (await response.text().catch(() => '')).slice(0, 200);
             return { response, error: new ApiError(kindOf(response.status), response.status, detail) };
+        }
+        // A raw match download must preserve the original decimal and 64-bit integer literals.
+        if (retainText) {
+            const text = await response.text();
+            return { data: JSON.parse(text), text, headers: response.headers };
         }
         return { data: await response.json(), headers: response.headers };
     } catch (error) {
@@ -94,13 +99,14 @@ async function once(url, timeoutMs, cache) {
 /**
  * GET a JSON document, with up to 6 requests in flight and retries on transient failures.
  * cache: fetch cache mode; 'no-store' skips the browser's own copy.
- * Resolves with { data, headers }.
+ * Resolves with { data, headers } and, only with retainText, the original JSON text.
  */
-export async function getAnswer(url, { attempts = MAX_ATTEMPTS, timeoutMs = TIMEOUT_MS, cache = 'default' } = {}) {
+export async function getAnswer(url, { attempts = MAX_ATTEMPTS, timeoutMs = TIMEOUT_MS, cache = 'default', retainText = false } = {}) {
     let failure;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-        const { data, headers, error, response } = await slot(isSlow(url), () => once(url, timeoutMs, cache));
-        if (!error) return { data, headers };
+        const answer = await slot(isSlow(url), () => once(url, timeoutMs, cache, retainText));
+        const { error, response } = answer;
+        if (!error) return answer;
         failure = error;
         const retryable = !error.usedUp && (error.status === 0 ? error.kind !== 'offline' : RETRY_STATUS.has(error.status));
         if (!retryable || attempt === attempts - 1) break;

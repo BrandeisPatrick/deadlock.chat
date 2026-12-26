@@ -1,6 +1,6 @@
 # Browser checks
 
-Run these separately from `npm test`. Most checks use the live Deadlock API. The seven commands below exit with a nonzero status on failure. For the other scripts, read the output for `FAIL` or `THREW`.
+Run these separately from `npm test`. Most checks use the live Deadlock API. Check exit codes and look for `FAIL`, `OVERFLOW`, `THREW` or `TIMEOUT` in the logs.
 
 Install Playwright locally, then build and serve the actual GitHub Pages files. No site credentials are needed.
 
@@ -22,8 +22,10 @@ node tests/browser/sweep.cjs
 node tests/browser/screens.cjs
 node tests/browser/offline.cjs
 node tests/browser/regressions.cjs review stop toast
+node tests/browser/trajectory.cjs
+node tests/browser/hosted.cjs --mock-anthropic
 
-# Set PW_BROWSER on any of the seven commands. Examples for selected routes and groups
+# Set PW_BROWSER on any command. Examples for selected routes and groups
 PW_BROWSER=webkit node tests/browser/sweep.cjs match,haze
 PW_BROWSER=firefox node tests/browser/screens.cjs lanes undo
 ```
@@ -32,6 +34,8 @@ PW_BROWSER=firefox node tests/browser/screens.cjs lanes undo
 |---|---|
 | `pages.cjs` | Checks the project path, static CSP, search, both mobile team tabs, manifest, absence of server routes and refusal to show the key form in a frame |
 | `keys.cjs` | Checks each provider with simulated answers, wrong-provider rejection, key destinations, browser storage, review reuse and key removal on reload |
+| `trajectory.cjs` | Compares original and compact downloads with the API response, uses the movement controls at phone and desktop widths, reloads offline and inspects simulated Anthropic requests. Local project path only |
+| `hosted.cjs` | Compares the installed service worker to the built version, checks CSP and the project path, searches by Steam name and match ID, opens stats, checks export and offline access. Optional simulated Anthropic check |
 | `sweep.cjs` | Waits for each route's content at 360, 390 and 1280px. Checks for sideways overflow, small tap targets, small inputs and page errors. Prints console warnings and errors |
 | `screens.cjs` | Lane totals at 320, 390 and 1280px, Undo during profile loading, scroll position on Back and reload, skip link, sync panel, share links, draft, failed module loads and AI reviews with mocked answers |
 | `regressions.cjs` | Player position after a saved review loses its key on reload, Back, Stop, toasts, table width and matchup picker |
@@ -47,4 +51,27 @@ Notes:
 - No script uses a real AI key. One group in `screens.cjs` sends a fake key to Google to check the message for a refused key.
 - The `people` group in `regressions.cjs` expects an older layout and fails; use `lists.cjs` instead.
 - `sync/twotabs.cjs` ends with a timeout on `[data-migrate]`. That is right: the button is gone once the other tab has finished.
-- Match and player numbers in the scripts are public ones. If the API drops a match, pick another.
+- Match and player numbers in the scripts are public ones. The movement assertions use specific records. If the API drops a match or changes its schema, revalidate the assertions against the new record.
+
+## Movement cases
+
+| Match | Evidence to check |
+|---|---|
+| 159225071 | Lady Geist's death time is 34:23. Her zero-based path index is 2,089 and her last sampled health is 2%. Slot 11 also has a death with ambiguous alignment. |
+| 160963097 | Slot 12 has 1,306 samples in a 1,993-second match. Do not stretch the track to fit. |
+| 157458131 | Street Brawl has eight players and no farm or objective analysis. |
+| 73741806 | Checkpoints and a death log remain available without paths. |
+
+## After an approved Pages release
+
+Keep the exact published `_site/` locally so the smoke check can verify the active worker. Run the following only after publication to the intended Pages project. The command never deploys. The optional provider check uses a fake key and intercepts the provider in Playwright. It cannot verify a real provider response or billing.
+
+```bash
+export BASE=https://brandeispatrick.github.io/deadlock.chat/
+for engine in chromium webkit firefox
+do
+  PW_BROWSER="$engine" node tests/browser/hosted.cjs --mock-anthropic || exit 1
+done
+```
+
+Separately verify the published URL on real phones. A real personal-key review requires an owner-authorized request in Settings. Never paste a key into chat or add it to a test.
