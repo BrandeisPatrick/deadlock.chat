@@ -102,9 +102,18 @@ export function teamOrder({ dossier, focus }) {
     return [first, 1 - first];
 }
 
+/** Says which day the ranks are from. A ranked match has none for players whose rank was still being placed. */
+function rankNote({ players }) {
+    const onDay = players.some((p) => p.rankOnDay);
+    const today = players.some((p) => !p.rankOnDay && p.rankKnown);
+    if (!onDay) return today ? 'Ranks are today\'s ranks.' : '';
+    return today ? 'Ranks are from match day where the game recorded them. The others are today\'s ranks.' : 'Ranks are from match day.';
+}
+
 export function scoreboardView(view) {
+    const note = rankNote(view.dossier);
     return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select a player for items, abilities and deaths.' : 'Tap a player for details.'}</p></div>
         ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}
-        ${view.dossier.players.some(rankOf) ? html`<p class="small muted">${view.dossier.players.some((p) => p.rankOnDay) ? 'Ranks are from match day where the game recorded them.' : 'Ranks are today\'s ranks.'}</p>` : ''}`;
+        ${note ? html`<p class="small muted">${note}</p>` : ''}`;
 }
 

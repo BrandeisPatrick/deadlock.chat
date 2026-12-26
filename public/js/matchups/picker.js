@@ -63,11 +63,12 @@ export async function mountPicker(root, { signal, unknown = false }) {
         if (saved) section.hidden = !rows.length;
         redraw(section, yours(player, rows.length ? shortcuts(rows) : html`<p class="muted">No matches on record.</p>`));
     };
-    /** The first answer takes the place of the skeleton, and keeps its height if it is shorter. */
+    /** The first answer takes the place of the skeleton, and keeps its height until the window changes. */
     const drawFirst = (fill) => {
         const { offsetHeight } = section;
         fill();
         section.style.minHeight = `${offsetHeight}px`;
+        window.addEventListener('resize', () => { section.style.minHeight = ''; }, { once: true, signal });
     };
     getHistory(player.accountId, { signal, onUpdate: (next) => { if (!signal.aborted) draw(next); } }).then(
         (result) => { if (!saved && !signal.aborted) drawFirst(() => draw(result)); },

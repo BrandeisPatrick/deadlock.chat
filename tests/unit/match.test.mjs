@@ -239,7 +239,7 @@ test('a match can be left out of the count for some players only', () => {
     raw.match_info.players.forEach((p, i) => { p.player_match_outcome = i < 6 ? 1 : i === 6 ? 3 : 5; });
     const dossier = buildDossier({ match: normalizeMeta(raw), lookup });
     assert.equal(dossier.players.filter((p) => p.notScored).length, 5);
-    assert.match(buildAnalysisPrompt(dossier).user, /does not count this match as a loss for these players, usually because a teammate left: /);
+    assert.match(buildAnalysisPrompt(dossier).user, /does not count this match for these players, neither as a win nor as a loss, usually because a teammate left: /);
 });
 
 test('a rank the API leaves out is unknown, not unranked', () => {

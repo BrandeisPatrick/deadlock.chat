@@ -73,7 +73,7 @@ export function matchRecord(dossier, abilities) {
         `Match ${match.id}: ${match.gameMode}, ${match.mode}, played on ${match.startedAt.slice(0, 10)}, ${clock(match.durationS)} long. Winner: ${teamName(match.winner)}.${match.notScored ? ' The match was not scored.' : ''}`,
         brawl ? 'Street Brawl is a 4v4 mode played in rounds: no lanes, no Guardians or Walkers to take in order, and every player gets the same souls. Judge fights, items and hero picks, and do not mention laning, farming or soul leads.' : '',
         match.rounds ? `Rounds: ${match.rounds.map((r, i) => `${i + 1}. ${teamName(r.winner)} in ${clock(r.durationS)}`).join('; ')}.` : '',
-        unscored.length ? `The game does not count this match as a loss for these players, usually because a teammate left: ${unscored.map((p) => p.hero).join(', ')}.` : '',
+        unscored.length && !match.notScored ? `The game does not count this match for these players, neither as a win nor as a loss, usually because a teammate left: ${unscored.map((p) => p.hero).join(', ')}.` : '',
         match.bans.length ? `Banned heroes: ${match.bans.map((b) => b.hero).join(', ')}.` : '',
         `Final score: ${teams.map((t) => `${t.name} ${t.kills} kills, ${compact(t.souls)} souls, ${compact(t.objectiveDamage)} objective damage`).join('; ')}.`,
         '',

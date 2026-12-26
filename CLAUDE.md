@@ -116,9 +116,9 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
 - `hero-counter-stats` and `hero-synergy-stats` default to `same_lane_filter=true`. Pass `false` for whole-match numbers.
 - A match was won when `match_result === player_team`. With `player_match_outcome === 5` it was not scored and counts as neither a win nor a loss.
 - Ranked matches carry the badge each player entered with in `player_rank_data.initial_display_rank` (0 while the rank is being placed; the object is missing in other modes). `average_badge_team0/1` stopped on 2026-07-30.
-- `player_match_outcome` is per player: when somebody leaves, only the rest of that team gets 5. The winners still get a win.
+- `player_match_outcome` is per player: when somebody leaves, the rest of that team gets 5 (3 and 4 are the leaver and their party). The winners still get a win.
 - Protected accounts are missing from `/v1/players/rank`: their rank is unknown, not "Unranked".
 - `mate-stats`, `enemy-stats` and `hero-stats` count Standard matches only, unless `game_mode` says otherwise.
 - `force_refetch=true` on match history is strictly rate limited. Use it only when the user asks for a sync.
 - Raw matchup win rates mostly show hero strength. `lib/stats.js` compares them with what both heroes' overall win rates predict and shrinks small samples.
-- Raw match metadata is over 1 MB. `lib/match.js` trims it before it is stored.
+- Raw match metadata is over 1 MB. `lib/match.js` trims it before it is stored. When you change what it keeps, raise `MATCH_FORMAT` in `core/deadlock.js`.

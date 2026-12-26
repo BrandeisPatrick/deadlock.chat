@@ -47,7 +47,7 @@ function normalizePlayer(p) {
         abandonedAt: p.abandon_match_time_s || null,
         // Badge the player entered a ranked match with. Missing in other modes and while the rank is being placed.
         rankOnDay: p.player_rank_data?.initial_display_rank || null,
-        // The team lost, but the game does not count it for this player, usually because a teammate left.
+        // The game counts the match neither as a win nor as a loss for this player, usually because a teammate left.
         notScored: p.player_match_outcome === 5,
         heroDamage: last.player_damage ?? 0,
         damageTaken: last.player_damage_taken ?? 0,

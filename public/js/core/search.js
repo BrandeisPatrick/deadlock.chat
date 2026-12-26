@@ -174,6 +174,8 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         note: html`<div class="search-note" role="alert"><strong>The search did not work</strong><p>${error?.name === 'ApiError' ? error.message : navigator.onLine ? 'Something went wrong. Try again in a moment.' : 'You are offline.'}</p><button class="btn" type="button" data-again>Try again</button></div>`
     });
 
+    const foundText = (found) => (found >= RESULTS ? `First ${found} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '');
+
     /** Replaces the stand-in ranks with the players' own. The list works without them. */
     async function fillRanks(options, current) {
         const ids = options.filter((option) => option.player).map((option) => option.player.accountId);
@@ -190,9 +192,10 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
 
     /**
      * Brings names on screen up to date. Rows keep their places and their elements, because a finger may be
-     * on its way to one; players who were not in the list yet go to the end while there is room.
+     * on its way to one; players who were not in the list yet go to the end.
      */
-    function updateNames(data, fixed) {
+    function updateNames(data, fixed, current) {
+        const before = shown.options.length;
         const offered = new Set(fixed.map((option) => option.player?.accountId));
         for (const player of data) {
             if (offered.has(player.accountId)) continue;
@@ -204,13 +207,18 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
                 $('.search-name strong', row).textContent = shownName(player.name, player.accountId);
                 const meta = $('.search-meta', row);
                 if (meta) meta.textContent = option.meta;
-            } else if (shown.options.length - fixed.length < RESULTS) {
+            } else {
                 const holder = document.createElement('div');
                 render(holder, optionRow(option, optionId(shown.options.length)));
                 shown.options.push(option);
                 list.append(holder.firstElementChild);
             }
         }
+        if (shown.options.length === before) return;
+        const status = foundText(shown.options.length - fixed.length);
+        render($('[data-status]', form), status);
+        $('[data-live]', form).textContent = status;
+        fillRanks(shown.options, current).catch(() => { /* the stand-in ranks stay */ });
     }
 
     async function findNames(name, fixed, current) {
@@ -218,13 +226,12 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
             if (!current()) return;
             const offered = new Set(fixed.map((option) => option.player?.accountId));
             const options = [...fixed, ...data.filter((player) => !offered.has(player.accountId)).map((player) => playerOption(player))];
-            const found = options.length - fixed.length;
-            const status = found === RESULTS ? `First ${RESULTS} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '';
+            const status = foundText(options.length - fixed.length);
             if (options.length) show({ kind: 'names', options, status });
             else show({ note: noteBox(html`No player found for <bdi>${name}</bdi>`, 'Check the spelling, or paste a link to the Steam profile instead.') });
             fillRanks(options, current).catch(() => { /* the stand-in ranks stay */ });
         };
-        draw(await searchPlayers(name, { limit: RESULTS, signal, onUpdate: ({ data }) => { if (current() && shown.kind === 'names') updateNames(data, fixed); } }));
+        draw(await searchPlayers(name, { limit: RESULTS, signal, onUpdate: ({ data }) => { if (current() && shown.kind === 'names') updateNames(data, fixed, current); } }));
     }
 
     /** Offers one account at once and adds its name and picture when they arrive. */

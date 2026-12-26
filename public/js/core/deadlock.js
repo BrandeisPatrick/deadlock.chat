@@ -38,9 +38,9 @@ export function filterParams({ days = 30, minBadge, maxBadge } = {}) {
     };
 }
 
-function cached(path, params, { ttl, trim = (x) => x, attempts, ...options }) {
+function cached(path, params, { ttl, trim = (x) => x, attempts, key, ...options }) {
     const url = apiUrl(path, params);
-    return load(url, async () => trim(await getJson(url, { attempts })), { ttl, ...options });
+    return load(key ?? url, async () => trim(await getJson(url, { attempts })), { ttl, ...options });
 }
 
 const trimProfile = (p) => ({
@@ -147,8 +147,11 @@ export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, bra
 }
 
 /** One finished match, normalised (see lib/match.js). It never changes, so it is kept for a month. */
+/** Raise this when normalizeMeta() stores other fields, because saved matches are used for 30 days. */
+const MATCH_FORMAT = 2;
+
 export function getMatch(matchId, options = {}) {
-    return cached(`/matches/${matchId}/metadata`, {}, { ttl: minutes(30 * 24 * 60), trim: normalizeMeta, attempts: 2, ...options });
+    return cached(`/matches/${matchId}/metadata`, {}, { key: `match:${MATCH_FORMAT}:${matchId}`, ttl: minutes(30 * 24 * 60), trim: normalizeMeta, attempts: 2, ...options });
 }
 
 export function getHeroStats(filters = {}, options = {}) {

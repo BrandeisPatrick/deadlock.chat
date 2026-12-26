@@ -9,7 +9,7 @@ const saved = new Map();
 globalThis.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key) };
 // An open channel would keep the test process alive.
 delete globalThis.BroadcastChannel;
-const { importPlayers, LIMIT, migrateVanityUrls, missingOldPlayers, playersInCode, removePlayer, savedPlayers } = await import('../../public/js/core/players.js');
+const { importPlayers, LIMIT, moveOldPlayers, missingOldPlayers, playersInCode, removePlayer, savedPlayers } = await import('../../public/js/core/players.js');
 
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { headers });
 const code = (from, count) => Array.from({ length: count }, (_, i) => (from + i).toString(36)).join('.');
@@ -68,15 +68,42 @@ test('a failed lookup of an old custom name does not stop the others, and is tri
         return url.includes('works') || up ? json({ deadlockAccountId: url.includes('works') ? 71 : 72 }) : new Response('', { status: 502 });
     };
     assert.deepEqual(savedPlayers(), []);
-    await migrateVanityUrls();
+    await moveOldPlayers();
     assert.deepEqual([savedPlayers().map((p) => p.accountId), missingOldPlayers()], [[71], 1]);
     removePlayer(71);
     up = true;
-    await migrateVanityUrls();
+    await moveOldPlayers();
     assert.deepEqual([savedPlayers().map((p) => p.accountId), missingOldPlayers()], [[72], 0], 'a removed player does not come back');
     asked.length = 0;
-    await migrateVanityUrls();
+    await moveOldPlayers();
     assert.deepEqual(asked, []);
+});
+
+test('an old player who does not fit is kept for later, and a retry never brings the samples', async () => {
+    const start = (names) => { saved.clear(); saved.set('deadlock_saved_profiles', JSON.stringify(names.map((name) => ({ id: name, name, query: `https://steamcommunity.com/id/${name}` })))); };
+    let answer = () => new Response('', { status: 502 });
+    globalThis.fetch = async (url) => (url.includes('steam-user') ? answer() : json([]));
+    start(['late']);
+    await moveOldPlayers();
+    assert.equal(missingOldPlayers(), 1);
+    saved.set('deadlock_players_v2', JSON.stringify(Array.from({ length: LIMIT }, (_, i) => ({ accountId: 900 + i, label: 'x', avatar: '' }))));
+    answer = () => json({ deadlockAccountId: 73 });
+    await moveOldPlayers();
+    assert.deepEqual([missingOldPlayers(), savedPlayers().some((p) => p.accountId === 73)], [1, false]);
+    removePlayer(900);
+    await moveOldPlayers();
+    assert.deepEqual([missingOldPlayers(), savedPlayers().at(-1).accountId], [0, 73]);
+
+    start(['nobody']);
+    answer = () => new Response('', { status: 502 });
+    await moveOldPlayers();
+    answer = () => new Response('', { status: 404 });
+    await moveOldPlayers();
+    assert.deepEqual([missingOldPlayers(), savedPlayers()], [0, []]);
+
+    start(['unknown']);
+    await moveOldPlayers();
+    assert.equal(savedPlayers().length, 5, 'on a first visit they do come');
 });
 
 test('players of the old site move over, and only an empty old list shows the samples', () => {

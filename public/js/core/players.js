@@ -81,37 +81,46 @@ function migrate() {
         .map(({ accountId, label, sample }) => ({ accountId, label, avatar: '', ...(sample ? { sample } : {}) }));
 }
 
-let missing = 0;
-let migrating = null;
+/** Custom names in the old list that are not dealt with yet. MIGRATED_KEY holds the finished ones, then 1. */
+function oldNames() {
+    const state = read(MIGRATED_KEY);
+    return state === 1 ? [] : oldPlayers().filter((p) => p.vanity && !(Array.isArray(state) && state.includes(p.vanity)));
+}
 
-/** How many players of the old site could not be looked up yet. */
-export const missingOldPlayers = () => missing;
+let moving = null;
+/** The first try is quiet; only what is left after it is worth a line on the home page. */
+let tried = false;
 
-/**
- * Custom URLs in the old list need the server to look them up. Done in the background, and again until each
- * of them had an answer. MIGRATED_KEY holds the finished ones, then 1.
- */
-export function migrateVanityUrls() {
-    migrating ??= (async () => {
-        const state = read(MIGRATED_KEY);
-        if (state === 1) return;
-        const finished = new Set(Array.isArray(state) ? state : []);
-        const waiting = oldPlayers().filter((p) => p.vanity && !finished.has(p.vanity));
-        const before = missing;
-        missing = 0;
+/** How many players of the old site are not in the list yet, because the lookup failed or the list was full. */
+export const missingOldPlayers = () => (tried ? oldNames().length : 0);
+
+/** Custom URLs in the old list need the server to look them up. Done in the background, and again until each had an answer. */
+export function moveOldPlayers() {
+    moving ??= (async () => {
+        const waiting = oldNames();
+        if (!waiting.length) return;
+        const first = read(MIGRATED_KEY) === null;
+        const finished = [];
+        let found = 0;
         for (const { vanity, label } of waiting) {
+            if (savedPlayers().length >= LIMIT) break;
             try {
                 const accountId = await resolveVanity(vanity);
-                if (accountId && !isSaved(accountId)) savePlayer({ accountId, label }, LIMIT);
-                finished.add(vanity);
-            } catch { missing += 1; }
+                if (accountId && !isSaved(accountId)) { savePlayer({ accountId, label }, LIMIT); found += 1; }
+                finished.push(vanity);
+            } catch { /* stays on the list of names to look up */ }
         }
+        // Another tab may have finished some of them in the meantime.
+        const left = oldNames().filter((p) => !finished.includes(p.vanity));
+        const done = oldPlayers().filter((p) => p.vanity && !left.some((other) => other.vanity === p.vanity)).map((p) => p.vanity);
+        try { localStorage.setItem(MIGRATED_KEY, JSON.stringify(left.length ? done : 1)); } catch { /* storage full or blocked */ }
         // None of the old entries led to a player, so this is like a first visit.
-        if (waiting.length && !missing && !savedPlayers().length) { write(DEFAULTS); emit({ type: 'changed' }, true); }
-        try { localStorage.setItem(MIGRATED_KEY, JSON.stringify(missing ? [...finished] : 1)); } catch { /* storage full or blocked */ }
-        if (missing !== before) emit({ type: 'changed' });
-    })().finally(() => { migrating = null; });
-    return migrating;
+        if (first && !left.length && !savedPlayers().length) write(DEFAULTS);
+        tried = true;
+        emit({ type: 'changed' }, true);
+        if (found) refreshProfiles().catch(() => { /* names and pictures stay as they are */ });
+    })().finally(() => { moving = null; });
+    return moving;
 }
 
 /** Saved players: [{ accountId, label, avatar }], most recently added first. */
@@ -252,13 +261,13 @@ export function startBackgroundSync() {
         if (Date.now() - last < REFRESH_MS - 1000) return;
         last = Date.now();
         syncAll();
-        if (missing) migrateVanityUrls();
+        if (missingOldPlayers()) moveOldPlayers();
     };
     channel?.addEventListener('message', ({ data }) => { if (data?.type === 'changed') emit(data); });
     window.addEventListener('storage', (event) => { if (event.key === KEY && !channel) emit({ type: 'changed' }); });
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('online', () => { last = 0; tick(); });
     setInterval(tick, 60_000);
-    migrateVanityUrls().then(() => refreshProfiles()).catch(() => { /* names and pictures stay as they are */ });
+    moveOldPlayers().then(() => refreshProfiles()).catch(() => { /* names and pictures stay as they are */ });
     tick();
 }

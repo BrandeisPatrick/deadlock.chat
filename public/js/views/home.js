@@ -1,10 +1,10 @@
 /** Home: find a player, see how saved players are doing, and which heroes win this week. */
 import { getHeroStats } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
-import { migrateVanityUrls, missingOldPlayers, onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
+import { LIMIT, missingOldPlayers, moveOldPlayers, onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
 import { mountSearch, shownName } from '../core/search.js';
 import { store } from '../core/store.js';
-import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, $, $$ } from '../core/ui.js';
+import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, toast, $, $$ } from '../core/ui.js';
 import { num, pct, plural, timeAgo } from '../lib/format.js';
 
 export const title = '';
@@ -95,7 +95,7 @@ function mountSaved(section, { signal, search }) {
         edit.textContent = editing ? 'Done' : 'Edit';
         edit.setAttribute('aria-pressed', String(editing));
         const missing = missingOldPlayers();
-        const missingLine = missing ? html`<div class="row saved-failed"><p class="small muted">${plural(missing, 'player')} saved on the old version of this site could not be looked up yet.</p><button class="btn" type="button" data-migrate>Try again</button></div>` : '';
+        const missingLine = missing ? html`<div class="row saved-failed"><p class="small muted">${plural(missing, 'player')} saved on the old version of this site ${missing === 1 ? 'is' : 'are'} not in this list yet.</p><button class="btn" type="button" data-migrate>Add</button></div>` : '';
         if (!all.length) {
             render(list, missing ? missingLine : html`<div class="notice"><strong>No saved players</strong><p>Search for a Steam name, open the profile and save it. Their latest matches then show up here.</p><button class="btn" type="button" data-find>${icon('search')}Search</button></div>`);
             return;
@@ -171,8 +171,11 @@ function mountSaved(section, { signal, search }) {
     });
     on(section, 'click', '[data-migrate]', async (event, button) => {
         button.disabled = true;
-        await migrateVanityUrls();
-        if (!signal.aborted) draw();
+        await moveOldPlayers();
+        if (signal.aborted) return;
+        draw();
+        $('[data-migrate]', section)?.focus({ preventScroll: true });
+        if (missingOldPlayers()) toast(savedPlayers().length >= LIMIT ? `Your list is full. It holds ${LIMIT} players, so remove one first.` : 'Steam did not answer. Try again in a moment.');
     });
     on(section, 'click', '[data-remove]', (event, button) => {
         const accountId = Number(button.dataset.remove);
