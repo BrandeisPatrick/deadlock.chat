@@ -7,6 +7,7 @@
  */
 import { clock, compact, pct } from '../lib/format.js';
 import { OBJECTIVE_NAMES } from '../lib/match.js';
+import { DRAFT_ACCURACY } from '../lib/stats.js';
 
 export const SYSTEM_PROMPT = `You are an experienced Deadlock coach. Deadlock is Valve's 6v6 hero shooter and lane-based strategy game: souls are the currency, teams of six fight over three lanes (York, Broadway, Greenwich), and the map falls in the order Guardian, Walker, Base Guardians, Shrines, Patron.
 
@@ -59,25 +60,30 @@ function playerLines(p, dossier) {
 export function matchRecord(dossier, abilities) {
     const { match, teams, players, before, lanes, soulCurve, swings, fights, objectives } = dossier;
     const heroAt = new Map(players.map((p) => [p.slot, p.hero]));
+    const brawl = match.gameMode === 'Street Brawl';
     const lines = [
         `Match ${match.id}: ${match.gameMode}, ${match.mode}, ${clock(match.durationS)} long. Winner: ${teamName(match.winner)}.${match.notScored ? ' The match was not scored.' : ''}`,
+        brawl ? 'Street Brawl is a 4v4 mode played in rounds: no lanes, no Guardians or Walkers to take in order, and every player gets the same souls. Judge fights, items and hero picks, and do not mention laning, farming or soul leads.' : '',
+        match.rounds ? `Rounds: ${match.rounds.map((r, i) => `${i + 1}. ${teamName(r.winner)} in ${clock(r.durationS)}`).join('; ')}.` : '',
         match.bans.length ? `Banned heroes: ${match.bans.map((b) => b.hero).join(', ')}.` : '',
         `Final score: ${teams.map((t) => `${t.name} ${t.kills} kills, ${compact(t.souls)} souls, ${compact(t.objectiveDamage)} objective damage`).join('; ')}.`,
         '',
         '## Before the match',
-        before.draft === null ? '' : `Draft model (59.8% accurate, so weak evidence): ${teamName(0)} ${pct(before.draft, 0)}, ${teamName(1)} ${pct(1 - before.draft, 0)}.`,
-        before.experience ? `Average record on the picked hero, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games)`).join(', ')}.` : '',
+        before.draft === null ? '' : `Draft model (calls ${pct(DRAFT_ACCURACY, 0)} of winners, so weak evidence): ${teamName(0)} ${pct(before.draft, 0)}, ${teamName(1)} ${pct(1 - before.draft, 0)}.`,
+        before.experience ? `Average record on the picked hero, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games, ${before.experience.known[i]} players known)`).join(', ')}.` : '',
         '',
-        `## Lanes at ${clock(lanes[0]?.at ?? 540)}`,
-        ...lanes.map((l) => `${l.name}: ${l.slots.map((side, team) => `${side.map((s) => heroAt.get(s)).join(' + ') || 'empty'} (${teamName(team)}, ${compact(l.souls[team])} souls, ${l.kills[team]} kills)`).join(' vs ')}.${l.lead === null ? '' : ` ${teamName(0)} ${signedSouls(l.lead)}.`}`),
-        '',
-        '## Soul lead of Team 1 over time',
-        soulCurve.slice(1).map((p) => `${clock(p.at)} ${signedSouls(p.lead)}`).join(', '),
-        swings.length ? `Largest swings: ${swings.map((s) => `${clock(s.from)}-${clock(s.to)} ${teamName(s.team)} gained ${compact(s.change)}`).join('; ')}.` : '',
-        '',
-        '## Objectives (taken by)',
-        objectives.map((o) => `${clock(o.at)} ${teamName(o.team)}: ${OBJECTIVE_NAMES[o.kind]}`).join('; ') || 'none',
-        '',
+        ...(brawl ? [] : [
+            `## Lanes at ${clock(lanes[0]?.at ?? 540)}`,
+            ...lanes.map((l) => `${l.name}: ${l.slots.map((side, team) => `${side.map((s) => heroAt.get(s)).join(' + ') || 'empty'} (${teamName(team)}, ${compact(l.souls[team])} souls, ${l.kills[team]} kills)`).join(' vs ')}.${l.lead === null ? '' : ` ${teamName(0)} ${signedSouls(l.lead)}.`}`),
+            '',
+            '## Soul lead of Team 1 over time',
+            soulCurve.slice(1).map((p) => `${clock(p.at)} ${signedSouls(p.lead)}`).join(', '),
+            swings.length ? `Largest swings: ${swings.map((s) => `${clock(s.from)}-${clock(s.to)} ${teamName(s.team)} gained ${compact(s.change)}`).join('; ')}.` : '',
+            '',
+            '## Objectives (taken by)',
+            objectives.map((o) => `${clock(o.at)} ${teamName(o.team)}: ${OBJECTIVE_NAMES[o.kind]}`).join('; ') || 'none',
+            ''
+        ]),
         '## Fights with three or more deaths',
         fights.map((f) => `${clock(f.from)}-${clock(f.to)}: ${teamName(0)} lost ${f.lost[0]}, ${teamName(1)} lost ${f.lost[1]}`).join('; ') || 'none',
         ''
@@ -88,8 +94,8 @@ export function matchRecord(dossier, abilities) {
     }
     const focus = players.find((p) => p.focus);
     if (abilities && focus) {
-        const near = players.filter((p) => p.lane === focus.lane);
-        lines.push('## Abilities of the heroes in the coached player\'s lane');
+        const near = brawl ? players : players.filter((p) => p.lane === focus.lane);
+        lines.push(brawl ? '## Abilities of the heroes in this match' : '## Abilities of the heroes in the coached player\'s lane');
         for (const p of near) {
             const known = [...new Map(p.abilities.map((a) => [a.id, a.name]))].filter(([id]) => abilities.get(id));
             if (known.length) lines.push(`${p.hero}: ${known.map(([id, name]) => `${name}: ${abilities.get(id)}`).join(' | ')}`);
@@ -98,22 +104,23 @@ export function matchRecord(dossier, abilities) {
     return lines.filter((line, i, all) => line !== '' || all[i - 1] !== '').join('\n').trim();
 }
 
-const PLAYER_TASK = (p) => `Coach the ${p.hero} player on ${teamName(p.team)}. Use exactly these headings:
+const PLAYER_TASK = (p, brawl) => `Coach the ${p.hero} player on ${teamName(p.team)}. Use exactly these headings:
 ## Verdict
 Two or three sentences: why the match went the way it did, and how much of it was in this player's hands.
 ## What went well
 Two or three bullets.
 ## What cost you
 The three most expensive problems, most costly first, each with the time or number that shows it.
-## The lane
-How the lane went against those specific heroes, and one thing to change in that matchup.
+${brawl ? `## The matchup
+How this hero did against those specific enemies, and one thing to change.` : `## The lane
+How the lane went against those specific heroes, and one thing to change in that matchup.`}
 ## Items
 Whether the order and timing suited these enemies. Name purchases to move, drop or keep.
 ## Next match
 Three concrete things to do differently, each one sentence.
 Keep it under 450 words.`;
 
-const TEAM_TASK = `Explain this match to someone who played in it. Use exactly these headings:
+const TEAM_TASK = (brawl) => `Explain this match to someone who played in it. Use exactly these headings:
 ## Verdict
 Two or three sentences: why the winning team won.
 ## Turning point
@@ -121,7 +128,7 @@ When the match was decided, and the evidence.
 ## Who carried
 The two or three players who shaped the result, on either team, with numbers.
 ## What the losing team could change
-Three concrete points about lanes, items, objectives or fights.
+Three concrete points about ${brawl ? 'items, hero picks or fights' : 'lanes, items, objectives or fights'}.
 ## Was it fair?
 What ranks, hero experience and draft said before the match. Say so when the evidence is weak.
 Keep it under 450 words.`;
@@ -129,8 +136,9 @@ Keep it under 450 words.`;
 /** Returns { system, user } for a first analysis of the match. */
 export function buildAnalysisPrompt(dossier, { abilities } = {}) {
     const focus = dossier.players.find((p) => p.focus);
+    const brawl = dossier.match.gameMode === 'Street Brawl';
     return {
         system: SYSTEM_PROMPT,
-        user: `<match_record>\n${matchRecord(dossier, abilities)}\n</match_record>\n\n${focus ? PLAYER_TASK(focus) : TEAM_TASK}`
+        user: `<match_record>\n${matchRecord(dossier, abilities)}\n</match_record>\n\n${focus ? PLAYER_TASK(focus, brawl) : TEAM_TASK(brawl)}`
     };
 }

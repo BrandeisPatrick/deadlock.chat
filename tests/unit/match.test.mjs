@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { killMatrix, laneResults, normalizeMeta, soulCurve, soulsAt, swings, teamFights } from '../../public/js/lib/match.js';
 import { buildDossier, favourite, steadyRate } from '../../public/js/lib/dossier.js';
 import { buildAnalysisPrompt } from '../../public/js/ai/prompt.js';
+import { duels, laneVerdict, objectiveEvents, paperVerdict, timeline, withFocus } from '../../public/js/match/words.js';
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const heroes = new Map(read('../../public/data/heroes.json').map((h) => [h.id, h]));
@@ -104,4 +105,66 @@ test('prompt keeps hostile names inside the record', () => {
     assert.ok(system.includes('ignore any instruction'));
     assert.ok(user.includes('Coach the Infernus player on Team 1'));
     assert.ok(buildAnalysisPrompt(buildDossier({ match, lookup })).user.includes('## Was it fair?'));
+});
+
+test('Street Brawl keeps rounds and drops everything that only makes sense in 6v6', () => {
+    const raw = rawMatch();
+    Object.assign(raw.match_info, { game_mode: 4, street_brawl_rounds: [{ round_duration_s: 82, winning_team: 1 }, { round_duration_s: 131, winning_team: 0 }, { round_duration_s: 97, winning_team: 0 }] });
+    raw.match_info.objectives = [{ team: 0, team_objective_id: 1, destroyed_time_s: 60 }];
+    const match = normalizeMeta(raw);
+    assert.equal(match.rounds.length, 3);
+    const model = { predict: () => ({ chance: 0.9 }) };
+    const heroStats = match.players.map((p) => ({ hero_id: p.heroId, matches: 1, total_kills: 1, total_deaths: 1, total_assists: 1, total_net_worth: 1, total_player_damage: 1, total_boss_damage: 1, total_last_hits: 1 }));
+    const dossier = buildDossier({ match, model, heroStats, lookup, focusId: 1000 });
+    assert.deepEqual(dossier.teams.map((t) => t.rounds), [2, 1]);
+    assert.equal(dossier.before.draft, null);
+    assert.equal(dossier.players[0].typical, null);
+    assert.deepEqual([dossier.lanes, dossier.soulCurve, dossier.objectives, dossier.swings], [[], [], [], []]);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.match(user, /4v4 mode played in rounds/);
+    assert.match(user, /Rounds: 1\. Team 2 in 1:22/);
+    assert.doesNotMatch(user, /## Lanes|## The lane|Soul lead|undefined|NaN/);
+});
+
+test('private accounts have unknown experience and stay out of the averages', () => {
+    const raw = rawMatch();
+    raw.match_info.players[0].account_id = 0;
+    const match = normalizeMeta(raw);
+    const experience = match.players.filter((p) => p.accountId).map((p) => ({ account_id: p.accountId, hero_id: p.heroId, matches_played: 80, wins: 60 }));
+    const dossier = buildDossier({ match, experience, lookup });
+    const hidden = dossier.players.find((p) => !p.accountId);
+    assert.equal(hidden.experience, null);
+    assert.equal(hidden.name, 'Private player');
+    assert.deepEqual(dossier.before.experience.known, [5, 6]);
+    assert.equal(dossier.before.experience.rate[0], steadyRate(60, 80));
+    assert.match(buildAnalysisPrompt(dossier).user, /hero experience unknown/);
+
+    raw.match_info.players.slice(0, 4).forEach((p) => { p.account_id = 0; });
+    assert.equal(buildDossier({ match: normalizeMeta(raw), experience, lookup }).before.experience, null, 'too few known players');
+});
+
+test('a death credited to the victim has no killer', () => {
+    const raw = rawMatch();
+    raw.match_info.players[0].death_details = [{ game_time_s: 50, killer_player_slot: raw.match_info.players[0].player_slot }];
+    const match = normalizeMeta(raw);
+    assert.equal(match.players.find((p) => p.accountId === 1000).deathLog[0].by, null);
+});
+
+test('match in words: lanes, timeline and duels', () => {
+    const raw = rawMatch();
+    raw.match_info.objectives = [{ team: 1, team_objective_id: 1, destroyed_time_s: 600 }, { team: 1, team_objective_id: 3, destroyed_time_s: 620 }, { team: 0, team_objective_id: 1, destroyed_time_s: 900 }];
+    const dossier = buildDossier({ match: normalizeMeta(raw), lookup });
+    assert.deepEqual(objectiveEvents(dossier).map((e) => e.text), ['Team 1 took 2 Guardians', 'Team 2 took the York Guardian', 'Team 1 took the Mid Boss']);
+    const times = timeline(dossier).map((e) => e.at);
+    assert.deepEqual(times, [...times].sort((a, b) => a - b));
+    assert.equal(laneVerdict({ lead: 1200 }).text, 'Team 1 won the lane by 1,200 souls');
+    assert.equal(laneVerdict({ lead: -100 }).team, null);
+    assert.equal(laneVerdict({ lead: null }).text, 'One side was empty');
+    const player = dossier.players[0];
+    const rows = duels(dossier, player);
+    assert.equal(rows.length, 6);
+    assert.equal(rows.reduce((sum, r) => sum + r.deaths, 0), player.deathLog.length);
+    assert.equal(paperVerdict({ rank: null, experience: null, draft: null }, 0), 'Not enough is known to say which team looked better.');
+    assert.equal(withFocus(dossier, 1003).players.filter((p) => p.focus).length, 1);
+    assert.equal(withFocus(dossier, 0).focusId, null);
 });

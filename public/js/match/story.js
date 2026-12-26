@@ -1,0 +1,167 @@
+/** Lanes, timeline, kills and the pre-match comparison. */
+import { heroIcon, html, icon, segmented } from '../core/ui.js';
+import { rank } from '../core/assets.js';
+import { clock, num, pct, plural } from '../lib/format.js';
+import { DRAFT_ACCURACY } from '../lib/stats.js';
+import { versus } from './result.js';
+import { duels, EVEN_LANE, isBrawl, isPrivate, joinWords, laneVerdict, paperVerdict, teamName, timeline } from './words.js';
+
+/* ---------- Lanes ---------- */
+
+export function lanesView({ dossier, focus }) {
+    const bySlot = new Map(dossier.players.map((p) => [p.slot, p]));
+    const own = (lane) => Boolean(focus) && lane.slots.flat().includes(focus.slot);
+    const lanes = [...dossier.lanes].sort((a, b) => own(b) - own(a));
+    const at = lanes[0]?.at ?? 0;
+    const widest = Math.max(3000, ...lanes.map((l) => Math.abs(l.lead ?? 0)));
+    const uneven = lanes.some((l) => l.slots[0].length !== l.slots[1].length);
+    const side = (lane, team) => html`<div class="lane-side team-${team}">
+        <span class="lane-heroes">${lane.slots[team].map((slot) => heroIcon(bySlot.get(slot).heroId, lane.slots[team].length > 2 ? 'sm' : 'md'))}</span>
+        <b class="mono">${num(lane.souls[team])}</b>
+        <span class="small muted">${plural(lane.kills[team], 'kill')}</span>
+        <span class="lane-names small">${joinWords(lane.slots[team].map((slot) => bySlot.get(slot).hero))}</span>
+    </div>`;
+    return html`<div class="section-head"><h2>Lanes</h2></div>
+        <p class="small muted">Souls at <span class="mono">${clock(at)}</span>${at >= dossier.match.durationS ? ', when the match ended' : ''}. Leads under ${EVEN_LANE} count as even.${uneven ? ' Uneven lanes are compared per player.' : ''}</p>
+        <ul class="lanes">${lanes.map((lane) => {
+            const { team, text } = laneVerdict(lane);
+            return html`<li class="lane ${own(lane) ? 'is-focus' : ''}">
+                <h3>${lane.name}${own(lane) ? html` <span class="tag tag-focus">${focus.hero}</span>` : ''}</h3>
+                <p class="lane-verdict">${team === null ? text : html`<span class="team-key team-${team}">${text}</span>`}</p>
+                <div class="lane-sides">${side(lane, 0)}${side(lane, 1)}</div>
+                <span class="lane-bar" aria-hidden="true">${lane.lead ? html`<i class="team-${lane.lead > 0 ? 0 : 1}" style="--share:${(Math.abs(lane.lead) / widest).toFixed(3)}"></i>` : ''}</span>
+            </li>`;
+        })}</ul>`;
+}
+
+/* ---------- Timeline ---------- */
+
+export function timelineView({ dossier }) {
+    const events = timeline(dossier);
+    const brawl = isBrawl(dossier);
+    return html`<div class="section-head"><h2>Timeline</h2></div>
+        <p class="small muted">${brawl
+            ? 'The bigger fights. The record of a Street Brawl does not say reliably who took which objective.'
+            : 'Objectives, the bigger fights and the largest changes in the soul lead.'}</p>
+        ${events.length
+            ? html`<ol class="timeline">${events.map((e) => html`<li class="${e.team === null ? '' : `team-${e.team}`} is-${e.kind}"><span class="mono">${clock(e.at)}</span><span>${e.text}</span></li>`)}</ol>`
+            : html`<p>No objectives fell and there were no big fights.</p>`}`;
+}
+
+/* ---------- Who killed whom ---------- */
+
+function most(rows, key) {
+    const count = Math.max(...rows.map((row) => row[key]));
+    const names = rows.filter((row) => row[key] === count).map((row) => row.enemy.hero);
+    const times = count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
+    return count > 0 ? `${joinWords(names)}, ${times}${names.length > 1 ? ' each' : ''}` : null;
+}
+
+/** The death records sometimes name no killer, so "nobody" is only said when the score agrees. */
+function duelText(focus, rows) {
+    const nemesis = most(rows, 'deaths');
+    const victim = most(rows, 'kills');
+    const { name } = focus;
+    const killedBy = nemesis ? `Killed ${name} most: ${nemesis}.` : focus.deaths ? `The record does not say who killed ${name}.` : `${name} did not die.`;
+    const killed = victim ? `Killed most by ${name}: ${victim}.` : focus.kills ? `The record does not say whom ${name} killed.` : `${name} killed nobody.`;
+    return `${killedBy} ${killed}`;
+}
+
+function focusDuels(dossier, focus) {
+    const rows = duels(dossier, focus);
+    return html`<p>${duelText(focus, rows)}</p>
+        <div>
+            <div class="duel-columns" aria-hidden="true"><span>${focus.hero} against</span><span>Kills</span><span>Deaths</span></div>
+            <ul class="list">${rows.map(({ enemy, kills, deaths }) => html`<li><a class="list-row duel-row" href="#/matchups/${focus.heroId}/${enemy.heroId}" aria-label="${enemy.hero}: ${plural(kills, 'kill')}, ${plural(deaths, 'death')}. Open the matchup.">
+                ${heroIcon(enemy.heroId, 'sm')}<strong class="grow truncate">${enemy.hero}</strong><b class="mono ${kills ? '' : 'dim'}">${kills}</b><b class="mono ${deaths ? '' : 'dim'}">${deaths}</b>${icon('chevron', 16)}
+            </a></li>`)}</ul>
+        </div>
+        <p class="small muted">Open a hero to see how ${focus.hero} does against it in general.</p>`;
+}
+
+/** Kills of one team as a grid: rows are the killers, columns the players they killed. */
+function killGrid({ dossier, wide }, team, strongest) {
+    const side = (t) => dossier.players.filter((p) => p.team === t);
+    const victims = side(1 - team);
+    return html`<table class="kill-grid team-${team}">
+        <caption class="${wide ? '' : 'sr-only'}"><span class="team-key team-${team}">${teamName(team)} kills</span></caption>
+        <thead><tr><td></td>${victims.map((p) => html`<th scope="col" class="${p.focus ? 'is-focus' : ''}" title="${p.hero}">${heroIcon(p.heroId, 'sm')}<span class="sr-only">${p.hero}</span></th>`)}</tr></thead>
+        <tbody>${side(team).map((killer) => html`<tr>
+            <th scope="row" class="${killer.focus ? 'is-focus' : ''}"><span>${heroIcon(killer.heroId, 'sm')}<span>${killer.hero}</span></span></th>
+            ${victims.map((victim) => {
+                const count = killer.killed.find((k) => k.slot === victim.slot)?.count ?? 0;
+                return html`<td class="${count ? '' : 'none'}" style="--heat:${count ? Math.round(18 + (52 * count) / strongest) : 0}%">${count}</td>`;
+            })}
+        </tr>`)}</tbody>
+    </table>`;
+}
+
+export function killsView(view) {
+    const { dossier, focus, wide, killers } = view;
+    const strongest = Math.max(1, ...dossier.players.flatMap((p) => p.killed.map((k) => k.count)));
+    const first = killers ?? (focus ? 1 - focus.team : dossier.match.winner === 1 ? 1 : 0);
+    const unclaimed = dossier.players.reduce((sum, p) => sum + p.deathLog.filter((d) => d.by === p.slot || !dossier.players.some((o) => o.slot === d.by)).length, 0);
+    return html`<div class="section-head"><h2>Who killed whom</h2></div>
+        ${focus ? focusDuels(dossier, focus) : ''}
+        ${wide ? '' : html`<div class="match-seg">${segmented('killers', [[first, `${teamName(first)} kills`], [1 - first, `${teamName(1 - first)} kills`]].sort((a, b) => a[0] - b[0]), first, 'Kills by team')}</div>`}
+        <div class="kill-grids">${wide ? [0, 1].map((team) => killGrid(view, team, strongest)) : killGrid(view, first, strongest)}</div>
+        <p class="small muted">Read a row from left to right: how often that hero killed each enemy.${unclaimed ? ` The record names no enemy killer for ${plural(unclaimed, 'death')}, so ${unclaimed === 1 ? 'it is' : 'they are'} left out.` : ''}</p>`;
+}
+
+/* ---------- Before the match ---------- */
+
+/** Inverse of rankSteps() in lib/dossier.js, for an average. */
+function rankName(steps) {
+    const step = Math.max(1, Math.round(steps));
+    const tier = Math.floor((step - 1) / 6);
+    return rank(tier * 10 + (step - tier * 6))?.name ?? 'Unranked';
+}
+
+const DAY_MS = 86_400_000;
+
+const draftQuery = ({ players }) => [0, 1].map((team) => `${'ab'[team]}=${players.filter((p) => p.team === team).map((p) => p.heroId).join(',')}`).join('&');
+
+export function beforeView({ dossier, steps }) {
+    const { before } = dossier;
+    const brawl = isBrawl(dossier);
+    const secret = dossier.players.filter(isPrivate).length;
+    const loading = ['ranks', 'experience', 'meta'].some((step) => steps[step] === 'pending');
+    const old = Date.now() - Date.parse(dossier.match.startedAt) > 30 * DAY_MS;
+    const missing = (step) => (steps[step] === 'pending' ? 'Loading' : steps[step] === 'failed' ? 'Did not load' : null);
+    const row = (label, value, step, texts, note, reason) => (value
+        ? { label, values: texts(value), note: note(value) }
+        : { label, values: ['–', '–'], note: missing(step) ?? reason });
+    const rows = [
+        row('Average rank', before.rank, 'ranks', (r) => r.steps.map((steps) => html`<span class="versus-word">${rankName(steps)}</span>`), (r) => `${r.known[0]} and ${r.known[1]} players ranked`, 'Unknown: too few ranked players'),
+        row('Win rate on hero', before.experience, 'experience', (e) => e.rate.map((v) => pct(v, 0)), (e) => `Median ${e.games.map((g) => num(g)).join(' and ')} ${brawl ? 'Standard ' : ''}games${e.known.some((n, team) => n < dossier.players.filter((p) => p.team === team).length) ? `, ${e.known.join(' and ')} players known` : ''}`, 'Unknown: too many private accounts'),
+        row('Draft chance', before.draft === null ? null : { chance: before.draft }, 'meta', ({ chance }) => [pct(chance, 0), pct(1 - chance, 0)], () => 'From hero picks alone', brawl ? 'Not available for Street Brawl' : 'Unknown')
+    ];
+    const day = dossier.teams.map((t) => rank(t.averageBadge)?.name);
+    return html`<div class="section-head"><h2>Before the match</h2></div>
+        <p>${loading ? 'Comparing the teams.' : paperVerdict(before, dossier.match.winner)}</p>
+        ${versus(rows, { caption: 'How the teams compared before the match' })}
+        <ul class="notes small muted">
+            <li>Ranks are today's ranks, not the ranks on match day.${day[0] && day[1] ? ` The game's own averages on match day were ${day[0]} and ${day[1]}.` : ''}</li>
+            <li>Win rates cover the 90 days before the match and are pulled towards 50% when there are few games.${secret && before.experience ? ` ${plural(secret, 'private account')} left out.` : ''}</li>
+            ${brawl ? '' : html`<li>The draft estimate calls ${pct(DRAFT_ACCURACY)} of matches right, so it is weak evidence.${old ? ' It uses hero win rates of the last 30 days, and this match is older than that.' : ''}</li>`}
+            ${dossier.match.bans.length ? html`<li>Banned: ${joinWords(dossier.match.bans.map((b) => b.hero))}.</li>` : ''}
+        </ul>
+        ${brawl ? '' : html`<div><a class="btn" href="#/draft?${draftQuery(dossier)}">${icon('draft', 18)}Open in the draft tool</a></div>`}`;
+}
+
+/* ---------- Data ---------- */
+
+const STEP_WORDS = { match: 'match record', profiles: 'player names', ranks: 'player ranks', experience: 'hero experience', meta: 'hero statistics' };
+
+export function dataView({ steps }) {
+    const named = (state) => Object.keys(STEP_WORDS).filter((step) => steps[step] === state).map((step) => STEP_WORDS[step]);
+    const [done, pending, failed] = [named('done'), named('pending'), named('failed')];
+    const sentence = (words) => { const text = joinWords(words); return `${text[0].toUpperCase()}${text.slice(1)}`; };
+    return html`<div class="section-head"><h2>Data</h2></div>
+        <p>${sentence(done)} gathered.${pending.length ? ` Still loading: ${joinWords(pending)}.` : ''}</p>
+        ${failed.length ? html`<div class="notice notice-error" role="alert"><strong>${sentence(failed)} did not load</strong><p>Everything else on this page still works.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}
+        <div class="row row-wrap">
+            <button class="btn" type="button" data-export ${pending.length ? html`disabled` : ''}>${icon('download', 18)}Export JSON</button>
+            <p class="small muted grow">Everything on this page as one file: both teams, items, deaths, souls over time and the pre-match comparison.</p>
+        </div>`;
+}

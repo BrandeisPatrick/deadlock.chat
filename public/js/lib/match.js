@@ -3,10 +3,10 @@
  * Pure functions, shared by the browser, the serverless AI endpoint and the tests.
  */
 
-export const LANES = { 1: 'York', 4: 'Broadway', 6: 'Greenwich' };
-export const LANE_ORDER = [1, 4, 6];
+export const LANES = { 1: 'York', 3: 'Old lane', 4: 'Broadway', 6: 'Greenwich' };
+export const STREET_BRAWL = 4;
 /** Laning phase ends around here; lane results are read from the sample at 9:00. */
-export const LANE_PHASE_S = 540;
+const LANE_PHASE_S = 540;
 
 const OBJECTIVES = [
     ['patron', null], ['guardian', 1], ['guardian', 3], ['guardian', 4], ['guardian', 6],
@@ -55,7 +55,8 @@ function normalizePlayer(p) {
         purchases: (p.items ?? []).map((i) => ({
             id: i.item_id, at: i.game_time_s, soldAt: i.sold_time_s || null, component: Boolean(i.flags & 1), upgrade: Boolean(i.upgrade_id)
         })).sort((a, b) => a.at - b.at),
-        deathLog: (p.death_details ?? []).map((d) => ({ at: d.game_time_s, by: d.killer_player_slot ?? null })),
+        // by: null when no enemy was credited. Some records name the victim itself.
+        deathLog: (p.death_details ?? []).map((d) => ({ at: d.game_time_s, by: d.killer_player_slot === p.player_slot ? null : d.killer_player_slot ?? null })),
         // Samples every 3 to 5 minutes: [seconds, souls, kills, deaths, hero damage, objective damage]
         samples: stats.map((s) => [s.time_stamp_s, s.net_worth ?? 0, s.kills ?? 0, s.deaths ?? 0, s.player_damage ?? 0, s.boss_damage ?? 0])
     };
@@ -72,6 +73,8 @@ export function normalizeMeta(raw) {
         matchMode: m.match_mode,
         gameMode: m.game_mode,
         notScored: Boolean(m.not_scored),
+        // Street Brawl only: rounds in order, [{ winner, durationS }]
+        rounds: m.game_mode === STREET_BRAWL && m.street_brawl_rounds?.length ? m.street_brawl_rounds.map((r) => ({ winner: r.winning_team, durationS: r.round_duration_s })) : null,
         badges: [m.average_badge_team0 || null, m.average_badge_team1 || null],
         bans: raw.banned_hero_ids ?? [],
         players: m.players.map(normalizePlayer).sort((a, b) => a.team - b.team || a.lane - b.lane || a.slot - b.slot),
@@ -125,7 +128,7 @@ export function killMatrix(match) {
     const kills = new Map();
     for (const victim of match.players) {
         for (const { by } of victim.deathLog) {
-            if (by === null || by === victim.slot) continue;
+            if (by === null) continue;
             if (!kills.has(by)) kills.set(by, new Map());
             kills.get(by).set(victim.slot, (kills.get(by).get(victim.slot) ?? 0) + 1);
         }

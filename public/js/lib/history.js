@@ -1,9 +1,9 @@
 /** Match-history normalisation and player summaries. Pure functions. */
 
 export const GAME_MODES = { 1: 'Standard', 4: 'Street Brawl' };
-export const MATCH_MODES = { 1: 'Unranked', 2: 'Private', 3: 'Bots', 4: 'Ranked' };
+export const MATCH_MODES = { 1: 'Unranked', 2: 'Private', 3: 'Bots', 4: 'Ranked', 7: 'Hero Labs', 8: 'Placement' };
 
-export function normalizeMatch(row) {
+function normalizeMatch(row) {
     return {
         matchId: row.match_id,
         heroId: row.hero_id,
@@ -19,7 +19,7 @@ export function normalizeMatch(row) {
         durationS: row.match_duration_s ?? 0,
         startMs: (row.start_time ?? 0) * 1000,
         gameMode: row.game_mode,
-        ranked: row.match_mode === 4,
+        matchMode: row.match_mode,
         badge: row.ranked_display_badge ?? null
     };
 }

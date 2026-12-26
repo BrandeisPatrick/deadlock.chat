@@ -11,8 +11,16 @@ const clampRate = (p) => Math.min(0.99, Math.max(0.01, p));
 export const logit = (p) => Math.log(clampRate(p) / (1 - clampRate(p)));
 export const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 
-/** Matches of prior weight pulling a matchup towards "no special effect". */
-export const PRIOR_MATCHES = 2000;
+/**
+ * Matches of prior weight pulling a matchup towards "no special effect".
+ * Measured in December 2026: two halves of 30 days agree on a true spread of 0.47 points,
+ * which is a prior of about 11,000. With filters that leave 2,000 to 24,000 matches per pair,
+ * a weak prior (2,000) made the draft model worse than hero win rates alone; 15,000 keeps up.
+ */
+export const PRIOR_MATCHES = 15000;
+/** Share of winners that the draft model and hero win rates alone called in the backtest below. */
+export const DRAFT_ACCURACY = 0.597;
+export const HERO_ONLY_ACCURACY = 0.591;
 /** Below this many matches a matchup is shown but flagged as uncertain. */
 export const LOW_SAMPLE = 500;
 
@@ -22,7 +30,7 @@ export function expectedAgainst(rateA, rateB) {
 }
 
 /** Win rate expected for A and B on the same team from their overall win rates alone. */
-export function expectedTogether(rateA, rateB) {
+function expectedTogether(rateA, rateB) {
     return sigmoid(logit(rateA) + logit(rateB));
 }
 
@@ -46,7 +54,8 @@ export function heroRates(rows, minMatches = 100) {
 
 /**
  * One row per enemy of heroId, strongest matchup first.
- * edge is the shrunk difference from the expected win rate, as a ratio (0.01 = 1 point).
+ * edge is the shrunk difference from the expected win rate, as a ratio (0.01 = 1 point),
+ * and edgeMargin its 95% half-width on the same shrunk scale.
  */
 export function counterRows(rows, rates, heroId) {
     return (rows ?? [])
@@ -62,7 +71,7 @@ export function counterRows(rows, rates, heroId) {
                 rate,
                 expected,
                 edge: shrink(rate - expected, n),
-                margin: margin(rate, n),
+                edgeMargin: margin(rate, n + PRIOR_MATCHES),
                 lowSample: n < LOW_SAMPLE,
                 soulDiff: (r.networth - r.enemy_networth) / n,
                 kills: r.kills / n,
@@ -86,7 +95,7 @@ export function synergyRows(rows, rates, heroId) {
             const n = r.matches_played;
             const rate = r.wins / n;
             const expected = expectedTogether(rates.get(heroId), rates.get(partner));
-            return { heroId: partner, matches: n, rate, expected, edge: shrink(rate - expected, n), margin: margin(rate, n), lowSample: n < LOW_SAMPLE };
+            return { heroId: partner, matches: n, rate, expected, edge: shrink(rate - expected, n), edgeMargin: margin(rate, n + PRIOR_MATCHES), lowSample: n < LOW_SAMPLE };
         })
         .sort((a, b) => b.edge - a.edge);
 }
@@ -97,8 +106,8 @@ const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
  * Draft model: hero strength + counters + synergy, added up in log-odds.
  *
  * Backtest (December 2026, trained on the 30 days before, 6,000 later matches):
- * 59.8% of winners called, log loss 0.664 against 0.693 for a coin flip, and
- * calibrated: drafts given 70% won 70.2%. A draft decides little; the players decide the rest.
+ * 59.7% of winners called, log loss 0.664 against 0.693 for a coin flip, and
+ * calibrated: drafts given 70% won 70.5%. A draft decides little; the players decide the rest.
  */
 export function createDraftModel({ heroStats, counters, synergy }) {
     const rates = heroRates(heroStats);

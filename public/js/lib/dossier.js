@@ -2,7 +2,7 @@
  * The match dossier: everything worth knowing about one match, in one plain object.
  * The match page renders it, "Export JSON" saves it, and the AI analysis reads it.
  */
-import { abilityOrder, builtItems, killMatrix, laneResults, soulCurve, swings, teamFights } from './match.js';
+import { abilityOrder, builtItems, killMatrix, laneResults, soulCurve, STREET_BRAWL, swings, teamFights } from './match.js';
 import { GAME_MODES, MATCH_MODES } from './history.js';
 
 /** Games of experience that count as much as "an average player" when judging a small record. */
@@ -36,8 +36,11 @@ export function rankSteps(badge) {
 export function buildDossier({ match, profiles, ranks, experience, model, heroStats, lookup, focusId = null }) {
     const minutes = Math.max(1, match.durationS / 60);
     const kills = killMatrix(match);
-    const curve = soulCurve(match);
-    const averages = new Map((heroStats ?? []).map((r) => [r.hero_id, r]));
+    // Street Brawl has no lanes, gives everyone the same souls and resets its objectives every round.
+    // Hero averages and the draft model are built from 6v6 matches, so they do not apply either.
+    const brawl = match.gameMode === STREET_BRAWL;
+    const curve = brawl ? [] : soulCurve(match);
+    const averages = new Map((brawl ? [] : heroStats ?? []).map((r) => [r.hero_id, r]));
 
     const players = match.players.map((p) => {
         const hero = lookup.hero(p.heroId);
@@ -58,8 +61,8 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             heroId: p.heroId,
             lane: p.lane,
             rank: badge ? { badge, name: lookup.rank(badge)?.name ?? null } : null,
-            // null = not loaded; matches: 0 = first games on this hero
-            experience: experience ? { matches: record?.matches_played ?? 0, wins: record?.wins ?? 0, winRate: record?.matches_played ? record.wins / record.matches_played : null, days: EXPERIENCE_DAYS } : null,
+            // null = not loaded or a private account; matches: 0 = first games on this hero
+            experience: experience && p.accountId ? { matches: record?.matches_played ?? 0, wins: record?.wins ?? 0, winRate: record?.matches_played ? record.wins / record.matches_played : null, days: EXPERIENCE_DAYS } : null,
             kills: p.kills,
             deaths: p.deaths,
             assists: p.assists,
@@ -104,7 +107,8 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             objectiveDamage: total('objectiveDamage'),
             healing: total('healing'),
             averageBadge: match.badges[team],
-            objectives: match.objectives.filter((o) => o.team === team).length
+            objectives: brawl ? null : match.objectives.filter((o) => o.team === team).length,
+            rounds: match.rounds?.filter((r) => r.winner === team).length ?? null
         };
     });
 
@@ -118,26 +122,28 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             gameMode: GAME_MODES[match.gameMode] ?? 'Other',
             winner: match.winner,
             notScored: match.notScored,
+            rounds: match.rounds ?? null,
             bans: match.bans.map((id) => ({ heroId: id, hero: lookup.hero(id).name }))
         },
         focusId: players.some((p) => p.focus) ? focusId : null,
         teams,
         players,
-        before: beforeMatch(players, model),
-        lanes: laneResults(match).map((l) => ({
+        before: beforeMatch(players, brawl ? null : model),
+        lanes: brawl ? [] : laneResults(match).map((l) => ({
             lane: l.lane, name: l.name, at: l.at, souls: l.souls, lead: l.lead, kills: l.kills, slots: l.players.map((side) => side.map((p) => p.slot))
         })),
         soulCurve: curve,
         swings: swings(curve),
         fights: teamFights(match),
-        objectives: match.objectives
+        objectives: brawl ? [] : match.objectives
     };
 }
 
 /**
  * How even the match looked before it started. Each part is null when its data is missing.
  *   rank        average rank step per team (6 steps = one tier); current ranks, not ranks on the day
- *   experience  average win rate on the picked hero (steadied) and median games on it
+ *   experience  average win rate on the picked hero (steadied) and median games on it;
+ *               needs three public accounts per team, and leaves the private ones out
  *   draft       chance the hero draft gave team 1
  */
 function beforeMatch(players, model) {
@@ -145,11 +151,12 @@ function beforeMatch(players, model) {
     const ranks = [0, 1].map((team) => side(team).map((p) => rankSteps(p.rank?.badge)).filter((v) => v !== null));
     const rank = ranks.every((r) => r.length >= 3) ? { steps: ranks.map(mean), known: ranks.map((r) => r.length) } : null;
 
-    const hasExperience = players.every((p) => p.experience);
-    const experience = hasExperience ? {
-        rate: [0, 1].map((team) => mean(side(team).map((p) => steadyRate(p.experience.wins, p.experience.matches)))),
-        games: [0, 1].map((team) => {
-            const sorted = side(team).map((p) => p.experience.matches).sort((a, b) => a - b);
+    const known = [0, 1].map((team) => side(team).filter((p) => p.experience));
+    const experience = known.every((group) => group.length >= 3) ? {
+        known: known.map((group) => group.length),
+        rate: known.map((group) => mean(group.map((p) => steadyRate(p.experience.wins, p.experience.matches)))),
+        games: known.map((group) => {
+            const sorted = group.map((p) => p.experience.matches).sort((a, b) => a - b);
             const middle = sorted.length / 2;
             return sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2;
         })

@@ -82,7 +82,9 @@ export async function getJson(url, { attempts = MAX_ATTEMPTS, timeoutMs = TIMEOU
         const { data, error, response } = await slot(() => once(url, timeoutMs));
         if (!error) return data;
         failure = error;
-        const retryable = error.status === 0 ? error.kind !== 'offline' : RETRY_STATUS.has(error.status);
+        // The API's hourly limit, shared by everyone, does not clear within a few retries.
+        const usedUp = error.status === 429 && /global/i.test(error.detail);
+        const retryable = !usedUp && (error.status === 0 ? error.kind !== 'offline' : RETRY_STATUS.has(error.status));
         if (!retryable || attempt === attempts - 1) break;
         await sleep(retryDelay(attempt, response));
     }

@@ -49,6 +49,8 @@ async function start() {
     onPlayers((event) => {
         if (event.type !== 'matches') return;
         const { player, fresh } = event;
+        // That player's own page shows new matches by itself.
+        if (location.hash.startsWith(`#/player/${player.accountId}`)) return;
         toast(`${plural(fresh.length, 'new match', 'new matches')} for ${player.label}`, { href: `#/player/${player.accountId}`, label: 'Open' });
     });
     startBackgroundSync();

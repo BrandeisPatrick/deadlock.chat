@@ -45,5 +45,5 @@ function openPanel() {
         toast(status().state === 'error' ? 'Some players could not be synced' : `${plural(savedPlayers().length, 'player')} synced`);
     });
     on(panel, 'click', '[data-share]', () => shareLinkOrCopy('My Deadlock players', shareLink()));
-    on(panel, 'click', '[data-clear]', async () => { await store.clear(); toast('Downloaded data cleared. Saved players are kept.'); draw(); });
+    on(panel, 'click', '[data-clear]', async () => { await store.clear(); toast('Downloaded data cleared. Saved players and AI reviews are kept.'); draw(); });
 }

@@ -8,14 +8,37 @@
 const APP = 'app-v3';
 const IMAGES = 'images-v3';
 const IMAGE_LIMIT = 500;
+const ENTRY = '/js/app.js';
 const SHELL = [
-    '/', '/styles/app.css', '/js/app.js', '/icon.svg', '/manifest.json',
+    '/', '/styles/app.css', '/icon.svg', '/manifest.json',
     '/data/heroes.json', '/data/items.json', '/data/ranks.json',
     '/fonts/inter-latin.woff2', '/fonts/space-mono-400.woff2', '/fonts/space-mono-700.woff2'
 ];
 
+/** Saves the entry module and everything it imports, with view styles, by following the source. */
+async function saveModules(cache) {
+    const seen = new Set();
+    const visit = async (path) => {
+        if (seen.has(path)) return;
+        seen.add(path);
+        const response = await fetch(path, { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`Could not save ${path}`);
+        await cache.put(path, response.clone());
+        if (!path.endsWith('.js')) return;
+        const source = await response.text();
+        const modules = [...source.matchAll(/(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+\.js)'/g)].map((m) => new URL(m[1], new URL(path, self.location.origin)).pathname);
+        const styles = [...source.matchAll(/loadStyles\('([a-z-]+)'\)/g)].map((m) => `/styles/views/${m[1]}.css`);
+        await Promise.all([...modules, ...styles].map(visit));
+    };
+    await visit(ENTRY);
+}
+
 self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(APP).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+    event.waitUntil((async () => {
+        const cache = await caches.open(APP);
+        await Promise.all([cache.addAll(SHELL), saveModules(cache)]);
+        await self.skipWaiting();
+    })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -45,9 +68,11 @@ async function imageFirst(request) {
     const cache = await caches.open(IMAGES);
     const saved = await cache.match(request.url);
     if (saved) return saved;
-    const response = await fetch(request);
-    // Cross-origin images are opaque (status 0): they can be shown and saved, not read.
-    if (response.ok || response.type === 'opaque') {
+    // Ask with CORS: without it the response is opaque, and browsers count each opaque
+    // response as several MB, which could push the app's saved data out of storage.
+    const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' }).catch(() => null);
+    if (!response) return fetch(request);
+    if (response.ok) {
         await cache.put(request.url, response.clone());
         const keys = await cache.keys();
         if (keys.length > IMAGE_LIMIT) await Promise.all(keys.slice(0, keys.length - IMAGE_LIMIT).map((old) => cache.delete(old)));

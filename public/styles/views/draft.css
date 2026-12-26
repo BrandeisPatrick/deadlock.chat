@@ -1,0 +1,61 @@
+/* Draft tool. Both teams and their buttons fit on one phone screen. */
+
+.draft-board { display: grid; gap: 16px; }
+.draft-teams { display: grid; gap: 14px; }
+.draft-team { display: grid; gap: 6px; }
+.draft-team h2 { font-size: 16px; }
+.draft-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.draft-slot { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; line-height: 1.2; letter-spacing: -.03em; text-align: center; }
+.draft-slot > :is(.hero-icon, b) { width: 100%; height: auto; aspect-ratio: 1; }
+.draft-slot > b { display: grid; place-items: center; border: 1px solid var(--line-strong); color: var(--muted); }
+/* Long names may use some of the gap, and no word is cut in two. */
+.draft-slot > span:last-child { min-height: 2.4em; margin-inline: -1px; overflow-wrap: normal; }
+@media (max-width: 379px) { .draft-slot { letter-spacing: -.055em; } }
+.draft-slot-empty { color: var(--muted); }
+.draft-actions { display: grid; grid-template-columns: repeat(3, 1fr) 1.5fr; gap: 8px; }
+.draft-actions .btn { padding: 0 6px; font-size: 14px; }
+@media (hover: hover) { .draft-slot:hover > :is(.hero-icon, b) { outline: 1px solid var(--text); } }
+
+.draft-chance { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.draft-chance strong { font-size: 40px; line-height: 1; letter-spacing: -.05em; }
+/* Your share in white; the notch marks an even match. */
+.draft-bar { position: relative; height: 16px; background: var(--surface-2); }
+.draft-bar i { display: block; height: 100%; background: var(--text); }
+.draft-bar::after { content: ''; position: absolute; top: -4px; bottom: -4px; left: calc(50% - 1px); width: 2px; background: var(--dim); }
+.draft-points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.draft-points > div { display: grid; gap: 4px; padding: 10px 12px; background: var(--surface); }
+.draft-points dt { color: var(--muted); font-size: 13px; }
+.draft-points dd { font-size: 18px; }
+.draft-tools { display: grid; gap: 16px; }
+.draft-body > :empty { display: none; }
+.draft-error { color: var(--neg); font-size: 14px; }
+.draft-error:empty { display: none; }
+
+.draft-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.draft-grid th { padding: 4px; font-size: 13px; font-weight: 600; }
+.draft-grid :is(td, th):first-child { width: 48px; }
+.draft-grid tbody th > span:last-child { display: none; }
+.draft-grid thead .hero-icon { width: min(100%, 44px); height: auto; aspect-ratio: 1; }
+.draft-grid td { padding: 0; border: 1px solid var(--bg); background: var(--surface-2); }
+.draft-grid td.pos { background: color-mix(in srgb, #0b6b50 var(--tint), var(--surface-2)); }
+.draft-grid td.neg { background: color-mix(in srgb, #9c3f12 var(--tint), var(--surface-2)); }
+.draft-grid td a { display: grid; place-items: center; min-height: 48px; color: var(--text); font: 700 13px/1 var(--mono); letter-spacing: -.04em; text-decoration: none; }
+@media (hover: hover) { .draft-grid td a:hover { outline: 1px solid var(--text); } }
+
+@media (min-width: 860px) {
+    .draft-teams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+    .draft-slots { gap: 8px; }
+    .draft-slot { font-size: 14px; letter-spacing: -.01em; }
+    .draft-tools { display: flex; justify-content: space-between; gap: 40px; }
+    .draft-actions { display: flex; }
+    .draft-actions .btn { padding: 0 18px; }
+    .draft-body { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; align-items: start; gap: 40px; }
+    .draft-suggestions { grid-column: 2; grid-row: 1 / span 2; }
+    .draft-matchups { grid-column: 1 / -1; }
+    .draft-grid :is(td, th):first-child { width: 160px; }
+    .draft-grid tbody th { text-align: left; }
+    .draft-grid tbody th > * { vertical-align: middle; }
+    .draft-grid tbody th > span:last-child { display: inline; margin-left: 10px; }
+    .draft-grid thead .only-wide { display: block; margin-top: 4px; }
+    .draft-grid td a { font-size: 15px; }
+}

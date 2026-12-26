@@ -1,0 +1,70 @@
+/* Home screen, and the player search (core/search.js), which other screens use too. */
+
+.home { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
+.home-search h1 { margin-bottom: 4px; }
+.home-saved, .home-heroes { align-content: start; }
+@media (min-width: 860px) {
+    .home { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: clamp(32px, 5vw, 64px); }
+    .home-search, .home-saved { grid-column: 1; }
+    .home-heroes { grid-column: 2; grid-row: 1 / span 2; width: 320px; }
+}
+
+/* ---------- Search ---------- */
+
+.search { position: relative; }
+.search-box { position: relative; }
+.search-box > .icon { position: absolute; top: 17px; left: 16px; color: var(--muted); pointer-events: none; }
+.search-box .input { min-height: 56px; padding: 0 52px 0 50px; }
+.search-box .icon-btn { position: absolute; top: 6px; right: 4px; }
+
+.search-panel { border: 1px solid var(--line-strong); border-top: 0; background: var(--surface); }
+.search-status { padding: 12px 16px 8px; color: var(--muted); font-size: 13px; }
+.search-status:empty { display: none; }
+.search-results { display: flex; }
+.search-list { flex: 1; min-width: 0; }
+/* Fixed heights keep each remove button level with its row. The buttons sit beside the listbox because a listbox may only hold options. */
+.search-option { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px 0 13px; border-left: 3px solid transparent; text-decoration: none; scroll-margin: calc(var(--topbar) + 16px) 0 calc(var(--tabbar) + var(--safe-bottom) + 16px); }
+.search-option + .search-option { border-top: 1px solid var(--line); }
+.search-option[aria-selected='true'] { border-left-color: var(--text); background: var(--surface-2); }
+@media (hover: hover) { .search-option:hover { background: var(--surface-2); } }
+.search-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.search-name { display: flex; align-items: center; gap: 12px; height: 24px; min-width: 0; }
+.search-name strong { flex: 1; font-weight: 700; }
+.search-name [data-rank] { display: flex; }
+.search-meta { color: var(--muted); font-size: 13px; }
+.search-forget { display: grid; align-content: start; }
+.search-forget:empty { display: none; }
+.search-forget .icon-btn { width: 52px; height: 64px; }
+.search-note { display: grid; justify-items: start; gap: 8px; padding: 16px; }
+.search-note strong { max-width: 100%; }
+.search-note p { color: var(--muted); font-size: 14px; }
+@media (min-width: 860px) {
+    .search-panel { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: min(520px, calc(100dvh - 240px)); overflow-y: auto; overscroll-behavior: contain; }
+    .search-option { scroll-margin: 0; }
+}
+
+/* ---------- Saved players ---------- */
+
+.home-saved .section-head { min-height: var(--tap); align-items: center; }
+.home-saved [data-edit] { margin-right: -10px; }
+.saved-row { display: flex; align-items: center; gap: 12px; min-height: 72px; border-bottom: 1px solid var(--line); min-width: 0; }
+/* On a phone the name sits above the last match; on wide screens they share a line. */
+.saved-link { display: grid; grid-template: 'picture name form' auto 'picture last form' auto / 44px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; border-bottom: 0; }
+.saved-link .avatar { grid-area: picture; }
+.saved-name { grid-area: name; align-self: end; }
+.saved-last { grid-area: last; align-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; white-space: nowrap; }
+.saved-hero { display: none; }
+.saved-wait { width: 120px; height: 14px; margin: 5px 0; background: var(--surface-2); }
+.saved-form { grid-area: form; display: grid; justify-items: end; gap: 4px; font-size: 13px; color: var(--muted); }
+.form-marks { display: flex; gap: 2px; height: 18px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat; }
+.form-marks i { width: 5px; height: 8px; }
+.form-marks .win { background: var(--pos); }
+.form-marks .loss { align-self: end; background: var(--neg); }
+.saved-failed { padding-top: 12px; justify-content: space-between; }
+@media (min-width: 1100px) {
+    .saved-link { grid-template: 'picture name last form' auto / 44px minmax(0, 1fr) minmax(0, 270px) 130px; column-gap: 16px; }
+    .saved-name, .saved-last { align-self: center; }
+    .saved-last { gap: 8px; font-size: 14px; }
+    .saved-hero { display: block; }
+    .saved-form { display: flex; align-items: center; justify-content: end; gap: 12px; }
+}

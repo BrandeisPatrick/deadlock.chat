@@ -14,7 +14,7 @@ import { parseQuery, toAccountId } from '../lib/steam-id.js';
 const KEY = 'deadlock_players_v2';
 const LEGACY_KEY = 'deadlock_saved_profiles';
 const MIGRATED_KEY = 'deadlock_players_migrated';
-const LIMIT = 24;
+export const LIMIT = 24;
 const REFRESH_MS = minutes(5);
 
 // Shown to first-time visitors, as before. Vanity URLs are stored as resolved ids.
@@ -100,10 +100,17 @@ function write(players) {
 
 export const isSaved = (accountId) => savedPlayers().some((p) => p.accountId === Number(accountId));
 
-export function savePlayer({ accountId, label, avatar = '' }) {
+/**
+ * Adds a player, at the top unless index says otherwise.
+ * Returns the player who fell off the end of a full list, or null.
+ */
+export function savePlayer({ accountId, label, avatar = '' }, index = 0) {
     const id = Number(accountId);
-    write([{ accountId: id, label: String(label || `Player ${id}`).slice(0, 60), avatar }, ...savedPlayers().filter((p) => p.accountId !== id)]);
+    const next = savedPlayers().filter((p) => p.accountId !== id);
+    next.splice(index, 0, { accountId: id, label: String(label || `Player ${id}`).slice(0, 60), avatar });
+    write(next);
     emit({ type: 'changed' }, true);
+    return next[LIMIT] ?? null;
 }
 
 export function removePlayer(accountId) {

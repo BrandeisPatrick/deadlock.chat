@@ -38,9 +38,9 @@ export function filterParams({ days = 30, minBadge, maxBadge } = {}) {
     };
 }
 
-function cached(path, params, { ttl, trim = (x) => x, ...options }) {
+function cached(path, params, { ttl, trim = (x) => x, attempts, ...options }) {
     const url = apiUrl(path, params);
-    return load(url, async () => trim(await getJson(url)), { ttl, ...options });
+    return load(url, async () => trim(await getJson(url, { attempts })), { ttl, ...options });
 }
 
 const trimProfile = (p) => ({
@@ -50,7 +50,8 @@ const trimProfile = (p) => ({
     avatarLarge: p.avatarfull || p.avatarmedium || '',
     country: p.countrycode || null,
     matches30d: p.matches_played_last_30d ?? null,
-    badge: p.last_team_avg_badge ?? null
+    // Average rank of this player's last team, not their own rank (that is getRanks)
+    teamBadge: p.last_team_avg_badge ?? null
 });
 
 /**
@@ -90,16 +91,19 @@ export function getRanks(accountIds, options = {}) {
 
 /**
  * Full match history, newest first, normalised (see lib/history.js).
- * A forced sync asks the API to refetch from Steam; if that is rate limited, the stored history is used.
+ * A forced sync asks the API to refetch from Steam; if that is rate limited, the stored history is used
+ * and the result carries refetched: false.
  */
-export function getHistory(accountId, options = {}) {
+export async function getHistory(accountId, options = {}) {
     const url = apiUrl(`/players/${accountId}/match-history`);
-    return load(`history:${accountId}`, async () => {
+    let refetched = Boolean(options.force);
+    const result = await load(`history:${accountId}`, async () => {
         if (options.force) {
-            try { return normalizeHistory(await getJson(`${url}?force_refetch=true`, { attempts: 1 })); } catch { /* fall through */ }
+            try { return normalizeHistory(await getJson(`${url}?force_refetch=true`, { attempts: 1 })); } catch { refetched = false; }
         }
         return normalizeHistory(await getJson(url));
     }, { ttl: minutes(3), ...options });
+    return options.force ? { ...result, refetched } : result;
 }
 
 /** Teammates or opponents met most often. kind: 'mate' | 'enemy'. */
@@ -129,7 +133,7 @@ export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, ...
 
 /** One finished match, normalised (see lib/match.js). It never changes, so it is kept for a month. */
 export function getMatch(matchId, options = {}) {
-    return cached(`/matches/${matchId}/metadata`, {}, { ttl: minutes(30 * 24 * 60), trim: normalizeMeta, ...options });
+    return cached(`/matches/${matchId}/metadata`, {}, { ttl: minutes(30 * 24 * 60), trim: normalizeMeta, attempts: 2, ...options });
 }
 
 export function getHeroStats(filters = {}, options = {}) {
@@ -164,9 +168,4 @@ export function getItemStats({ heroId, enemyIds, ...filters } = {}, options = {}
         hero_id: heroId, enemy_hero_ids: enemyIds?.length ? enemyIds : undefined,
         same_lane_filter: enemyIds?.length ? false : undefined, ...filterParams(filters)
     }, { ttl: minutes(3 * 60), ...options });
-}
-
-/** Dates of major patches, newest first (ISO strings). */
-export function getPatchDays(options = {}) {
-    return cached('/patches/big-days', {}, { ttl: minutes(12 * 60), ...options });
 }

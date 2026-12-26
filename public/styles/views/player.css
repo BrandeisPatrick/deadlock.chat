@@ -1,0 +1,117 @@
+/* Player profile. */
+
+/* ---------- Header ---------- */
+
+.player-head { display: grid; grid-template: 'picture title' auto 'actions actions' auto 'sync sync' auto / auto minmax(0, 1fr); gap: 16px; align-items: center; }
+.player-head > .avatar { grid-area: picture; }
+.player-title { grid-area: title; display: grid; gap: 6px; min-width: 0; }
+/* Steam names keep their own capitals, and long ones wrap instead of widening the page. */
+.player-title h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: 2px; font-size: clamp(24px, 6.5vw, 40px); line-height: 1.15; text-transform: none; overflow-wrap: anywhere; }
+.player-wait { display: block; width: min(220px, 100%); height: 28px; }
+.player-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 24px; color: var(--muted); font-size: 13px; }
+.player-facts .rank { color: var(--text); font-weight: 600; }
+.player-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
+.player-actions .btn { flex: 1; padding: 0 12px; }
+.player-save[aria-pressed='true'] .icon { color: var(--pink); fill: var(--pink); }
+.player-actions [aria-busy='true'] .icon { animation: turn 1s linear infinite; }
+.player-sync { grid-area: sync; min-height: 20px; margin-top: -8px; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (min-width: 860px) {
+    .player-head { grid-template: 'picture title actions' auto 'picture title sync' auto / auto minmax(0, 1fr) auto; gap: 8px 20px; }
+    .player-title { align-self: center; }
+    .player-actions { align-self: end; justify-content: end; }
+    .player-actions .btn { flex: none; padding: 0 18px; }
+    .player-sync { align-self: start; margin: 0; text-align: right; }
+}
+
+/* ---------- Loading and filters ---------- */
+
+/* As tall as the filters and the summary that replace them. */
+.player-loading { display: grid; gap: 28px; }
+.player-loading .skeleton { height: 96px; }
+.player-loading .skeleton + .skeleton { height: 288px; }
+@media (min-width: 860px) {
+    .player-loading { gap: 36px; }
+    .player-loading .skeleton { height: 44px; }
+    .player-loading .skeleton + .skeleton { height: 135px; }
+}
+
+.player-body { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); overflow-anchor: none; }
+.player-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.player-filters .seg { flex: 1 1 100%; }
+.player-filters .select { flex: 1 1 0; width: auto; min-width: 0; }
+@media (min-width: 860px) {
+    .player-filters .seg { flex: none; }
+    .player-filters .select { flex: none; max-width: 240px; }
+}
+
+/* ---------- Summary ---------- */
+
+.player-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Phone: the win rate leads on a row of its own, with its record beside it. */
+.player-stats .stat:first-child { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
+.player-stats .stat:first-child dt { grid-column: 1 / -1; }
+.player-stats .stat:first-child .stat-note { align-self: center; text-align: right; }
+.player-stats .stat:first-child dd:not(.stat-note) { font-size: 34px; }
+.stat-change { display: block; }
+.stat-words { display: block; font: 700 16px/1.3 var(--font); letter-spacing: 0; }
+@media (min-width: 860px) {
+    .player-stats { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
+    .player-stats .stat { padding: 16px; }
+    .player-stats .stat:first-child { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
+    .player-stats .stat:first-child .stat-note { text-align: left; }
+    .player-stats .stat dd:not(.stat-note) { font-size: 26px; }
+    .player-stats .stat .stat-words { font-size: 18px; }
+}
+
+/* ---------- Trend ---------- */
+
+.trend-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-height: 28px; font-size: 14px; }
+.trend-readout strong { font-size: 20px; }
+/* Sideways drags read the chart; up and down still scrolls the page. */
+.trend { padding: 8px 6px 0 40px; cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.trend-plot { position: relative; height: 150px; }
+.trend-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
+.trend-grid span { position: absolute; right: 100%; top: 0; padding-right: 8px; transform: translateY(-50%); color: var(--muted); font: 13px/1 var(--mono); }
+.trend-even { border-top: 1.5px dashed var(--dim); }
+.trend-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; overflow: visible; }
+.trend-plot path { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trend-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--bg); border-radius: 50%; background: var(--text); }
+.trend-cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--dim); visibility: hidden; }
+.reading .trend-cross { visibility: visible; }
+.trend-dates { display: flex; justify-content: space-between; padding-top: 10px; color: var(--muted); font-size: 13px; }
+@media (min-width: 860px) { .trend-plot { height: 180px; } }
+
+/* ---------- Lists ---------- */
+
+.player-tabs .seg { display: flex; }
+.player-history, .player-side > .section { align-content: start; }
+.player-cols, .player-side { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.match-numbers { flex: none; display: grid; justify-items: end; gap: 2px; text-align: right; }
+.match-line { gap: 8px; }
+.day h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 0 8px; }
+.day h3 small { font-weight: 400; }
+.day:first-of-type h3 { padding-top: 0; }
+@media (max-width: 859.98px) {
+    .tab-off { display: none; }
+    .player-side:not(:has(> :not(.tab-off))) { display: none; }
+}
+@media (min-width: 860px) {
+    .player-body { gap: 36px; }
+    .player-cols { gap: 40px; }
+    .player-side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; }
+}
+@media (min-width: 1100px) {
+    .player-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; }
+    .player-side { grid-template-columns: minmax(0, 1fr); }
+}
+
+.match-table th, .match-table td { padding: 8px 10px; }
+.match-table td:first-child { max-width: 200px; }
+.match-table td a { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; text-decoration: none; }
+.match-table .day-row th { padding: 14px 10px 8px; background: var(--bg); text-align: left; font-size: 14px; }
+.match-table .day-row span { margin-right: 12px; }
+.match-table .day-row small { color: var(--muted); font-weight: 400; }
+.match-table tbody tr:last-child > * { border-bottom: 1px solid var(--line); }
+.match-link { cursor: pointer; }
+@media (hover: hover) { .match-link:hover > td { background: var(--surface-2); } }

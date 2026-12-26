@@ -111,7 +111,7 @@ export function edgeText(value, digits = 1) {
 }
 
 export function stat(label, value, note = '') {
-    return html`<div class="stat"><dt>${label}</dt><dd>${value}</dd>${note ? html`<small>${note}</small>` : ''}</div>`;
+    return html`<div class="stat"><dt>${label}</dt><dd>${value}</dd>${note ? html`<dd class="stat-note">${note}</dd>` : ''}</div>`;
 }
 
 export function skeleton(rows = 5, kind = 'row') {
@@ -187,8 +187,9 @@ export function pickHero({ title = 'Choose a hero', exclude = [], allowNone = ''
         });
         filter.addEventListener('keydown', (event) => {
             if (event.key !== 'Enter') return;
-            const first = $$('.hero-pick:not([hidden]):not(:disabled)', body)[0];
-            if (first) first.click();
+            // Closing the sheet gives focus back to the button that opened it, and the same key press would press that again.
+            event.preventDefault();
+            $('.hero-pick:not([hidden]):not(:disabled)', body)?.click();
         });
         on(body, 'click', '[data-hero]', (event, target) => { chosen = Number(target.dataset.hero); close(); });
     });

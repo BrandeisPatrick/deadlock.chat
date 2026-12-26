@@ -38,7 +38,11 @@ export async function gatherMatch(matchId, { lookup, focusId = null, onStep, onP
     const ids = match.players.map((p) => p.accountId).filter(Boolean);
     const startDay = Math.floor(match.startMs / 86_400_000) * 86_400;
     const step = async (name, work) => {
-        try { await work(); onStep?.(name, 'done'); publish(); } catch { missing.push(name); onStep?.(name, 'failed'); }
+        let state = 'done';
+        try { await work(); } catch { missing.push(name); state = 'failed'; }
+        onStep?.(name, state);
+        // Outside the try: a drawing error is a bug to surface, not a failed download.
+        publish();
     };
     await Promise.all([
         step('profiles', async () => { parts.profiles = (await getProfiles(ids)).data; }),
@@ -47,9 +51,10 @@ export async function gatherMatch(matchId, { lookup, focusId = null, onStep, onP
             parts.experience = (await getPlayersHeroStats(ids, match.players.map((p) => p.heroId), { days: EXPERIENCE_DAYS, until: startDay })).data;
         }),
         step('meta', async () => {
-            const [heroStats, counters, synergy] = await Promise.all([getHeroStats(), getCounters(), getSynergy()]);
-            parts.heroStats = heroStats.data;
-            parts.model = createDraftModel({ heroStats: heroStats.data, counters: counters.data, synergy: synergy.data });
+            // The averages are useful without the model, so they are kept when only the matchups fail.
+            const averages = getHeroStats().then(({ data }) => { parts.heroStats = data; return data; });
+            const [heroStats, counters, synergy] = await Promise.all([averages, getCounters(), getSynergy()]);
+            parts.model = createDraftModel({ heroStats, counters: counters.data, synergy: synergy.data });
         })
     ]);
     return { dossier: build(), missing };

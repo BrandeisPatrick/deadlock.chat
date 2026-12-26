@@ -10,6 +10,8 @@ import { slimHero, slimItem } from '../lib/slim.js';
 
 const heroes = new Map();
 const items = new Map();
+/** Item ids that turned out not to be shop items (or did not load); asked for once per visit. */
+const notItems = new Set();
 let ranks = [];
 let ready;
 
@@ -48,12 +50,12 @@ export async function ensureHeroes(ids) {
 
 /** Fetches items the snapshot does not know yet. Unknown ids that are not shop items are ignored. */
 export async function ensureItems(ids) {
-    const missing = [...new Set(ids)].filter((id) => id && !items.has(id)).slice(0, 12);
+    const missing = [...new Set(ids)].filter((id) => id && !items.has(id) && !notItems.has(id)).slice(0, 12);
     await Promise.all(missing.map(async (id) => {
         try {
             const row = await getJson(`${API}/assets/items/${id}`, { attempts: 1 });
-            if (row.type === 'upgrade') items.set(id, slimItem(row));
-        } catch { /* not an item */ }
+            if (row.type === 'upgrade') items.set(id, slimItem(row)); else notItems.add(id);
+        } catch { notItems.add(id); }
     }));
 }
 
@@ -68,10 +70,6 @@ export function heroList() {
 
 export function item(id) {
     return items.get(Number(id));
-}
-
-export function itemList() {
-    return [...items.values()].filter((i) => i.shopable);
 }
 
 /** badge = tier * 10 + subrank. Returns { tier, subrank, name, short, color, image } or null when unranked. */

@@ -50,8 +50,8 @@ function refresh(key, fetcher) {
             failed = false;
             return record;
         } catch (error) {
-            // "Not found" is an answer, not a sync failure.
-            if (error?.kind !== 'missing' && error?.kind !== 'bad') failed = true;
+            // "Not found" is an answer and a rate limit is a pause; neither means that syncing is broken.
+            if (!['missing', 'bad', 'limited'].includes(error?.kind)) failed = true;
             throw error;
         } finally {
             pending -= 1;

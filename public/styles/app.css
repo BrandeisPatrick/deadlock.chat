@@ -81,7 +81,7 @@ small, .small { font-size: 13px; line-height: 1.4; }
 /* ---------- Shell ---------- */
 
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 24px; height: calc(var(--topbar) + var(--safe-top)); padding: var(--safe-top) max(var(--gutter), env(safe-area-inset-right, 0px)) 0 max(var(--gutter), env(safe-area-inset-left, 0px)); background: var(--bg); border-bottom: 1px solid var(--line); }
-.brand { font-weight: 900; font-size: 18px; letter-spacing: -.03em; text-transform: uppercase; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 900; font-size: 18px; letter-spacing: -.03em; text-transform: uppercase; text-decoration: none; }
 .brand b { color: var(--pink); font-weight: 900; }
 .topbar-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 
@@ -108,6 +108,13 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .sync-pill[data-state='syncing'] i { background: var(--pink); animation: blink 1s steps(2, jump-none) infinite; }
 .sync-pill[data-state='offline'] i { background: var(--dim); }
 .sync-pill[data-state='error'] i { background: var(--neg); }
+
+/* The longest sync text needs this room on 360px phones. */
+@media (max-width: 379.98px) {
+    .topbar { gap: 8px; }
+    .brand { font-size: 16px; }
+    .sync-pill { padding: 0 6px; }
+}
 
 /* ---------- Layout helpers ---------- */
 
@@ -154,14 +161,14 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--pink); }
 
 /* Filters: one row that scrolls sideways on a phone. */
-.filters { display: flex; gap: 8px; align-items: center; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+.filters { position: relative; display: flex; gap: 8px; align-items: center; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
 .filters > * { flex: none; }
 .filters .select { width: auto; max-width: 220px; font-size: 16px; }
 @media (min-width: 860px) { .filters { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; } }
 
 .seg { display: inline-flex; border: 1px solid var(--line-strong); max-width: 100%; }
-.seg button { flex: 1; min-height: 42px; padding: 0 14px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.seg button { flex: 1; min-height: var(--tap); padding: 0 14px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .seg button + button { border-left: 1px solid var(--line-strong); }
 .seg button[aria-pressed='true'] { background: var(--text); color: #000; }
 .seg-block { display: flex; }
@@ -185,7 +192,7 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .stat { display: grid; align-content: start; gap: 2px; padding: 12px; background: var(--surface); min-width: 0; }
 .stat dt { color: var(--muted); font-size: 13px; }
 .stat dd { font: 700 20px/1.2 var(--mono); letter-spacing: -.04em; }
-.stat small { color: var(--dim); }
+.stat .stat-note { color: var(--muted); font: 400 13px/1.4 var(--font); letter-spacing: 0; }
 
 .tag { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 7px; border: 1px solid var(--line-strong); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .tag-win { border-color: var(--pos); color: var(--pos); }

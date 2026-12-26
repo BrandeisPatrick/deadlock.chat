@@ -1,89 +1,84 @@
-# 🎯 Deadlock.chat
+# Deadlock.chat
 
-**A comprehensive web app for analyzing Deadlock match data, hero statistics, and player performance.**
+**Player search, match breakdowns, hero matchups and AI match reviews for Deadlock.**
 
-🌐 **Live Site**: [https://www.deadlock.chat](https://www.deadlock.chat)
+Live site: [batlock.vercel.app](https://batlock.vercel.app)
 
-## ✨ Features
+## Features
 
-- **🔍 Match Analysis**: Search and analyze individual matches with detailed statistics
-- **🦸 Hero Stats**: Comprehensive hero performance analytics with win rates, K/D/A ratios, and meta insights
-- **📊 Item Analytics**: Track item usage, effectiveness, and build optimization data
-- **👤 Player Search**: Look up player profiles and match history via Steam integration
-- **📱 Mobile Responsive**: Fully optimized for mobile and desktop experiences
-- **⚡ Real-time Data**: Live data from the official Deadlock API with intelligent caching
+- **Player search** by Steam name, with live suggestions. Also takes Steam profile links, SteamID64, SteamID3 and match IDs.
+- **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
+- **Match breakdowns**: scoreboard, lanes, soul lead, objectives, items, who killed whom, and how even the match looked beforehand. Everything exports as JSON.
+- **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), or with one the site provides.
+- **Matchups**: who counters whom, best partners, head-to-head numbers and items that do better against a given hero.
+- **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
+- **Hero and item statistics** by rank and time window.
+- **Sync**: saved players refresh in the background, open pages stay available offline, and a link moves your players to another device.
 
-## 🚀 Getting Started
+## Getting started
 
-### Prerequisites
-
-- Node.js 16+
-- npm or yarn
-- Steam API key (for player search functionality)
-
-### Installation
+Needs Node.js 22 or newer. There is no build step: the browser runs the files in `public/` as they are.
 
 ```bash
-# Clone the repository
-git clone https://github.com/BrandeisPatrick/deadlock-chat.git
-cd deadlock-chat
-
-# Install dependencies
+git clone https://github.com/BrandeisPatrick/deadlock.chat.git
+cd deadlock.chat
 npm install
-
-# Build CSS assets
-npm run build-css
-
-# Start development server (using Vercel CLI)
-vercel dev
+npm run dev        # http://localhost:5173, with the same headers and functions as production
 ```
 
-### Environment Variables
+| Command | What it does |
+|---|---|
+| `npm run dev` | Local server for `public/` and `api/`, using the headers in `vercel.json` |
+| `npm test` | Unit tests |
+| `npm run gather` | Refreshes the hero, ability, item and rank snapshots in `public/data/` |
+| `npm run build` | Runs `gather`; Vercel does this on every deploy. If the API is down, the committed snapshot is used |
 
-Create a `.env.local` file or set up environment variables in your deployment:
+### Environment variables
 
-```env
-STEAM_API_KEY=your_steam_api_key_here
+All are optional. Set them in Vercel under Settings, Environment Variables.
+
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Turns on AI reviews for visitors without their own key. **Set a monthly spend limit for this key in the Claude Console first**: every new match review is paid by you. |
+| `ANTHROPIC_MODEL` | Claude model for those reviews (default `claude-opus-5-6`) |
+| `STEAM_API_KEY` | Steam profile lookups through `/api/steam-user?steamids=`. Custom Steam URLs resolve without it |
+
+### How AI keys are handled
+
+A visitor's own key is kept in their browser and sent only to the provider they chose, never to this site's server. By default it is forgotten when the tab closes. The Content-Security-Policy in `vercel.json` limits which hosts the page can contact, and all text from Steam and from AI models is escaped before it is shown.
+
+## How it fits together
+
+```
+api/                      Vercel functions
+  analyze.mjs             AI review with the site's own key
+  steam-user.mjs          Steam custom URL lookup
+  deadlock-proxy.mjs      Proxy limited to the Deadlock API
+public/
+  index.html, sw.js       Shell and service worker
+  data/                   Hero, ability, item and rank snapshots (generated)
+  js/app.js               Entry
+  js/core/                Router, UI kit, sync, API access, saved players
+  js/lib/                 Pure logic shared by browser, server and tests
+  js/ai/                  AI providers, prompt and review panel
+  js/views/               One module per screen, loaded on demand
+  styles/                 app.css and one file per view
+scripts/                  Dev server and data gathering
+tests/unit/               node --test
 ```
 
-## 🛠️ Tech Stack
-
-- **Frontend**: Vanilla JavaScript (ES6 modules), HTML5, CSS3
-- **Styling**: Tailwind CSS with custom responsive design
-- **Charts**: Chart.js for data visualizations
-- **API**: Serverless functions (Vercel) with CORS handling
-- **Data Sources**:
-  - [Deadlock API](https://api.deadlock-api.com) for match/hero data
-  - [Steam API](https://steamcommunity.com/dev) for player profiles
-- **Hosting**: Vercel with edge functions
-
-## 📁 Project Structure
-
-```
-├── api/                    # Serverless API functions
-│   ├── deadlock-proxy.mjs  # Deadlock API proxy
-│   ├── steam-api.mjs       # Steam API utilities
-│   └── steam-user.mjs      # Player profile endpoint
-├── public/                 # Static frontend assets
-│   ├── js/                 # JavaScript modules
-│   │   ├── components/     # UI components
-│   │   └── services/       # Data services
-│   ├── sections/          # HTML page sections
-│   └── styles/           # CSS stylesheets
-├── src/                   # Source files for build process
-└── vercel.json           # Deployment configuration
-```
+Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve.
 
 ## 🤝 Contributing
 
 We welcome contributions from the community! Here's how you can help:
 
 ### 🐛 Found a Bug?
-- Check if it\'s already reported in [Issues](https://github.com/BrandeisPatrick/deadlock-chat/issues)
+- Check if it's already reported in [Issues](https://github.com/BrandeisPatrick/deadlock.chat/issues)
 - Create a new issue with detailed reproduction steps
 
 ### 💡 Feature Ideas?
-- Open a [Feature Request](https://github.com/BrandeisPatrick/deadlock-chat/issues/new)
+- Open a [Feature Request](https://github.com/BrandeisPatrick/deadlock.chat/issues/new)
 - Describe the feature and its benefits to users
 
 ### 🔧 Want to Code?
@@ -91,49 +86,16 @@ We welcome contributions from the community! Here's how you can help:
 1. **Fork the repository**
 2. **Create a feature branch**: `git checkout -b feature/amazing-feature`
 3. **Make your changes** following the existing code style
-4. **Test thoroughly** - ensure the app works on mobile and desktop
+4. **Test thoroughly**: run `npm test` and check the app at phone and desktop widths
 5. **Commit your changes**: `git commit -m 'Add amazing feature'`
 6. **Push to your branch**: `git push origin feature/amazing-feature`
 7. **Open a Pull Request**
 
-### 🎯 Areas We Need Help With
-
-- [ ] **Enhanced Match Details**: Expand match search results to include more comprehensive information.
-- [ ] **Player Performance Comparison**: Implement functionality to compare individual player performance against average database statistics.
-- [ ] **Lane Analysis**: Integrate lane-specific data, including lane combo strength, win/loss status, denies, and last hits.
-
-
-## 📊 Development Commands
-
-```bash
-# Development
-npm run build-css          # Build Tailwind CSS (watch mode)
-npm run build-css-prod     # Build production CSS (minified)
-
-# Deployment
-vercel                     # Deploy preview
-vercel --prod             # Deploy to production
-```
-
-## 🔧 API Documentation
-
-### Deadlock API
-- **Base URL**: `https://api.deadlock-api.com/v1/`
-- **Assets**: `https://assets.deadlock-api.com/v2/`
-- **Rate Limiting**: 1 request per second (handled automatically)
-
-### Key Endpoints Used
-- `/analytics/hero-stats` - Hero performance statistics
-- `/analytics/scoreboards/heroes` - Hero leaderboards
-- `/matches/{id}/metadata` - Detailed match information
-- `/players/{id}/match-history` - Player match history
-
-## 🚦 Roadmap
+## Roadmap
 
 - [ ] **User Authentication**: Implement secure user login and registration.
 - [ ] **Database Integration**: Connect to a database for storing hero and item statistics.
-- [ ] **AI Chat Guidance**: Develop an AI-powered chat for in-match item recommendations and strategic advice.
-
+- [ ] **AI Chat Guidance**: In-match item recommendations and strategic advice. Reviews of finished matches are done.
 
 ## 📄 License
 
@@ -148,8 +110,8 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## 📞 Support
 
-- **🐛 Bug Reports**: [GitHub Issues](https://github.com/BrandeisPatrick/deadlock-chat/issues)
-- **💬 Discussions**: [GitHub Discussions](https://github.com/BrandeisPatrick/deadlock-chat/discussions)
+- **🐛 Bug Reports**: [GitHub Issues](https://github.com/BrandeisPatrick/deadlock.chat/issues)
+- **💬 Discussions**: [GitHub Discussions](https://github.com/BrandeisPatrick/deadlock.chat/discussions)
 - **📧 Contact**: Open an issue for direct contact
 
 ---

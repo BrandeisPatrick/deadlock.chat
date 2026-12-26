@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { clock, compact, esc, html, plural, points, safeUrl, signed, timeAgo } from '../../public/js/lib/format.js';
 import { parseQuery, toAccountId, toSteamId64 } from '../../public/js/lib/steam-id.js';
 import { normalizeHistory, streak, summarize, byHero } from '../../public/js/lib/history.js';
-import { counterRows, createDraftModel, expectedAgainst, heroRates, shrink, synergyRows } from '../../public/js/lib/stats.js';
+import { counterRows, createDraftModel, expectedAgainst, heroRates, PRIOR_MATCHES, shrink, synergyRows } from '../../public/js/lib/stats.js';
 import { abilityText } from '../../public/js/lib/slim.js';
 
 test('html escapes interpolated values, attributes and nested arrays', () => {
@@ -77,8 +77,10 @@ test('matchup edge is measured against hero strength, not 50%', () => {
     const rows = counterRows([versus(1, 3, 59900, 100000), versus(1, 2, 60000, 100000), versus(1, 9, 5, 5), versus(1, 1, 5, 10)], rates, 1);
     assert.deepEqual(rows.map((r) => r.heroId), [2, 3]);
     assert.ok(Math.abs(rows[1].edge) < 0.001);
-    assert.ok(rows[0].edge > 0.045);
-    assert.equal(shrink(0.1, 2000), 0.05);
+    // 5 points above expectation, over 100,000 matches and 15,000 of prior weight
+    assert.ok(Math.abs(rows[0].edge - 0.05 * (100 / 115)) < 0.001);
+    assert.ok(rows[0].edgeMargin < 0.003);
+    assert.equal(shrink(0.1, PRIOR_MATCHES), 0.05);
 });
 
 test('synergy rows find the partner on either side', () => {

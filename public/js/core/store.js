@@ -6,6 +6,8 @@
 const DB_NAME = 'deadlock-chat';
 const STORE = 'kv';
 const MAX_AGE_MS = 21 * 24 * 60 * 60 * 1000;
+/** AI reviews cannot be downloaded again and cost the user money, so only remove() deletes them. */
+const isKept = (key) => String(key).startsWith('ai:');
 
 const memory = new Map();
 let dbPromise;
@@ -39,6 +41,19 @@ async function run(mode, action) {
     });
 }
 
+function deleteWhere(matches) {
+    return run('readwrite', (s) => {
+        const request = s.openCursor();
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            if (matches(cursor.value, cursor.key)) cursor.delete();
+            cursor.continue();
+        };
+        return request;
+    });
+}
+
 export const store = {
     /** Returns { data, at } or undefined. */
     async get(key) {
@@ -57,21 +72,18 @@ export const store = {
         memory.delete(key);
         await run('readwrite', (s) => s.delete(key));
     },
+    /** Deletes everything that can be downloaded again. */
     async clear() {
-        memory.clear();
-        await run('readwrite', (s) => s.clear());
+        [...memory.keys()].filter((key) => !isKept(key)).forEach((key) => memory.delete(key));
+        await deleteWhere((record, key) => !isKept(key));
+    },
+    /** Deletes the saved AI reviews. */
+    async clearReviews() {
+        [...memory.keys()].filter(isKept).forEach((key) => memory.delete(key));
+        await deleteWhere((record, key) => isKept(key));
     },
     /** Drops records that have not been refreshed for three weeks. */
     async prune(now = Date.now()) {
-        await run('readwrite', (s) => {
-            const request = s.openCursor();
-            request.onsuccess = () => {
-                const cursor = request.result;
-                if (!cursor) return;
-                if (now - (cursor.value?.at ?? 0) > MAX_AGE_MS) cursor.delete();
-                cursor.continue();
-            };
-            return request;
-        });
+        await deleteWhere((record, key) => !isKept(key) && now - (record?.at ?? 0) > MAX_AGE_MS);
     }
 };
