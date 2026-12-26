@@ -29,6 +29,7 @@ export function modeText({ gameMode, mode }) {
 }
 
 export function headline(dossier, focus) {
+    if (dossier.match.winner == null) return focus ? `${focus.hero} · Result unknown` : 'Result unknown';
     return focus ? `${focus.name} ${focus.won ? 'won' : 'lost'} as ${focus.hero}` : `${teamName(dossier.match.winner)} won`;
 }
 
@@ -105,6 +106,7 @@ export function paperVerdict(before, winner) {
     const { team, level } = favourite(before);
     if (level === 'unknown') return 'Not enough is known to say which team looked better.';
     if (level === 'even') return 'The teams looked even on paper.';
+    if (winner == null) return `${teamName(team)} looked ${level === 'slight' ? 'slightly' : 'clearly'} better on paper. The result is unknown.`;
     return `${teamName(team)} looked ${level === 'slight' ? 'slightly' : 'clearly'} better on paper, ${team === winner ? 'and won' : 'but lost'}.`;
 }
 

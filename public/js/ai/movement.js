@@ -9,7 +9,9 @@ function checkpoint(row) {
     const changes = [
         value(row.souls, 'net souls'), value(row.perMinute, 'net souls/min'),
         value(row.creeps, 'creeps'), value(row.neutrals, 'neutrals'),
-        value(row.kills, 'kills'), value(row.deaths, 'deaths'), value(row.assists, 'assists'),
+        Number.isFinite(row.loggedKills) ? `${row.loggedKills} credited kills (checkpoint counter changed by ${row.kills})` : value(row.kills, 'kills'),
+        Number.isFinite(row.loggedDeaths) ? `${row.loggedDeaths} logged deaths (checkpoint counter changed by ${row.deaths})` : value(row.deaths, 'deaths'),
+        value(row.assists, 'assists'),
         value(row.heroDamage, 'hero damage'), value(row.objectiveDamage, 'objective damage'),
         value(row.damageTaken, 'damage taken'), value(row.healing, 'healing')
     ].filter(Boolean);

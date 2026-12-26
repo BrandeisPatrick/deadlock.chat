@@ -52,7 +52,11 @@ function syncNode(node, target) {
         if (node.nodeValue !== target.nodeValue) node.nodeValue = target.nodeValue;
         return;
     }
-    for (const { name } of [...node.attributes]) if (!target.hasAttribute(name)) node.removeAttribute(name);
+    for (const { name } of [...node.attributes]) {
+        // Disclosure state belongs to the reader, including while late match data arrives.
+        if (node.localName === 'details' && name === 'open') continue;
+        if (!target.hasAttribute(name)) node.removeAttribute(name);
+    }
     for (const { name, value } of target.attributes) if (node.getAttribute(name) !== value) node.setAttribute(name, value);
     syncChildren(node, target);
 }

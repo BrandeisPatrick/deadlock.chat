@@ -18,23 +18,24 @@ There is no bundler and no framework. The browser runs the ES modules in `public
 
 ## Architecture
 
-The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old functions in `api/` stay out of that export. The Pages site uses personal keys only. Custom Steam URLs require a lookup server, so offer name search and numeric profile links on Pages.
+The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old functions in `api/` stay out of that export. The Pages site accepts no keys. Site-funded reviews require a separately approved Worker and are disabled by default. Custom Steam URLs require a lookup server, so offer name search and numeric profile links on Pages.
 
 - `js/app.js` starts the shell, navigation, background sync and router.
 - `js/core/router.js` lists the routes and loads `js/views/<name>.js` on demand. A view exports `title` and `mount(root, { params, query, signal })`, which may return a cleanup function. After each `await`, check `signal.aborted`.
 - `js/core/ui.js` holds all shared UI pieces. Markup is built with the `` html`...` `` template and written with `render()`.
 - `js/core/deadlock.js` is the only place that calls the Deadlock API from the browser. Each function returns `{ data, at, stale }` through `core/sync.js`, which answers from IndexedDB first and refreshes in the background (pass `onUpdate` to redraw).
 - `js/core/players.js`: saved players, migration from the old site, background refresh, cross-tab updates, share link.
-- `js/core/gather.js` and `js/lib/dossier.js` collect everything about one match into a "dossier". The match page, the JSON export and the AI prompt all use it.
-- `js/core/match-record.js` packs the original metadata text for offline use and full JSON downloads. The v3 match cache can fall back to v2 scores. Keep the archive out of the dossier and prompt. `js/lib/trajectory.js` and `js/lib/damage.js` derive evidence from the same response. Path indices, death times, player stat timestamps and damage matrix times are separate. See [Reading a match](README.md#reading-a-match).
+- `js/core/gather.js` and `js/lib/dossier.js` collect everything about one match into a "dossier". The match page and JSON export share this record. The Worker independently builds a reduced record from public metadata and bundled assets.
+- `js/core/match-record.js` packs the original metadata text for offline use and full JSON downloads. The v4 match cache can reprocess v3 archives offline and fall back to older scores. Keep the archive out of the dossier and prompt. `js/lib/trajectory.js` and `js/lib/damage.js` derive evidence from the same response. Path indices, death times, player stat timestamps and damage matrix times are separate. See [Reading a match](README.md#reading-a-match).
 - `js/lib/` is pure logic with no DOM, shared by the browser, `api/analyze.mjs` and the tests.
-- `js/ai/`: providers (called straight from the browser with the visitor's key), prompt, review panel.
+- `js/ai/` contains the review panel, a small client for the site service and the shared server prompt. Only the panel, client and markdown renderer ship to Pages.
+- `worker/` contains the optional Cloudflare Worker and durable budget. See [operator instructions](worker/README.md).
 - `styles/base.css` has the tokens and shared classes; each view adds `styles/views/<name>.css` through `loadStyles()`.
 
 ### Rules that matter
 
-- **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Steam names and AI output are untrusted, and visitors' AI keys must stay out of web storage.
-- A visitor's AI key goes only to the provider they chose. Never send it to `api/`, a URL or a log.
+- **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Treat Steam names and AI output as untrusted text.
+- Never request a visitor key or put an operator key in a URL, browser, build, log or Git. Only the Worker may contact Claude. Fail closed if the budget or required operator checks are unavailable. Test with simulated answers unless a real call has separate approval.
 - Keep browser paths relative to the project folder. The CSP for Pages lives in `public/index.html`. The local development server also reads `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build stamps only `_site/sw.js`. Keep the source version at `dev`. Visitors of the old site still have its cache-first service worker (`deadlock-analytics-v1`) until their first visit to the new one, so no file the first page needs may use a path from the old site with other content (that is why the stylesheet is `base.css`, not `app.css`).
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.

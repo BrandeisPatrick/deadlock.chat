@@ -7,6 +7,11 @@ import { onPlayers, startBackgroundSync } from './core/players.js';
 import { store } from './core/store.js';
 import { plural } from './lib/format.js';
 
+// Discard any legacy personal key without reading its value. The current app has no key entry.
+for (const area of ['sessionStorage', 'localStorage']) {
+    try { globalThis[area]?.removeItem('deadlock_ai'); } catch { /* storage blocked */ }
+}
+
 const TABS = [
     ['home', '#/', 'Players', 'heroes'],
     ['matchups', '#/matchups', 'Matchups', 'swords'],

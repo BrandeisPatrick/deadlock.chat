@@ -1,10 +1,12 @@
 # Handoff
 
-> **Match analysis update.** The match page now keeps the original metadata, shows recorded movement and checkpoint changes, and shares a limited summary with the selected provider on request. [Reading a match](README.md#reading-a-match) explains the two JSON downloads and the timing limits. The [hosted smoke test](tests/browser/README.md#after-an-approved-pages-release) is ready to run once the Pages site is live. All provider responses used in this QA were simulated.
-
-> **GitHub Pages update, 2026-12-26.** Pat stopped the Vercel release and chose GitHub Pages with personal keys only. The original plan below is historical. Use the [current setup and privacy notes](README.md#github-pages) and [browser checks](tests/browser/README.md). No AI or Steam keys belong in the build. Do not merge or publish pending the release decision. Pausing the old Vercel project is a separate operation that requires account access.
+> **Current branch, 2026-12-26.** Patrick selected a static GitHub Pages app with optional site-funded Claude coaching. No visitor keys. The [operator guide](worker/README.md) describes the disabled service, monthly $25 safeguard and required provider verification. Keep funding and deployment off until separately approved and configured. [PR #1](https://github.com/BrandeisPatrick/deadlock.chat/pull/1) remains the review location. The old Vercel project needs an authorized account session to pause it.
 >
-> The original handoff describes `main` at `2793baa`. Since then the browser checks have passed on Chromium, Firefox and WebKit. The WebKit match layout, saved-player undo and offline recovery have been fixed. The code uses MIT. Deleting old files or branches and changing the domain still need approval.
+> Use the [current README](README.md) for ID search, phone match details, movement timing limits and the two JSON downloads. The [browser checks](tests/browser/README.md) cover Chromium, Firefox and WebKit. Review answers in QA are simulated. Physical phones, production hosting, provider billing and a real Claude response still need verification. The project uses MIT. Deleting legacy files or branches and changing the domain still need approval.
+
+## Historical handoff
+
+The following notes predate PR #1 and the change in hosting and funding. They document the original decisions and the old version on `main` at `2793baa`. Follow the current guidance above wherever it differs.
 
 Written on 2026-12-26 for whoever takes over, person or model. It assumes you know nothing about this project. Everything you need is in this repository; no earlier chat is required.
 

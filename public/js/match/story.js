@@ -10,6 +10,7 @@ import { duels, EVEN_LANE, isBrawl, isPrivate, joinWords, laneVerdict, paperVerd
 /* ---------- Lanes ---------- */
 
 export function lanesView({ dossier, focus }) {
+    if (!dossier.lanes.length) return html`<h2>Lanes</h2><p class="muted">Lane comparisons need soul checkpoints for every player.</p>`;
     const bySlot = new Map(dossier.players.map((p) => [p.slot, p]));
     const own = (lane) => Boolean(focus) && lane.slots.flat().includes(focus.slot);
     const lanes = [...dossier.lanes].sort((a, b) => own(b) - own(a));
@@ -19,7 +20,7 @@ export function lanesView({ dossier, focus }) {
     const side = (lane, team) => html`<div class="lane-side team-${team}">
         <span class="lane-heroes">${lane.slots[team].map((slot) => heroIcon(bySlot.get(slot).heroId, lane.slots[team].length > 2 ? 'sm' : 'md'))}</span>
         <b class="mono">${num(lane.souls[team])}</b>
-        <span class="small muted">${plural(lane.kills[team], 'kill')}</span>
+        <span class="small muted">${lane.kills[team] === null ? 'Kills unknown' : plural(lane.kills[team], 'kill')}</span>
         <span class="lane-names small">${joinWords(lane.slots[team].map((slot) => bySlot.get(slot).hero))}</span>
     </div>`;
     return html`<div class="section-head"><h2>Lanes</h2></div>
@@ -44,9 +45,11 @@ export function timelineView({ dossier }) {
         <p class="small muted">${brawl
             ? 'The bigger fights. The record of a Street Brawl does not say reliably who took which objective.'
             : 'Objectives, the bigger fights and the largest changes in the soul lead.'}</p>
+        ${dossier.match.deathLogComplete === false ? html`<p class="muted">Fight results are unavailable because the death log is incomplete.</p>` : ''}
+        ${!brawl && !dossier.match.objectivesKnown ? html`<p class="muted">The objective record is incomplete. Only recorded events are shown.</p>` : ''}
         ${events.length
             ? html`<ol class="timeline">${events.map((e) => html`<li class="${e.team === null ? '' : `team-${e.team}`} is-${e.kind}"><span class="mono">${clock(e.at)}</span><span>${e.text}</span></li>`)}</ol>`
-            : html`<p>No objectives fell and there were no big fights.</p>`}`;
+            : html`<p>No timeline events to show.</p>`}`;
 }
 
 /* ---------- Who killed whom ---------- */
@@ -63,8 +66,8 @@ function duelText(focus, rows) {
     const nemesis = most(rows, 'deaths');
     const victim = most(rows, 'kills');
     const { name } = focus;
-    const killedBy = nemesis ? `Killed ${name} most: ${nemesis}.` : focus.deaths ? `The record does not say who killed ${name}.` : `${name} did not die.`;
-    const killed = victim ? `Killed most by ${name}: ${victim}.` : focus.kills ? `The record does not say whom ${name} killed.` : `${name} killed nobody.`;
+    const killedBy = nemesis ? `Killed ${name} most: ${nemesis}.` : focus.deaths !== 0 ? `The record does not say who killed ${name}.` : `${name} did not die.`;
+    const killed = victim ? `Killed most by ${name}: ${victim}.` : focus.kills !== 0 ? `The record does not say whom ${name} killed.` : `${name} killed nobody.`;
     return `${killedBy} ${killed}`;
 }
 
@@ -99,6 +102,9 @@ function killGrid({ dossier, wide }, team, strongest) {
 
 export function killsView(view) {
     const { dossier, focus, wide, killers } = view;
+    if (dossier.match.deathLogComplete === false) {
+        return html`<h2>Who killed whom</h2><p class="muted">The death log is incomplete. Open a player on the scoreboard to see the deaths on record.</p>`;
+    }
     const strongest = Math.max(1, ...dossier.players.flatMap((p) => p.killed.map((k) => k.count)));
     const first = killers ?? (focus ? 1 - focus.team : dossier.match.winner === 1 ? 1 : 0);
     const unclaimed = dossier.players.reduce((sum, p) => sum + p.deathLog.filter((d) => d.by === p.slot || !dossier.players.some((o) => o.slot === d.by)).length, 0);
@@ -147,7 +153,7 @@ export function beforeView({ dossier, steps }) {
 
 /* ---------- Data ---------- */
 
-const STEP_WORDS = { match: 'match record', profiles: 'player names', ranks: 'player ranks', experience: 'hero experience', meta: 'hero statistics' };
+const STEP_WORDS = { match: 'match record', profiles: 'player names', ranks: 'player ranks', experience: 'hero experience', meta: 'hero statistics', items: 'item and ability details' };
 
 export function dataView({ steps, metadata }) {
     const named = (state) => Object.keys(STEP_WORDS).filter((step) => steps[step] === state).map((step) => STEP_WORDS[step]);

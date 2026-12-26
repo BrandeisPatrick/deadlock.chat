@@ -10,6 +10,7 @@
 .player-wait { display: block; width: min(220px, 100%); height: 28px; }
 .player-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 24px; color: var(--muted); font-size: 13px; }
 .player-facts .rank { color: var(--text); font-weight: 600; }
+.player-steam { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; color: var(--text); }
 .player-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
 .player-actions .btn { flex: 1; padding: 0 12px; }
 .player-save[aria-pressed='true'] .icon { color: var(--pink); fill: var(--pink); }

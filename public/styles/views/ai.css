@@ -1,14 +1,13 @@
-/* AI review panel. It sizes itself by its own width, because the match page can place it in a column. */
-.ai { container-type: inline-size; }
-.ai-main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-.ai-main > p { max-width: 62ch; }
-
-/* Same height in every state, so the text below does not jump when Stop turns into Copy. */
-.ai-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 0; border-block: 1px solid var(--line); font-size: 14px; font-weight: 600; }
-.ai-bar > span { min-width: 0; }
-.ai-bar .mono { color: var(--muted); font-weight: 400; }
-.ai-bar .btn { flex: none; }
-
+.ai { min-width: 0; border-block: 1px solid var(--line); }
+.ai summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 0; cursor: pointer; list-style: none; }
+.ai summary::-webkit-details-marker { display: none; }
+.ai summary span { margin-left: auto; color: var(--muted); font-size: 13px; }
+.ai summary .icon:first-child { color: var(--pink); }
+.ai[open] summary .icon:last-child { transform: rotate(90deg); }
+.ai-main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); padding: 6px 0 20px; max-width: 66ch; }
+.ai-main .field { max-width: 360px; }
+.ai-main [data-notice]:empty { display: none; }
+.ai-review { overflow-wrap: anywhere; }
 .ai-text { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); max-width: 66ch; line-height: 1.55; }
 .ai-text h3 { margin-top: 14px; font-size: 18px; }
 .ai-text h3:first-child { margin-top: 0; }
@@ -18,23 +17,3 @@
 .ai-text ol { list-style: decimal; }
 .ai-text li::marker { color: var(--dim); }
 .ai-text code { font-family: var(--mono); font-size: .92em; }
-.ai-text .skeleton { height: 16px; margin-bottom: 12px; }
-.ai-text .ai-short { width: 60%; }
-
-.ai-done { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
-.ai-review, .ai-chat, .ai-thread { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-content: start; }
-.ai-chat { padding-top: 24px; border-top: 1px solid var(--line); }
-.ai-turn { display: grid; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-.ai-question { font-weight: 700; }
-.ai-problem { display: grid; justify-items: start; gap: 10px; color: var(--muted); font-size: 14px; }
-.ai-suggest { display: grid; gap: 8px; }
-.ai-suggest .btn { justify-content: flex-start; padding-block: 10px; font-size: 14px; font-weight: 600; text-align: left; }
-.ai-ask { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 8px; }
-.ai-ask .btn { padding: 0; }
-
-@container (min-width: 900px) {
-    .ai-done { grid-template-columns: minmax(0, 66ch) minmax(300px, 1fr); gap: 56px; }
-    .ai-chat { padding-top: 0; border-top: 0; }
-    /* Lines the heading up with the bar beside it. */
-    .ai-chat > h3 { display: flex; align-items: center; min-height: 60px; border-block: 1px solid var(--line); }
-}

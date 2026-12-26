@@ -10,7 +10,7 @@ import { getProfiles, getRanks, searchPlayers } from './deadlock.js';
 import { canResolveVanity, resolveVanity } from './players.js';
 import { go } from './router.js';
 import { avatar, debounce, html, icon, loadStyles, on, rankTag, render, $, $$ } from './ui.js';
-import { parseQuery } from '../lib/steam-id.js';
+import { parseQuery, toSteamId64 } from '../lib/steam-id.js';
 import { plural } from '../lib/format.js';
 
 const RECENT_KEY = 'deadlock_recent_searches';
@@ -18,6 +18,7 @@ const RECENT_LIMIT = 6;
 const WAIT_MS = 250;
 const MAX_ACCOUNT_ID = 0xffffffff;
 const RESULTS = 10;
+const ID_CHOICE = 'Choose a match or a Steam account.';
 
 /** A Steam name, or "Player 123" when the name is missing or has only invisible characters. */
 export function shownName(name, accountId) {
@@ -70,7 +71,8 @@ function optionRow(option, id) {
         ${player ? avatar(player.avatar, shownName(player.name, player.accountId)) : html`<span class="avatar">${icon('match')}</span>`}
         <span class="search-text">
             <span class="search-name"><strong class="truncate">${player ? shownName(player.name, player.accountId) : `Match ${option.matchId}`}</strong>${player ? html`<span data-rank="${player.accountId}"></span>` : ''}</span>
-            ${player ? (option.meta ? html`<span class="search-meta truncate">${option.meta}</span>` : '') : html`<span class="search-meta">Open the match breakdown</span>`}
+            ${player ? html`<span class="search-meta truncate">${option.meta}</span>
+                <span class="search-steam-id">SteamID64 ${toSteamId64(player.accountId)}</span>` : html`<span class="search-meta">Open the match breakdown</span>`}
         </span>
     </a>`;
 }
@@ -94,7 +96,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     render(container, html`<form class="search" role="search" autocomplete="off">
         <div class="search-box">
             ${icon('search', 22)}
-            <input class="input" type="search" role="combobox" aria-label="Steam name, profile link or match ID" placeholder="Steam name, link or match ID"
+            <input class="input" type="search" role="combobox" aria-label="Steam name, profile link or match ID" placeholder="Steam name, player or match ID"
                 aria-autocomplete="list" aria-expanded="false" aria-controls="${listId}" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button class="icon-btn" type="button" data-clear aria-label="Clear search" hidden>${icon('close')}</button>
         </div>
@@ -106,6 +108,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
             </div>
             <div data-note></div>
         </div>
+        <p class="small muted" data-recent-hint hidden>Open the search box for recent players.</p>
         <p class="sr-only" role="status" data-live></p>
     </form>`);
 
@@ -114,6 +117,8 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     const clear = $('[data-clear]', form);
     const panel = $('.search-panel', form);
     const list = $('[role="listbox"]', form);
+    const hint = $('[data-recent-hint]', form);
+    hint.hidden = !autofocus || !recentPlayers().length;
 
     // kind: 'recent' | 'fixed' (offered without a request) | 'names' (from the name search)
     let shown = { kind: 'recent', options: [] };
@@ -127,6 +132,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
 
     function setOpen(open) {
         panel.hidden = !open;
+        hint.hidden = !autofocus || open || Boolean(input.value) || !recentPlayers().length;
         input.setAttribute('aria-expanded', String(open && shown.options.length > 0));
         if (!open) setActive(-1);
     }
@@ -144,6 +150,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     function show({ kind = 'fixed', options = [], status = '', note = '' }) {
         const chosen = shown.options[active]?.href;
         shown = { kind, options };
+        list.classList.toggle('search-ambiguous', kind === 'names' && hasNamesakes(options));
         render($('[data-status]', form), status);
         render(list, options.map((option, index) => optionRow(option, optionId(index))));
         list.hidden = !options.length;
@@ -174,7 +181,25 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         note: html`<div class="search-note" role="alert"><strong>The search did not work</strong><p>${error?.name === 'ApiError' ? error.message : navigator.onLine ? 'Something went wrong. Try again in a moment.' : 'You are offline.'}</p><button class="btn" type="button" data-again>Try again</button></div>`
     });
 
-    const foundText = (found) => (found >= RESULTS ? `First ${found} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '');
+    function hasNamesakes(options) {
+        if (parseQuery(input.value).type !== 'name') return false;
+        const name = input.value.trim().toLowerCase();
+        return options.filter(({ player }) => player?.name?.trim().toLowerCase() === name).length > 1;
+    }
+
+    function foundText(options, fixed) {
+        if (fixed.length > 1) return ID_CHOICE;
+        if (hasNamesakes(options)) return 'Several players use this name. Ask for their numeric Steam profile link or SteamID64 and paste it here to find the right account.';
+        const found = options.length - fixed.length;
+        return found >= RESULTS ? `First ${found} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '';
+    }
+
+    // Enter may submit while the response is still pending. Never guess between namesakes.
+    function submitFirst() {
+        if (shown.options.some((o) => o.type === 'match') && shown.options.some((o) => o.type === 'player')) reveal();
+        else if (shown.kind === 'names' && hasNamesakes(shown.options)) reveal();
+        else choose(0);
+    }
 
     /** Replaces the stand-in ranks with the players' own. The list works without them. */
     async function fillRanks(options, current) {
@@ -214,10 +239,11 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
                 list.append(holder.firstElementChild);
             }
         }
-        if (shown.options.length === before) return;
-        const status = foundText(shown.options.length - fixed.length);
+        list.classList.toggle('search-ambiguous', hasNamesakes(shown.options));
+        const status = foundText(shown.options, fixed);
         render($('[data-status]', form), status);
         $('[data-live]', form).textContent = status;
+        if (shown.options.length === before) return;
         fillRanks(shown.options, current).catch(() => { /* the stand-in ranks stay */ });
     }
 
@@ -226,7 +252,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
             if (!current()) return;
             const offered = new Set(fixed.map((option) => option.player?.accountId));
             const options = [...fixed, ...data.filter((player) => !offered.has(player.accountId)).map((player) => playerOption(player))];
-            const status = foundText(options.length - fixed.length);
+            const status = foundText(options, fixed);
             if (options.length) show({ kind: 'names', options, status });
             else show({ note: noteBox(html`No player found for <bdi>${name}</bdi>`, 'Check the spelling, or paste a link to the Steam profile instead.') });
             fillRanks(options, current).catch(() => { /* the stand-in ranks stay */ });
@@ -235,10 +261,10 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     }
 
     /** Offers one account at once and adds its name and picture when they arrive. */
-    async function offerAccount(accountId, before, current) {
+    async function offerAccount(accountId, alternatives, current) {
         const draw = (profile, meta) => {
-            const options = [...before, playerOption({ accountId, ...profile }, meta)];
-            show({ options, status: '' });
+            const options = [playerOption({ accountId, ...profile }, meta), ...alternatives];
+            show({ options, status: alternatives.length ? ID_CHOICE : '' });
             return options;
         };
         let options = draw({}, 'Looking up the name');
@@ -249,7 +275,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         };
         try {
             // Not updated later when more results follow: they are on screen by then.
-            name(await getProfiles([accountId], { signal, onUpdate: before.length ? undefined : name }));
+            name(await getProfiles([accountId], { signal, onUpdate: alternatives.length ? undefined : name }));
         } catch {
             if (current()) options = draw({}, `Account ID ${accountId}`);
         }
@@ -285,7 +311,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         } finally {
             if (current()) {
                 searching = false;
-                if (openFirst) choose(0);
+                if (openFirst) submitFirst();
                 openFirst = false;
             }
         }
@@ -309,8 +335,8 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         queued = true;
         if (parsed.type === 'number') {
             const options = [matchOption(parsed.number)];
-            if (parsed.number <= MAX_ACCOUNT_ID) options.push(playerOption({ accountId: parsed.number }, `Account ID ${parsed.number}`));
-            show({ options, status: '' });
+            if (parsed.number <= MAX_ACCOUNT_ID) options.unshift(playerOption({ accountId: parsed.number }, `Account ID ${parsed.number}`));
+            show({ options, status: options.length > 1 ? ID_CHOICE : '' });
         } else {
             // The previous results stay up while the next ones load, so the list does not flash.
             const keep = shown.kind === 'names' ? shown.options : [];
@@ -378,7 +404,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         else if (searching && shown.kind !== 'fixed') {
             openFirst = true;
             if (queued) run();
-        } else if (shown.options.length) choose(0);
+        } else if (shown.options.length) submitFirst();
         else onInput();
     });
 

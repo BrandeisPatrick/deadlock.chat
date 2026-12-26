@@ -10,7 +10,7 @@ import { slimHero, slimItem } from '../lib/slim.js';
 
 const heroes = new Map();
 const items = new Map();
-/** Item ids that turned out not to be shop items (or did not load); asked for once per visit. */
+/** Unknown or unavailable ids are asked for once per visit. */
 const notItems = new Set();
 let ranks = [];
 let ready;
@@ -48,15 +48,25 @@ export async function ensureHeroes(ids) {
     await store.set('assets:extra', saved);
 }
 
-/** Fetches items the snapshot does not know yet. Unknown ids that are not shop items are ignored. */
+/** Alternate forms can have signature abilities outside a hero's four standard slots. */
 export async function ensureItems(ids) {
     const missing = [...new Set(ids)].filter((id) => id && !items.has(id) && !notItems.has(id)).slice(0, 12);
+    if (!missing.length) return;
     await Promise.all(missing.map(async (id) => {
         try {
             const row = await getJson(`${API}/assets/items/${id}`, { attempts: 1 });
-            if (row.type === 'upgrade') items.set(id, slimItem(row)); else notItems.add(id);
+            if (row.id === id && row.type === 'upgrade') items.set(id, slimItem(row));
+            else if (row.id === id && row.type === 'ability' && row.ability_type === 'signature' && row.name) {
+                items.set(id, { id, name: row.name, type: 'ability', shopable: false });
+            } else notItems.add(id);
         } catch { notItems.add(id); }
     }));
+    const learned = missing.map((id) => items.get(id)).filter(Boolean);
+    if (learned.length) {
+        const saved = (await store.get('assets:extra'))?.data ?? { heroes: [], items: [] };
+        saved.items = [...saved.items.filter((i) => !missing.includes(i.id)), ...learned];
+        await store.set('assets:extra', saved);
+    }
 }
 
 export function hero(id) {

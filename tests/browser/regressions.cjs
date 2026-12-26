@@ -2,25 +2,21 @@ const { run, base, y } = require('./lib.cjs');
 const { out } = require('./engine.cjs');
 const ok = (name, v, x = '') => { if (!v) process.exitCode = 1; console.log(v ? 'ok  ' : 'FAIL', name, x); };
 const only = process.argv.slice(2);
-const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-const answer = (text) => sse([
-  { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'claude-opus-5-6', usage: { input_tokens: 5000, output_tokens: 1 } } },
-  { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-  { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
-  { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 50 } }, { type: 'message_stop' }]);
 const LONG = '## Verdict\n' + Array.from({ length: 14 }, (_, i) => `- Point ${i}: a sentence that is long enough to wrap on a phone and take some room on the screen.`).join('\n');
-const KEY = { provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' };
-const key = (p) => p.evaluate(async (v) => (await import('./js/ai/keys.js')).saveAiConfig(v), KEY);
-const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 const tests = {
   async review(width) {
-    await run(async (p, c) => {
-      const bodies = [];
-      await c.route('https://api.anthropic.com/**', (r) => { bodies.push(r.request().postData()); return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: answer(LONG) }); });
-      await p.goto(base + '#/'); await key(p); await p.goto(base + '#/match/125632282');
-      await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(3500); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button'); await p.waitForTimeout(400);
-      require('fs').writeFileSync(out + '/ranked-prompt.txt', JSON.parse(bodies[0]).messages[0].content);
+    await run(async (p) => {
+      await p.goto(base + '#/');
+      await p.evaluate(async (text) => {
+        const { store } = await import('./js/core/store.js');
+        await store.set('ai:coach:v1:125632282:team', { text });
+      }, LONG);
+      await p.goto(base + '#/match/125632282');
+      await p.locator('.ai-review').waitFor({ state: 'attached', timeout: 60000 });
+      await p.click('.ai summary');
+      ok(width + ': saved review is readable', await p.locator('.ai-review').isVisible() && await p.locator('.ai-review li').count() === 14);
+      await p.click('.ai summary');
       const link = p.locator('a[href^="#/player/"]:visible').last();
       const row = p.locator('[data-open]:visible').nth(4); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(400); await link.scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
       const at = await y(p);
@@ -28,26 +24,15 @@ const tests = {
       const before = await position();
       const sameRow = (after) => before.id === after.id && Math.abs(before.top - after.top) < 30;
       await link.click(); await p.waitForSelector('.match-row, .match-table, .empty'); await p.waitForTimeout(800);
-      await p.goBack(); await p.waitForSelector('.ai-suggest button'); await p.waitForTimeout(3000);
+      await p.goBack(); await p.locator('.ai-review').waitFor({ state: 'attached' }); await p.waitForTimeout(3000);
       const back = await position();
       ok(`${width}: Back to a match with a saved review`, Math.abs(await y(p) - at) < 30 && sameRow(back), `row ${before.top} -> ${back.top}`);
-      // Reload drops the key and shortens the review controls. Keep the player at the
-      // same point on screen even though the document's absolute scroll offset changes.
-      await p.reload(); await p.waitForSelector('.ai-review'); await p.waitForTimeout(3000);
+      await p.reload(); await p.locator('.ai-review').waitFor({ state: 'attached' }); await p.waitForTimeout(3000);
       const reloaded = await position();
-      ok(`${width}: reload keeps the same player in view`, sameRow(reloaded), `row ${before.top} -> ${reloaded.top}`);
-      ok(`${width}: reload keeps the review and drops the key`, await p.locator('.ai-review').getByText('Point 13:', { exact: false }).count() > 0 && !await p.locator('[data-run], .ai-suggest button').count());
+      ok(width + ': reload keeps the same player in view', sameRow(reloaded), 'row ' + before.top + ' -> ' + reloaded.top);
+      await p.click('.ai summary');
+      ok(width + ': reload keeps the review without a credential', await p.locator('.ai-review').getByText('Point 13:', { exact: false }).isVisible() && !await p.locator('[data-run], #ai-key').count());
     }, { width, mobile: width < 700 });
-  },
-  async stop() {
-    await run(async (p, c) => {
-      let n = 0;
-      await c.route('https://api.anthropic.com/**', (r) => { n += 1; return n === 1 ? r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: answer('## Verdict\nShort.') }) : undefined; });
-      await p.goto(base + '#/'); await key(p); await p.goto(base + '#/match/159225071'); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(3000);
-      await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button'); await p.click('.ai-suggest button'); await p.waitForSelector('[data-stop]');
-      await p.fill('.ai textarea, .ai input[name]', 'A question I was still typing'); const had = n; await p.click('[data-stop]'); await p.waitForTimeout(1200);
-      ok('Stop sends nothing', n === had, `${had} -> ${n}`); ok('the typed text stays', (await p.inputValue('.ai textarea, .ai input[name]')) === 'A question I was still typing');
-    });
   },
   async toast() {
     await run(async (p) => {

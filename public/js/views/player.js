@@ -143,7 +143,7 @@ function trendChart(series, span) {
     const last = series.length - 1;
     const lowest = series.reduce((a, b) => (b.rate < a.rate ? b : a));
     const highest = series.reduce((a, b) => (b.rate > a.rate ? b : a));
-    return html`<div class="section-head"><h2>Win rate trend</h2><p>${span} matches per point</p></div>
+    return html`<div class="section-head"><h2>Win rate trend</h2><p>${span} scored matches per point</p></div>
         <p class="trend-readout"><strong class="mono" data-trend-value>${percentText(series[last].rate)}</strong><span class="muted" data-trend-text>${trendText(series, last)}</span></p>
         <p class="sr-only">Over ${plural(series.length, 'match', 'matches')} the win rate of the latest ${span} went from ${percentText(series[0].rate)} on ${shortDay(series[0].match.startMs)} to ${percentText(series[last].rate)} on ${shortDay(series[last].match.startMs)}. Lowest ${percentText(lowest.rate)} on ${shortDay(lowest.match.startMs)}, highest ${percentText(highest.rate)} on ${shortDay(highest.match.startMs)}.</p>
         <div class="trend" data-key="trend" tabindex="0" role="slider" aria-label="Win rate trend, oldest match to newest" aria-valuemin="1" aria-valuemax="${series.length}" aria-valuenow="${series.length}" aria-valuetext="${percentText(series[last].rate)}, ${trendText(series, last)}">
@@ -325,13 +325,14 @@ export async function mount(root, { params, query, signal }) {
             ${avatar(profile?.avatarLarge || profile?.avatar || saved?.avatar, known ? name() : ' ', 'lg')}
             <div class="player-title">
                 <h1>${known ? html`<bdi>${name()}</bdi>` : html`<span class="sr-only">Loading player</span><span class="skeleton player-wait"></span>`}</h1>
-                <p class="player-facts">${badge === undefined ? '' : rankTag(badge)}${last ? html`<span>Last played ${timeAgo(last)}</span>` : ''}${keep && label && profile && label !== name().slice(0, 60) ? html`<span>Saved as <bdi>${label}</bdi></span>` : ''}</p>
+                <p class="player-facts">${badge === undefined ? '' : rankTag(badge)}${last ? html`<span>Last played ${timeAgo(last)}</span>` : ''}${keep && label && profile && label !== name().slice(0, 60) ? html`<span>Saved as <bdi>${label}</bdi></span>` : ''}
+                    <a class="player-steam" href="${profileUrl(accountId)}" target="_blank" rel="noopener noreferrer" data-key="steam" aria-label="Steam profile, opens in a new tab">Steam profile ${icon('external', 14)}</a>
+                </p>
             </div>
             <div class="player-actions">
                 <button class="btn${known && !keep ? ' btn-primary' : ''} player-save" type="button" data-save data-key="save" aria-pressed="${String(keep)}" ${known ? '' : html`disabled`}>${icon('star')}${keep ? 'Saved' : 'Save'}</button>
                 <button class="btn" type="button" data-refresh data-key="refresh" aria-busy="${String(syncing)}">${icon('sync')}Refresh</button>
                 <button class="icon-btn" type="button" data-share data-key="share" aria-label="Share this player">${icon('share')}</button>
-                <a class="icon-btn" href="${profileUrl(accountId)}" target="_blank" rel="noopener noreferrer" data-key="steam" aria-label="Steam profile, opens in a new tab">${icon('external')}</a>
             </div>
             <p class="player-sync fresh">${matches || syncing || outcome ? syncLine() : ''}</p>`);
     }
@@ -625,7 +626,7 @@ export async function mount(root, { params, query, signal }) {
     on(root, 'click', '[data-save]', () => {
         if (isSaved(accountId)) removePlayer(accountId);
         else {
-            const dropped = savePlayer({ accountId, label: saved?.label ?? name(), avatar: profile?.avatar ?? '' });
+            const dropped = savePlayer({ accountId, label: saved?.sample ? name() : saved?.label ?? name(), avatar: profile?.avatar ?? '' });
             if (dropped) toast(`${dropped.label} left the list, which holds ${LIMIT} players`);
         }
     });

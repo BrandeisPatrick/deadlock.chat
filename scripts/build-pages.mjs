@@ -3,7 +3,7 @@
  * modules and styles it uses, and a fixed list of public assets. Never upload
  * the repository, server functions, environment files or legacy app directory.
  */
-import { copyFile, lstat, mkdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,5 +36,15 @@ for (const file of files) {
     if (!(await lstat(from)).isFile()) throw new Error('Expected a regular file: ' + file);
     await mkdir(dirname(to), { recursive: true });
     await copyFile(from, to);
+}
+// Optional public Worker address only. No provider configuration enters this build.
+const origin = process.env.COACH_ORIGIN;
+if (origin) {
+    if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(origin)) throw new Error('Expected a single HTTPS Workers origin');
+    const index = join(output, 'index.html');
+    const page = (await readFile(index, 'utf8'))
+        .replace('name="coach-origin" content=""', `name="coach-origin" content="${origin}"`)
+        .replace("connect-src 'self'", `connect-src 'self' ${origin}`);
+    await writeFile(index, page);
 }
 console.log('Prepared ' + files.size + ' static files in _site/');

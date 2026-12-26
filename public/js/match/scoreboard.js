@@ -26,7 +26,7 @@ const COLUMNS = [
 ];
 export const isSortKey = (key) => key === 'player' || COLUMNS.some(([name]) => name === key);
 
-const teamTitle = (team) => `${team.name}, ${team.won ? 'won' : 'lost'}`;
+const teamTitle = (team) => team.won == null ? team.name : `${team.name}, ${team.won ? 'won' : 'lost'}`;
 
 /** Focus and awards are words, so they do not depend on colour. */
 function tags(p, wide) {
@@ -50,7 +50,7 @@ function phoneRow(p, view) {
                 <strong class="truncate">${p.name}</strong>
                 <span class="player-meta">${p.hero}${rankOf(p) ? rankTag(rankOf(p).badge, { compact: true }) : ''}${tags(p, false)}</span>
             </span>
-            <span class="mono player-kda">${p.kills}/${p.deaths}/${p.assists}</span>
+            <span class="mono player-kda">${[p.kills, p.deaths, p.assists].map(num).join('/')}</span>
             <span class="mono player-souls">${compact(brawl ? p.heroDamage : p.souls)}</span>
             ${icon('chevron', 16)}
         </button>
@@ -112,7 +112,7 @@ function rankNote({ players }) {
 
 export function scoreboardView(view) {
     const note = rankNote(view.dossier);
-    return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select a player for items, abilities and deaths.' : 'Tap a player for details.'}</p></div>
+    return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select a player for items, abilities and deaths.' : 'Tap a player for stats, items, abilities and deaths.'}</p></div>
         ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}
         ${note ? html`<p class="small muted">${note}</p>` : ''}`;
 }

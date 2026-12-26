@@ -1,16 +1,16 @@
 # Deadlock Stats
 
-**Player search, match breakdowns, hero matchups and AI match reviews for Deadlock.**
+**Player search, match breakdowns and hero matchups for Deadlock.** Site-funded Claude reviews are optional and disabled by default.
 
 The release target is a static GitHub Pages project at `/deadlock.chat/`. Only the contents of `_site/` belong on the public host.
 
 ## Features
 
-- **Player search** by Steam name, with live suggestions. Also takes numeric profile links, SteamID64, SteamID3 and match IDs. For custom Steam links such as `/id/name`, search by display name instead.
+- **Player search** by Steam name, with live suggestions. Also accepts numeric profile links, SteamID64, SteamID3, Steam account IDs and match IDs. A short number may identify a match or a player. Pick the Steam profile to open the player's history. For namesakes, compare SteamID64 or use the numeric profile link. For custom Steam links such as `/id/name`, search by display name instead.
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), kept in page memory until reload or tab close.
+- **AI coach** can review both teams or a single hero through an optional site-funded service. No visitor credentials are requested.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -18,11 +18,13 @@ The release target is a static GitHub Pages project at `/deadlock.chat/`. Only t
 
 ## Reading a match
 
-Open `#/match/159225071?focus=187900814` for Lady Geist. Scroll to **Movement and farm**, pick a hero and choose a death. The orange cross marks the recorded location. The slider follows positions in sample order. Pink dots trace recent live samples. Gaps have no known live position.
+Search for `187900814`, choose the Steam account and open match `159225071`. The direct link is `#/match/159225071?focus=187900814`. A phone shows the result and four headline stats first. Tap a player for exact numbers and expand the damage, item, ability, income or death rows. Switch team tabs to inspect the other six heroes.
+
+Use **Jump to stats** to open **Movement and farm**, pick a hero and choose a death. The orange cross marks the recorded location. The slider follows positions in sample order. Pink dots trace recent live samples. Gaps have no known live position.
 
 - Death times come from the event log. Paths have an optional interval and no per-point timestamp or player start offset. In this example, the death at **34:23** matches sample **2,089**. The sample number cannot be used as elapsed seconds. The [game schema](https://github.com/SteamDatabase/Protobufs/blob/master/deadlock/citadel_gcmessages_common.proto) stores separate times for the damage matrix.
 - Health, movement and combat labels refer to the last reliably matched live sample. Distance covers up to 15 nominal seconds in the horizontal plane. It stops at gaps and large jumps. Nearby counts estimate how many tracked players were within 25 metres of the death. Unknown players could also have been there. A path alone cannot establish vision, intent or attendance at a fight.
-- Checkpoints show the change between two recorded stat samples. Their counters can differ from the final scoreboard. Missing values stay blank. The damage breakdown counts only aggregate damage categories that reconcile to each player's final hero damage.
+- Checkpoints show the change between two recorded stat samples. Their counters can differ from the final scoreboard and from times in the event log. When complete event logs disagree with counters, the app identifies both sources. A dash or an unavailable message marks missing values. The damage breakdown counts only aggregate damage categories that reconcile to each player's final hero damage.
 
 In **Data**, **Export JSON** saves a summary with player records, movement estimates and checkpoint changes. **Full match JSON** saves the original API response, including account IDs, available paths, health, combat and movement states, player stats, deaths, items and the damage matrix. Review a file before sharing it.
 
@@ -33,7 +35,7 @@ Both exports use one match metadata request. The browser keeps the full response
 Needs Node.js 22 or newer. There is nothing to compile: the browser runs the files in `public/` as they are.
 
 ```bash
-git clone https://github.com/BrandeisPatrick/deadlock.chat.git
+git clone --branch bp/gallant-brown-lewc1e https://github.com/BrandeisPatrick/deadlock.chat.git
 cd deadlock.chat
 npm install
 npm run dev        # edit and test the source at http://localhost:5173/
@@ -55,15 +57,15 @@ The static app calls the community Deadlock API from the browser. No site key or
 
 Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. The old Vercel version predates that share feature, so those players may need to be added again.
 
-### Personal keys
+### Site-funded reviews
 
-AI reviews are optional. The visitor pays their chosen provider. The app sends the key in a request header directly to that provider, refuses redirects, and keeps the key in page memory. Reloading or closing the tab clears it. Completed reviews and follow-up answers remain available in IndexedDB. A new request requires a key again.
+The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. When the service is configured, a user can choose a hero or both teams and request one review. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
 
-The provider receives a text summary with match ID, player names, stats, items, match events and available movement estimates. For an individual review it can include up to 24 recent checkpoint changes and the last 12 reliably matched deaths. A team review uses up to one such death per hero. Raw paths, coordinates, the damage matrix and account ID fields stay out of the prompt. A player can put identifying information in a display name.
+A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot. It retrieves public metadata itself and builds a fixed Claude prompt. No arbitrary questions, provider selection or model overrides are accepted. The prompt contains game statistics, builds, event times and movement estimates. It omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data.
 
-A browser page cannot protect a key from a compromised script or a browser extension with page access. Use a restricted, low-limit key if you accept that risk. A dedicated hostname gives the app its own origin. GitHub project paths on the same hostname share browser storage. The page includes a Content Security Policy because GitHub Pages does not use Vercel's headers. The key form is disabled inside frames.
+The candidate uses Claude Haiku 4.5, two attempts per network per UTC day and a global allowance of 250 ten-cent reservations per UTC month. The same network, match and selection are protected against repeat charges through the end of that month and for at least 24 hours. Uncertain outcomes consume their reservation. The $25 allowance is a local safety limit. Keep the service disabled until the provider hard cap, model pricing, hosting and release approval are verified independently.
 
-Never put a credential in the repository, a generated file, build variables or a URL. The output check catches common credential patterns and unexpected files.
+Set only the approved public HTTPS Worker origin in `COACH_ORIGIN` when building an enabled client. Leaving it unset creates a statistics-only build. Keep secrets in the Worker environment. Never add a secret to a URL, client file, build variable, test, chat or repository. The Pages build uses a static Content Security Policy because Vercel response headers do not carry over. Other projects on the same hostname share the browser origin. The coach is disabled in frames.
 
 Before publishing, build a clean checkout without AI or Steam credentials. Scan both the source tree and the final `_site/` contents for secrets and resolve each finding. Run the static browser checks against those exact files, then publish only the verified directory. Any rebuild needs its own check because it can fetch newer game data.
 
@@ -71,7 +73,7 @@ Before publishing, build a clean checkout without AI or Steam credentials. Scan 
 
 ```
 api/                      Legacy server code, excluded from GitHub Pages
-  analyze.mjs             AI review with the site's own key
+  analyze.mjs             Retired route. Returns unavailable and never starts a review
   steam-user.mjs          Steam custom URL lookup
   deadlock-proxy.mjs      Proxy limited to the Deadlock API
 public/
@@ -80,9 +82,10 @@ public/
   js/app.js               Entry
   js/core/                Router, UI kit, sync, API access, saved players
   js/lib/                 Pure logic shared by browser, server and tests
-  js/ai/                  AI providers, prompt and review panel
+  js/ai/                  Static review panel and client, plus server-only prompt code
   js/views/               One module per screen, loaded on demand
   styles/                 base.css and one file per view
+worker/                   Disabled site-funded Claude service and persistent budget gate
 scripts/                  Local servers, static export, snapshot gathering and checks
 tests/unit/               node --test
 tests/browser/            Cross-browser checks, including the static build
@@ -118,7 +121,7 @@ We welcome contributions from the community! Here's how you can help:
 
 - [ ] **User Authentication**: Implement secure user login and registration.
 - [ ] **Database Integration**: Connect to a database for storing hero and item statistics.
-- [ ] **AI Chat Guidance**: In-match item recommendations and strategic advice. Reviews of finished matches are done.
+- [ ] **AI Chat Guidance**: In-match item recommendations and strategic advice.
 
 ## 📄 License
 

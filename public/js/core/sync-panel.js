@@ -26,11 +26,16 @@ function resultText({ synced, failed, error }) {
 }
 
 export function mountSyncPill(button) {
+    const narrow = matchMedia('(max-width: 359.98px)');
+    const shortLabels = { synced: 'Synced', limited: 'Paused', error: 'Failed' };
     const update = () => {
         const current = status();
         button.dataset.state = current.state === 'synced' && !current.lastSync ? 'idle' : current.state;
-        $('span', button).textContent = LABELS[current.state] || current.lastSync ? describe(current) : 'Sync';
+        const label = LABELS[current.state] || current.lastSync ? describe(current) : 'Sync';
+        button.setAttribute('aria-label', label);
+        $('span', button).textContent = (narrow.matches && shortLabels[button.dataset.state]) || label;
     };
+    narrow.addEventListener('change', update);
     // Short requests should not make the pill flicker.
     let timer;
     onStatus((next) => { clearTimeout(timer); timer = setTimeout(update, next.state === 'syncing' ? 250 : 0); });

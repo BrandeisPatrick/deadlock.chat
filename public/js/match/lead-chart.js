@@ -84,6 +84,10 @@ function draw(dossier, width, height) {
 
 export function mountLeadChart(root, dossier, { signal }) {
     const curve = dossier.soulCurve;
+    if (!curve.length) {
+        render(root, html`<h2>Soul lead</h2><p class="muted">Soul checkpoints are missing for one or more players. Team leads are unavailable.</p>`);
+        return;
+    }
     const stops = readings(dossier);
     const last = stops.length - 1;
     let chosen = null;
@@ -95,7 +99,7 @@ export function mountLeadChart(root, dossier, { signal }) {
             <span class="team-key team-0 small">Team 1 ahead</span>
             <div class="lead-plot" tabindex="0" role="slider" aria-label="Soul lead over time" aria-valuemin="0" aria-valuemax="${last}"></div>
             <span class="team-key team-1 small">Team 2 ahead</span>
-            <figcaption class="small muted">Ticks mark objectives: taken by Team 1 above, by Team 2 below. A diamond is the Mid Boss. Between samples (every 3 to 5 minutes) the line is an estimate.</figcaption>
+            <figcaption class="small muted">The line estimates leads between checkpoints. The last checkpoint can differ from the scoreboard. Ticks mark objectives for Team 1 above and Team 2 below. Diamonds mark the Mid Boss.</figcaption>
         </figure>
         <div id="lead-table" class="table-wrap" hidden><table class="table">
             <thead><tr><th scope="col">Time</th><th scope="col">Team 1</th><th scope="col">Team 2</th><th scope="col">Lead</th></tr></thead>
@@ -106,7 +110,7 @@ export function mountLeadChart(root, dossier, { signal }) {
     function read() {
         const stop = stops[chosen ?? last];
         $('[data-at]', root).textContent = clock(stop.at);
-        $('[data-lead]', root).textContent = `${leadText(stop.lead)}${chosen === null ? ' at the end' : ''}`;
+        $('[data-lead]', root).textContent = `${leadText(stop.lead)}${chosen === null ? ' at the last checkpoint' : ''}`;
         $('[data-note]', root).textContent = chosen === null ? summary(curve) : `${stop.note}.`;
         plot.setAttribute('aria-valuenow', chosen ?? last);
         plot.setAttribute('aria-valuetext', `${clock(stop.at)}: ${leadText(stop.lead, num)}. ${stop.note}.`);

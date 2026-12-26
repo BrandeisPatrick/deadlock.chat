@@ -1,10 +1,8 @@
 /**
- * Match reviews with the key this site provides (optional).
+ * Retired Vercel route. Never reuse the Worker operator settings here.
+ * The former implementation remains available to the offline regression suite.
  *   /api/analyze?status=1                      -> { available, model }
  *   /api/analyze?match_id=1&account_id=2       -> { text, model }   account_id is optional
- *
- * Set SITE_AI_ENABLED=true only after capping the workspace for ANTHROPIC_API_KEY.
- * ANTHROPIC_MODEL picks another model.
  *
  * The caller can only name a match and one of its players. The data, the prompt and the
  * model are chosen here, so the key cannot be used for anything but match reviews.
@@ -159,7 +157,15 @@ function describe(error) {
     return new Refusal(502, 'The AI service did not answer. Try again later, or use your own key.');
 }
 
-export default async function handler(req, res) {
+/** Old clients can check availability. No request can start a paid review here. */
+export default function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'GET' && req.query?.status === '1') return res.status(200).json({ available: false, model: null });
+    return res.status(410).json({ error: 'This review endpoint has been retired.' });
+}
+
+/** Archived behaviour, exercised only with simulated services in tests/unit/ai.test.mjs. */
+export async function legacyReview(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'GET') {
         res.setHeader('Allow', 'GET');

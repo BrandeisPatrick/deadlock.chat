@@ -37,7 +37,10 @@ function plot(hero, { samples, interval }, deaths) {
     </figure>`;
 
     function inspect(root, index, death) {
-        const point = samples[index];
+        // An unmatched death has its own marker but no reliable live sample.
+        // Never display the health, position or trail from the previous selection.
+        const unmatched = death && !Number.isInteger(death.sample);
+        const point = unmatched ? null : samples[index];
         let start = index;
         while (start > 0 && index - start < TRAIL_LENGTH - 1 && samples[start - 1]) start--;
         render($('[data-movement-overlay]', root), html`
@@ -45,13 +48,13 @@ function plot(hero, { samples, interval }, deaths) {
                 <circle class="movement-point" transform="translate(${xy(point)})" r="7"/>` : ''}
             ${located(death) ? html`<path class="movement-cross" transform="translate(${xy(death)})" d="M-9 -9l18 18M-9 9l18 -18"/>` : ''}`);
         const slider = $('[data-movement-sample]', root);
-        const label = `Sample ${num(index)} / ${num(last)}`;
+        const label = unmatched ? 'No linked sample' : `Sample ${num(index)} / ${num(last)}`;
         const health = point && Number.isFinite(point.health) ? `${num(point.health)}% HP` : '';
         const activity = [point?.movement, point?.combat].filter(Boolean).join(' · ');
         slider.value = index;
         slider.setAttribute('aria-valuetext', [label, health, activity, point ? coordinates(point) : 'No live position'].filter(Boolean).join(', '));
         $('[data-movement-index]', root).textContent = label;
-        $('[data-movement-health]', root).textContent = point ? health : 'No live position';
+        $('[data-movement-health]', root).textContent = unmatched ? 'HP unknown' : point ? health : 'No live position';
         $('[data-movement-activity]', root).textContent = activity;
         $('[data-movement-step="-1"]', root).disabled = index === 0;
         $('[data-movement-step="1"]', root).disabled = index === last;
@@ -65,8 +68,8 @@ function deathInfo(death, player, chart) {
         return 'Choose a death to check where it happened.';
     }
     const location = located(death) ? chart ? 'The orange × marks the death.' : `Death in world units · ${coordinates(death)}` : 'Death location unavailable.';
-    if (!chart) return location;
-    if (!Number.isInteger(death.sample)) return `${location} No reliable match to a live sample. The slider stays in place.`;
+    if (!chart) return `${location} Nearby allies and enemies are unknown.`;
+    if (!Number.isInteger(death.sample)) return `${location} No reliable match to a live sample. Nearby allies and enemies are unknown. Move the slider to explore other positions.`;
     const nearby = (side, label) => html`<span>${label} · ${side
         ? html`<strong>${side.near} of ${side.known} tracked</strong>${side.known < side.total ? ` · ${side.total - side.known} unknown` : ''}`
         : 'Unknown'}</span>`;
@@ -80,7 +83,12 @@ function deathInfo(death, player, chart) {
 function changes(interval, brawl) {
     if (!interval) return html`<p class="muted small">No checkpoint pair covers this death. Choose another interval to see its totals.</p>`;
     const { kills, deaths, assists, souls, perMinute, heroDamage, objectiveDamage, creeps, neutrals, healing, damageTaken } = interval;
-    return html`<dl class="stats movement-stats">
+    const differences = [
+        Number.isFinite(interval.loggedKills) && `The event log credits ${interval.loggedKills} kills. The checkpoint kill counter changed by ${kills}.`,
+        Number.isFinite(interval.loggedDeaths) && `The death log lists ${interval.loggedDeaths} in this interval. The checkpoint death counter changed by ${deaths}.`
+    ].filter(Boolean);
+    return html`${differences.length ? html`<p class="small" data-counter-difference>${differences.join(' ')}</p>` : ''}
+    <dl class="stats movement-stats">
         ${brawl ? '' : [stat('Net souls', num(souls)), stat('Souls per min', num(perMinute))]}
         ${stat('K / D / A', [kills, deaths, assists].map(num).join(' / '))}
         ${stat('Hero damage', num(heroDamage))}
@@ -105,7 +113,7 @@ export function mountMovement(root, dossier, { signal, matchPaths }) {
     </div><div data-movement-body></div>`);
     const body = $('[data-movement-body]', root);
     const picker = $('[data-movement-player]', root);
-    let player, chart, samples, deaths, intervals, index;
+    let player, chart, samples, deaths, intervals, index, previousDeath;
 
     function checkpoint(i) {
         if (!intervals.length) return;
@@ -116,16 +124,23 @@ export function mountMovement(root, dossier, { signal, matchPaths }) {
     function jump(i) {
         const death = deaths[i];
         if (death) {
+            previousDeath = i;
             if (samples[death.sample]) index = death.sample;
             checkpoint(intervals.findIndex(({ from, to }) => death.at > from && death.at <= to));
         } else if ($('[data-movement-interval]', body)?.value === '-1') checkpoint(intervals.length - 1);
         chart?.inspect(body, index, death);
         render($('[data-movement-note]', body), deathInfo(death, player, chart));
+        const back = $('[data-back-to-death]', body);
+        if (back) {
+            back.hidden = Boolean(death) || !deaths[previousDeath];
+            if (!back.hidden) back.textContent = `Return to the death at ${clock(deaths[previousDeath].at)}`;
+        }
     }
 
     function select(next) {
         if (!next || player === next) return;
         player = next;
+        previousDeath = -1;
         picker.value = player.slot;
         deaths = player.trajectory?.deaths ?? [];
         intervals = player.trajectory?.intervals ?? [];
@@ -144,15 +159,16 @@ export function mountMovement(root, dossier, { signal, matchPaths }) {
                     <option value="-1">${chart ? 'Explore the path' : 'Choose a death'}</option>${deaths.map(deathOption)}
                 </select></label>` : ''}
                 <div class="stack small muted" role="status" data-movement-note></div>
+                ${chart && deaths.length ? html`<button class="btn" type="button" data-back-to-death hidden></button>` : ''}
                 ${intervals.length ? html`<label class="field">Changes between checkpoints<select class="select" data-movement-interval>
                     <option value="-1" disabled hidden>Outside recorded intervals</option>
                     ${intervals.map(({ from, to }, i) => html`<option value="${i}">${clock(from)} – ${clock(to)}</option>`)}
-                </select><small>Checkpoint totals can differ from the final scoreboard.</small></label>
+                </select><small>Choosing a death selects its interval. The path slider moves independently. Checkpoint totals can differ from the final scoreboard.</small></label>
                 <div data-movement-stats aria-live="polite"></div>` : html`<p class="small muted">Checkpoint changes unavailable.</p>`}
             </div>
         </div>`);
-        const anchored = deaths.findLastIndex((d) => samples[d.sample]);
-        const initial = anchored >= 0 ? anchored : deaths.length - 1;
+        // The last recorded death can lack a usable sample. Show that gap instead of skipping it.
+        const initial = deaths.length - 1;
         if (deaths.length) $('[data-movement-death]', body).value = initial;
         else checkpoint(intervals.length - 1);
         jump(initial);
@@ -169,6 +185,12 @@ export function mountMovement(root, dossier, { signal, matchPaths }) {
 
     on(root, 'change', '[data-movement-player]', () => select(players.find((p) => p.slot === Number(picker.value))), { signal });
     on(root, 'change', '[data-movement-death]', (_, el) => jump(Number(el.value)), { signal });
+    on(root, 'click', '[data-back-to-death]', () => {
+        const picker = $('[data-movement-death]', body);
+        picker.value = previousDeath;
+        picker.focus({ preventScroll: true });
+        jump(previousDeath);
+    }, { signal });
     on(root, 'change', '[data-movement-interval]', (_, el) => checkpoint(Number(el.value)), { signal });
     on(root, 'input', '[data-movement-sample]', (_, el) => scrub(Number(el.value)), { signal });
     on(root, 'click', '[data-movement-step]', (_, el) => scrub(index + Number(el.dataset.movementStep)), { signal });

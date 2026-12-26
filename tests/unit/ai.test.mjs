@@ -338,7 +338,7 @@ test('markdown: unfinished text', () => {
 
 // ---------- The site-provided key ----------
 
-const { default: analyze } = await import('../../api/analyze.mjs');
+const { default: retired, legacyReview: analyze } = await import('../../api/analyze.mjs');
 
 function rawMatch(id) {
     const players = Array.from({ length: 12 }, (_, i) => ({
@@ -363,9 +363,9 @@ function mockServices(claude = () => new Response(byteStream(claudeSse(CLAUDE_ST
 }
 
 let visitors = 0;
-async function call(query, { method = 'GET', headers = {} } = {}) {
+async function call(query, { method = 'GET', headers = {}, handler = analyze } = {}) {
     const res = { headers: {}, setHeader(name, value) { this.headers[name.toLowerCase()] = value; }, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
-    await analyze({ method, query, headers: { host: 'deadlock.chat', 'x-real-ip': `10.0.0.${visitors += 1}`, ...headers } }, res);
+    await handler({ method, query, headers: { host: 'deadlock.chat', 'x-real-ip': `10.0.0.${visitors += 1}`, ...headers } }, res);
     return res;
 }
 
@@ -377,6 +377,21 @@ function configure(t, model) {
     else delete process.env.ANTHROPIC_MODEL;
     t.after(() => { delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_MODEL; delete process.env.SITE_AI_ENABLED; });
 }
+
+test('retired Vercel entry point cannot use the Worker settings to authorize a charge', async (t) => {
+    configure(t);
+    let requests = 0;
+    globalThis.fetch = async () => { requests++; throw new Error('No external access expected'); };
+    const status = await call({ status: '1' }, { handler: retired });
+    assert.deepEqual(status.body, { available: false, model: null });
+    for (const method of ['GET', 'POST', 'OPTIONS']) {
+        const review = await call({ match_id: '159225071' }, { handler: retired, method });
+        assert.equal(review.code, 410);
+        assert.equal(review.headers['cache-control'], 'no-store');
+        assert(!JSON.stringify(review.body).includes(KEY));
+    }
+    assert.equal(requests, 0);
+});
 
 test('analyze: a key alone cannot turn on spending', async (t) => {
     configure(t);

@@ -1,9 +1,9 @@
-// Run on the local Pages preview with public API data. All Anthropic responses are local.
+// Run on the local Pages preview with public API data. No model or Worker requests.
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const { isDeepStrictEqual } = require('node:util');
 const { browser, viewport } = require('./engine.cjs');
-const { project, preview, focus, openSite, offlineMatch, mockReview, fail } = require('./hosted.cjs');
+const { project, preview, focus, openSite, openRecord, offlineMatch, checkCoach, fail } = require('./hosted.cjs');
 
 async function download(page, selector, id) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
@@ -35,12 +35,20 @@ function checkDossier(dossier, raw) {
     assert.equal(samples, path?.x_pos.length ?? 0);
     assert.equal(interval, info.match_paths?.interval_s ?? null);
     assert.equal(intervals.length, source.stats.length - 1);
+    const credited = info.players.filter((victim) => victim.team !== source.team)
+      .flatMap((victim) => victim.death_details.filter((event) => event.killer_player_slot === p.slot));
     for (const [i, change] of intervals.entries()) {
       const before = source.stats[i], after = source.stats[i + 1];
       assert.equal(change.from, before.time_stamp_s);
       assert.equal(change.to, after.time_stamp_s);
       assert.equal(change.heroDamage, after.player_damage - before.player_damage);
       assert.equal(change.damageTaken, after.player_damage_taken - before.player_damage_taken);
+      for (const field of ['kills', 'deaths', 'assists']) assert.equal(change[field], after[field] - before[field]);
+      const inside = (event) => change.from < event.game_time_s && event.game_time_s <= change.to;
+      const kills = credited.filter(inside).length;
+      const deathsInLog = source.death_details.filter(inside).length;
+      assert.equal(change.loggedKills, credited.length === source.kills && kills !== change.kills ? kills : undefined);
+      assert.equal(change.loggedDeaths, source.death_details.length === source.deaths && deathsInLog !== change.deaths ? deathsInLog : undefined);
       if (info.game_mode === 4) {
         for (const field of ['souls', 'perMinute', 'objectiveDamage', 'creeps', 'neutrals']) assert.equal(change[field], null);
       } else {
@@ -63,6 +71,12 @@ function checkDossier(dossier, raw) {
   }
 }
 
+async function unknownNeighbors(page) {
+  const note = await page.locator('[data-movement-note]').innerText();
+  assert.match(note, /Nearby allies and enemies are unknown/);
+  assert.doesNotMatch(note, /within 25|isolated|tracked|travel before death|last live sample/i);
+}
+
 async function checkControls(page) {
   const player = page.locator('[data-movement-player]');
   const death = page.locator('[data-movement-death]');
@@ -70,6 +84,8 @@ async function checkControls(page) {
   const interval = page.locator('[data-movement-interval]');
   assert.equal(await player.inputValue(), '6');
   assert.equal(await slider.getAttribute('max'), '2175');
+  assert.equal(await death.inputValue(), '8', 'Open on the last actual death');
+  assert.equal(await slider.inputValue(), '2089');
   await death.selectOption('0');
   assert.equal(await interval.inputValue(), '0');
   const stats = await page.locator('[data-movement-stats]').innerText();
@@ -87,18 +103,39 @@ async function checkControls(page) {
   assert.match(panel, /#2,089/);
   assert.match(panel, /drift|not.*match clock/i);
   assert.doesNotMatch(panel, /34:49/);
+  assert.match(await page.locator('.movement-nearby').innerText(), /Allies · Unknown/);
+  assert.match(await page.locator('.movement-nearby').innerText(), /Enemies · 1 of 1 tracked · 5 unknown/);
   await page.getByRole('button', { name: 'Next sample' }).click();
   assert.equal(await slider.inputValue(), '2090');
   assert.equal(await death.inputValue(), '-1');
   assert.match(await slider.getAttribute('aria-valuetext'), /No live position/);
+  assert.equal(await page.locator('.movement-cross, .movement-point').count(), 0);
   await slider.press('ArrowLeft');
   assert.equal(await slider.inputValue(), '2089');
+  assert.equal(await page.locator('.movement-cross').count(), 0, 'A path index alone cannot place a death');
+  await page.getByRole('button', { name: 'Previous sample' }).click();
+  assert.equal(await slider.inputValue(), '2088');
+  await page.getByRole('button', { name: 'Return to the death at 34:23' }).click();
+  assert.equal(await death.inputValue(), '8');
+  assert.equal(await slider.inputValue(), '2089');
+  assert.equal(await page.locator('.movement-cross').count(), 1);
+  assert.equal(await page.locator('[data-back-to-death]').isVisible(), false);
   await player.selectOption('11');
+  assert.equal(await death.inputValue(), '2', 'An unaligned last death must not silently fall back to an earlier one');
+  assert.match(await death.locator('option:checked').innerText(), /34:32/);
+  await unknownNeighbors(page);
+  await death.selectOption('0');
+  assert.equal(await page.locator('.movement-point').count(), 1);
   const previous = await slider.inputValue();
   await death.selectOption('2');
   assert.equal(await slider.inputValue(), previous, 'Ambiguous death should leave the slider in place');
   await page.getByText('No reliable match', { exact: false }).waitFor();
-  assert.doesNotMatch(await page.locator('[data-movement-note]').innerText(), /nearby|within 25|isolated/i);
+  await unknownNeighbors(page);
+  assert.equal(await page.locator('.movement-point, .movement-trail').count(), 0);
+  assert.equal(await page.locator('.movement-cross').count(), 1);
+  assert.equal(await page.locator('[data-movement-health]').innerText(), 'HP unknown');
+  assert.equal(await page.locator('[data-movement-activity]').textContent(), '');
+  assert.equal(await slider.getAttribute('aria-valuetext'), 'No linked sample, No live position');
   await player.selectOption('10');
   assert.equal(await death.count(), 0);
   await page.getByText('No deaths this match.').waitFor();
@@ -116,13 +153,11 @@ async function run() {
       if (/^https:\/\/api\.deadlock-api\.com\/v1\/matches\/\d+\/metadata/.test(req.url())) requests.push(req.url());
     });
     // Compare the actual downloads with the same response the page received, without a second fetch.
-    for (const id of [73741806, 157458131, 160963097, 159225071]) {
+    const matches = [73741806, 157458131, 125632282, 160963097, 159225071];
+    for (const id of matches) {
       const url = 'https://api.deadlock-api.com/v1/matches/' + id + '/metadata';
-      const [response] = await Promise.all([
-        page.waitForResponse((r) => r.url() === url && r.ok()),
-        page.goto(base.href + (id === 160963097 ? '#/match/160963097' : focus.replace('159225071', String(id))))
-      ]);
-      const original = await response.json();
+      const hash = [125632282, 160963097].includes(id) ? '#/match/' + id : focus.replace('159225071', String(id));
+      const original = JSON.parse(await openRecord(page, id, () => page.goto(base.href + hash)));
       // Wait for the Data panel to finish updating before clicking either export.
       await page.locator('[data-export]:enabled').waitFor();
       const raw = await download(page, '[data-export-raw]', id);
@@ -137,7 +172,7 @@ async function run() {
         await page.locator('[data-movement-missing]').waitFor();
         assert.equal(await page.locator('[data-movement-sample], [data-movement-map]').count(), 0);
         await page.locator('[data-movement-stats] dl').waitFor();
-        assert.doesNotMatch(await page.locator('[data-movement-note]').innerText(), /nearby|within 25|isolated/i);
+        await unknownNeighbors(page);
         console.log('ok   no paths, no invented positions, recorded checkpoint totals available');
       } else if (id === 157458131) {
         await page.locator('[data-movement-map]').waitFor();
@@ -146,6 +181,17 @@ async function run() {
         assert.match(panel, /hero damage/i);
         assert.doesNotMatch(panel, /farm|souls|objective damage|creeps/i);
         console.log('ok   Street Brawl shows combat and movement without farm estimates');
+      } else if (id === 125632282) {
+        const player = page.locator('[data-movement-player]');
+        await player.selectOption('2');
+        const last = dossier.players.find((p) => p.slot === 2).trajectory.deaths.at(-1);
+        assert.deepEqual(last.allies, { near: 0, known: 2, total: 5 });
+        const note = await page.locator('[data-movement-note]').innerText();
+        assert.match(note, /Allies · 0 of 2 tracked · 3 unknown/);
+        assert.doesNotMatch(note, /isolated|no allies/i);
+        await page.locator('[data-movement-interval]').selectOption('6');
+        assert.match(await page.locator('[data-counter-difference]').innerText(), /death log lists 1.*death counter changed by 2/);
+        console.log('ok   partial ally coverage and checkpoint disagreement both visible');
       } else if (id === 160963097) {
         const short = dossier.players.find((p) => p.slot === 12);
         assert.equal(short.trajectory.samples, 1306);
@@ -155,6 +201,8 @@ async function run() {
         assert.equal(await slider.getAttribute('max'), '1305');
         await page.locator('[data-movement-death]').selectOption('2');
         assert.equal(await slider.inputValue(), '1303');
+        assert.match(await page.locator('[data-movement-death] option:checked').innerText(), /21:39/);
+        assert.match(await page.locator('.movement-nearby').innerText(), /Allies · 0 of 2 tracked · 3 unknown/);
         console.log('ok   shortened track ends at its last sample without stretching to match duration');
       } else {
         const { hero, trajectory, damageBreakdown } = dossier.players.find((p) => p.focus);
@@ -168,6 +216,7 @@ async function run() {
         assert.equal(info.match_paths.paths.find((p) => p.player_slot === 6).health[2089], 2);
         assert.equal(dossier.players.find((p) => p.slot === 11).trajectory.deaths.at(-1).sample, null);
         assert.equal(await page.locator('[data-movement-player] option').count(), 12);
+        await checkCoach(page);
         await checkControls(page);
         await page.setViewportSize({ width: 1280, height: 900 });
         await noOverflow(page);
@@ -178,13 +227,12 @@ async function run() {
         const saved = await download(page, '[data-export-raw]', id);
         assert(isDeepStrictEqual(saved, original), 'Offline raw export changed');
         checkDossier(await download(page, '[data-export]', id), saved);
-        assert.equal(requests.length, 4, 'Expected only one metadata request per match');
+        assert.equal(requests.length, matches.length, 'Expected only one metadata request per match');
         console.log('ok   full metadata and summary match the original response online and offline');
       }
     }
     assert.deepEqual(errors, []);
     await context.close();
-    await mockReview(b, base, { edgeCases: true });
   } finally { await b.close(); }
 }
 

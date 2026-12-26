@@ -21,9 +21,12 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
     if (!entry.isFile() || !/^(?:LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|data\/[a-z]+\.json)$/.test(file)) {
         throw new Error('Unexpected public file: ' + file);
     }
-    if (file === 'js/ai/site.js') throw new Error('A server review client was included');
+    if (/^js\/ai\/(?:providers|keys|claude|prompt|movement|sse)\.js$/.test(file)) throw new Error('Unexpected provider or prompt code in ' + file);
     const content = await read(file);
     if (credentials.some((pattern) => pattern.test(content))) throw new Error('Possible credential in ' + file);
+    if (/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|openrouter\.ai|id="ai-key"|type="password"/i.test(content)) {
+        throw new Error('Direct provider endpoint or credential field in ' + file);
+    }
     if (content.includes('/_vercel/') || content.includes('/api/analyze')) throw new Error('Unexpected server dependency in ' + file);
     count++;
 }
@@ -34,6 +37,10 @@ if (!(await read('LICENSE.txt')).includes('MIT License') || !['Inter Project Aut
 const index = await read('index.html');
 if (!index.includes('http-equiv="Content-Security-Policy"') || !index.includes("script-src 'self'") || !index.includes("form-action 'none'")) {
     throw new Error('Missing static security policy');
+}
+const coach = index.match(/name="coach-origin" content="([^"]*)"/)?.[1];
+if (coach !== (process.env.COACH_ORIGIN || '') || (coach && !index.includes(`connect-src 'self' ${coach} `))) {
+    throw new Error('Unexpected coach destination');
 }
 if (/(?:href|src)="\//.test(index)) throw new Error('A path escapes the Pages project folder');
 if (!/const VERSION = '[0-9a-f]{12}';/.test(await read('sw.js'))) throw new Error('Unversioned service worker');

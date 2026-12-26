@@ -140,7 +140,8 @@ function write(players) {
     try { localStorage.setItem(KEY, JSON.stringify(players.slice(0, LIMIT))); } catch { /* storage full or blocked */ }
 }
 
-export const isSaved = (accountId) => savedPlayers().some((p) => p.accountId === Number(accountId));
+/** Examples sync like saved profiles, but the visitor can still choose to save one. */
+export const isSaved = (accountId) => savedPlayers().some((p) => !p.sample && p.accountId === Number(accountId));
 
 /**
  * Adds a player, at the top unless index says otherwise.

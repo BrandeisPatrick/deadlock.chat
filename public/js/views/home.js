@@ -53,10 +53,11 @@ function lastMatch(history) {
         ${resultWord(last)}<span class="meta" data-ago="${last.startMs}">${timeAgo(last.startMs)}</span></span>`;
 }
 
-function savedRow({ accountId, label, avatar: picture }, history, editing) {
+function savedRow({ accountId, label, avatar: picture, sample }, history, editing) {
     const name = shownName(label, accountId);
     return html`<a class="list-row saved-link" href="#/player/${accountId}" data-key="open-${accountId}">
-            ${avatar(picture, name)}<strong class="saved-name truncate">${name}</strong>${lastMatch(history)}${history?.matches?.length && !editing ? formMarks(history.matches) : ''}
+            ${avatar(picture, name)}<span class="saved-label"><strong class="saved-name truncate">${name}</strong>${sample ? html`<span class="saved-example">Example</span>` : ''}</span>
+            ${lastMatch(history)}${history?.matches?.length && !editing ? formMarks(history.matches) : ''}
         </a>${editing ? html`<button class="btn" type="button" data-remove="${accountId}" data-key="remove-${accountId}" aria-label="Remove ${name}">Remove</button>` : ''}`;
 }
 
@@ -91,6 +92,9 @@ function mountSaved(section, { signal, search }) {
 
     function draw() {
         const all = entries();
+        const personal = all.some(({ player }) => !player.sample);
+        $('h2', section).textContent = all.length && !personal ? 'Example players' : 'Saved players';
+        list.toggleAttribute('data-personal', personal);
         edit.hidden = !all.length;
         edit.textContent = editing ? 'Done' : 'Edit';
         edit.setAttribute('aria-pressed', String(editing));

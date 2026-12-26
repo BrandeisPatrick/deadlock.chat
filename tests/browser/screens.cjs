@@ -5,17 +5,10 @@ const ok = (name, v, x = '') => {
   if (!v) process.exitCode = 1;
 };
 const only = process.argv.slice(2);
-const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-const claude = (text) => sse([
-  { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'claude-opus-5-6', usage: { input_tokens: 5000, output_tokens: 1 } } },
-  { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-  { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
-  { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 50 } }, { type: 'message_stop' }]);
-
 const tests = {
   async lanes(p) {
     await p.goto(base + '#/match/159225071');
-    await p.locator('.view:has(.lane-sides) .ai [data-settings]').waitFor({ timeout: 30000 });
+    await p.locator('.view:has(.lane-sides) .ai summary').waitFor({ timeout: 30000 });
     await p.evaluate(() => document.fonts.ready);
     for (const width of [320, 390, 1280]) {
       await p.setViewportSize({ width, height: 844 });
@@ -122,40 +115,50 @@ const tests = {
     await p.route('**/js/views/items.js', (r) => { n += 1; return n <= 1 ? r.abort() : r.continue(); }); await p.evaluate(() => { location.hash = '#/items'; }); await p.waitForSelector('main h1', { timeout: 30000 }); await p.waitForTimeout(3000); ok('reloads once by itself', loads === 1 && /items/i.test(await p.innerText('h1')), `${loads} ${await p.innerText('h1')}`); await p.unroute('**/js/views/items.js');
     loads = 0; await p.goto(base + '#/'); await p.waitForTimeout(1000); loads = 0; await p.route('**/js/views/draft.js', (r) => r.abort()); await p.evaluate(() => { location.hash = '#/draft'; }); await p.waitForTimeout(4000); ok('no reload loop', loads === 1 && await p.locator('[data-retry]').count() === 1, String(loads)); await p.unroute('**/js/views/draft.js'); await p.click('[data-retry]'); await p.waitForSelector('.draft-slots', { timeout: 20000 }); ok('try again works', true);
   },
-  async ai(p, c) {
-    const bodies = [];
-    await c.route('https://api.anthropic.com/**', (r) => {
-      const headers = { 'access-control-allow-origin': '*' };
-      if (r.request().method() === 'GET') return r.fulfill({ headers, json: { data: [{ id: 'claude-opus-5-6' }] } });
-      bodies.push(JSON.parse(r.request().postData() || '{}'));
-      return r.fulfill({ status: 200, headers: { ...headers, 'content-type': 'text/event-stream' }, body: claude(`Answer ${bodies.length}`) });
-    });
-    async function addKey(page) {
-      await page.goto(base + '#/settings');
-      await page.fill('#ai-key', 'sk-ant-fake-000000');
-      await page.click('[data-save]');
-      await page.waitForSelector('[data-model]');
-      ok('no browser storage for the key', await page.evaluate(() => !localStorage.getItem('deadlock_ai') && !sessionStorage.getItem('deadlock_ai')));
+  async ai(p) {
+    await p.goto(base + '#/match/159225071?focus=187900814');
+    const coach = p.locator('.ai summary');
+    await coach.waitFor({ timeout: 60000 });
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: 844 });
+      ok(width + 'px: coaching status is visible before expanding', await coach.locator('[data-state]').isVisible());
+      await coach.click();
+      ok(width + 'px: coach explains availability without a key', /coaching is offline/.test(await p.innerText('.ai-main')) &&
+        !await p.locator('[data-run], #ai-key, input[type=password]').count());
+      const beside = await coach.evaluate((e) => e.getBoundingClientRect().right <= document.querySelector('[data-jump]').getBoundingClientRect().left);
+      ok(width + 'px: coach touch target is clear of navigation', beside);
+      await coach.click();
     }
-    await addKey(p);
-    const id = process.env.BRAWL ?? '159794531'; await p.goto(base + `#/match/${id}`); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(4000); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 });
-    ok('brawl questions', !/lane|objectives/i.test(await p.innerText('.ai-suggest')), (await p.innerText('.ai-suggest')).replace(/\n/g, ' | ')); const user = bodies[0].messages[0].content; ok('brawl prompt', /Street Brawl games on this hero/.test(user) && !/Standard/.test(user), user.slice(0, 900)); require('fs').writeFileSync(out + '/brawl-prompt.txt', user);
-    await p.focus('.ai-suggest button'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /Answer 2/.test(document.querySelector('[data-thread]').innerText)); await p.waitForTimeout(300); ok('focus goes to Ask', await p.evaluate(() => document.activeElement.matches('[data-form] button')), await p.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
-    // a second tab with a newer review
-    const q = await c.newPage(); await addKey(q); await q.goto(base + `#/match/${id}`); await q.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('second tab shows the saved review and answer', /Answer 2/.test(await q.innerText('.ai'))); await q.click('.ai [data-run]'); await q.waitForFunction(() => /Answer 3/.test(document.querySelector('.ai-review')?.innerText ?? '')); await q.waitForTimeout(300);
-    await p.click('.ai-suggest button'); await p.waitForSelector('#toast.show'); ok('older tab does not overwrite', /newer review/.test(await p.innerText('#toast')), await p.innerText('#toast')); await q.reload(); await q.waitForSelector('.ai-review', { timeout: 60000 }); ok('newer review is still saved', /Answer 3/.test(await q.innerText('.ai-review'))); ok('reload keeps the review and forgets the key', await q.locator('.ai [data-settings]').isVisible() && !await q.locator('.ai [data-run]').count()); await q.close();
-    // leaving while an answer is running leaves no half answer behind
-    await c.unroute('https://api.anthropic.com/**'); await c.route('https://api.anthropic.com/**', () => {}); await p.goto(base + '#/'); await p.goto(base + `#/match/${id}`); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); await p.click('.ai-suggest button'); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/items'; }); await p.waitForTimeout(1000); await p.goBack(); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('no half answer', !/Thinking/.test(await p.innerText('.ai')) && await p.locator('.ai-suggest button').count() === 3);
-    await c.unroute('https://api.anthropic.com/**');
+    await p.goto(base + '#/settings');
+    await p.locator('[data-clear-reviews]').waitFor();
+    ok('no visitor credentials in Settings', !await p.locator('#ai-key, input[type=password], [name=provider]').count());
   },
-  async gemini(p, c) {
-    const seen = []; await c.route('https://generativelanguage.googleapis.com/**', (r) => { const u = r.request().url(); if (r.request().method() === 'OPTIONS') return r.continue(); seen.push([r.request().method(), u, r.request().headers()['x-goog-api-key']]); const h = { 'access-control-allow-origin': '*' };
-      if (/pageSize/.test(u)) return r.fulfill({ status: 200, headers: h, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', supportedGenerationMethods: ['generateContent'] }] }) });
-      return r.fulfill({ status: 200, headers: h, contentType: 'text/event-stream', body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'secret', thought: true }] } }] })}\n\ndata: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '## Verdict\nGemini answer' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 40, thoughtsTokenCount: 60 } })}\n\n` }); });
-    await p.goto(base + '#/settings?back=%23%2Fmatch%2F159225071'); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefake'); await p.click('[data-save]'); await p.waitForSelector('[data-model]'); await p.waitForTimeout(300); ok('gemini key checked', /accepted the key. 2 models/.test(await p.innerText('[data-status]')), await p.innerText('[data-status]')); ok('default model', await p.inputValue('[data-model]') === 'gemini-4-hydrogen');
-    await p.goto(base + '#/match/159225071'); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(1500); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); const t = await p.innerText('.ai-review'); ok('gemini review', /Gemini answer/.test(t) && !/secret/.test(t), t.replace(/\n/g, ' | ')); ok('key only in the header', seen.every(([, u, k]) => !u.includes('AQ.') && k === 'AQ.Ab8RN6fakefakefake'), seen.map((s) => s.slice(0, 2).join(' ')).join('\n     '));
-    await c.unroute('https://generativelanguage.googleapis.com/**');
-    await p.goto(base + '#/settings'); await p.reload(); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefakefakefakefake'); await p.click('[data-save]'); await p.waitForFunction(() => document.querySelector('#ai-key-error')?.textContent, null, { timeout: 20000 }); ok('real endpoint refuses a fake key with our text', /wait a minute/.test(await p.innerText('#ai-key-error')), await p.innerText('#ai-key-error'));
+  async mobile(p) {
+    await p.setViewportSize({ width: 320, height: 844 });
+    await p.goto(base + '#/match/159225071?focus=187900814');
+    await p.locator('[data-export]:enabled').waitFor({ timeout: 60000 });
+    const hero = await p.locator('.match-focus').innerText();
+    ok('exact hero damage and souls visible before expanding', hero.includes('41,837') && hero.includes('33,700'));
+    for (const part of ['chart', 'lanes', 'timeline', 'movement', 'kills', 'before', 'data', 'scoreboard']) {
+      await p.selectOption('[data-jump]', part);
+      const visible = await p.locator('[data-part=' + part + ']').evaluate((node) => {
+        const { top } = node.getBoundingClientRect();
+        return top >= 40 && top < innerHeight - 60;
+      });
+      ok('jump to ' + part + ' at 320px', visible);
+    }
+    await p.click('[data-open="6"]');
+    const details = p.locator('#player-6 .details');
+    await details.locator('.detail-numbers').waitFor();
+    ok('summary fits a phone before expanding', (await details.boundingBox()).height < 800);
+    for (const group of ['items', 'skills', 'income', 'deaths', 'damage']) {
+      const panel = details.locator('.detail-' + group);
+      await panel.locator('summary').click();
+      ok('tap ' + group + ' at 320px', await panel.evaluate((e) => e.open && e.scrollWidth <= e.clientWidth + 1));
+    }
+    ok('all nine recorded deaths and twelve listed items', await details.locator('.deaths li').count() === 9 && await details.locator('.build li').count() === 12);
+    await p.click('[aria-controls=lead-table]');
+    ok('soul-lead digits fit at 320px', await p.locator('#lead-table').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   },
   async before(p) {
     for (const id of ['159225071', process.env.OLD].filter(Boolean)) { await p.goto(base + `#/match/${id}`); await p.waitForFunction(() => !/Comparing/.test(document.querySelector('[data-part="before"]')?.innerText ?? 'Comparing'), null, { timeout: 90000 }); await p.waitForTimeout(500); console.log(id, (await p.innerText('[data-part="before"]')).replace(/\n+/g, ' | ')); }

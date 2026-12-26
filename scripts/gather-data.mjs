@@ -24,11 +24,16 @@ async function gather() {
     const byClass = new Map(abilities.map((a) => [a.class_name, a]));
     const slimHeroes = heroes.map((h) => slimHero(h, byClass)).sort((a, b) => a.id - b.id);
     const used = new Set(slimHeroes.filter((h) => h.playable).flatMap((h) => h.abilities.map((a) => a.id)));
+    // Alternate forms (e.g. Silver) can upgrade skills outside their four default slots.
+    // Both the browser and the Worker resolve those records via the item lookup.
+    const alternate = abilities.filter((a) => a.ability_type === 'signature' && !used.has(a.id) &&
+        a.name && a.name !== a.class_name && !a.name.includes('_'))
+        .map(({ id, name }) => ({ id, name, type: 'ability', shopable: false }));
     const data = {
         heroes: slimHeroes,
         // Loaded only for AI analysis, so it stays out of heroes.json.
         abilities: abilities.filter((a) => used.has(a.id)).map((a) => ({ id: a.id, text: abilityText(a) })).sort((a, b) => a.id - b.id),
-        items: items.filter((i) => i.name && i.item_slot_type).map(slimItem).sort((a, b) => a.id - b.id),
+        items: items.filter((i) => i.name && i.item_slot_type).map(slimItem).concat(alternate).sort((a, b) => a.id - b.id),
         ranks: ranks.map(slimRank).sort((a, b) => a.tier - b.tier)
     };
     for (const [name, rows] of Object.entries(data)) {

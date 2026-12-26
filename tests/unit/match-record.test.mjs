@@ -95,10 +95,182 @@ test('a v2 scoreboard remains available on failure and upgrades on the next succ
     assert.ok(await readMetadata(fresh.data.archive));
 });
 
+test('an offline v3 archive restores unknowns and original event times without refreshing the cache', async () => {
+    const text = JSON.stringify(record());
+    const old = normalizeMeta(JSON.parse(text));
+    old.archive = await packMetadata(text);
+    old.players[0].deathLog = [];
+    old.players[1].kills = 0;
+    const at = 1700000400000;
+    await store.set('match:3:1234', old, at);
+    globalThis.fetch = async () => new Response('', { status: 404 });
+
+    const saved = await getMatch(1234);
+    assert.equal(saved.stale, true);
+    assert.equal(saved.at, at);
+    assert.equal(saved.data.startMs, 1700000000000);
+    assert.deepEqual(saved.data.players[0].deathLog, [{ at: 240, by: 2 }]);
+    assert.equal(saved.data.players[1].kills, null);
+    assert.equal((await readMetadata(saved.data.archive)).text, text);
+    assert.equal(await store.get('match:4:1234'), undefined);
+});
+
 test('a mismatched match ID never enters the cache', async () => {
     globalThis.fetch = async () => Response.json(record());
     await assert.rejects(getMatch(4321), /match number/);
-    assert.equal(await store.get('match:3:4321'), undefined);
+    assert.equal(await store.get('match:4:4321'), undefined);
+});
+
+test('missing totals, items and objectives stay distinct from explicit zeroes and empty logs', () => {
+    const raw = record();
+    const info = raw.match_info;
+    Object.assign(info.players[0], { kills: 0, net_worth: 2000, items: [] });
+    info.objectives = [{ team_objective_id: 1, team: 1, destroyed_time_s: 210 }];
+    const read = () => buildDossier({ match: normalizeMeta(raw), lookup, focusId: accountId + 1 });
+    const dossier = read();
+    const [known, missing] = dossier.players;
+    assert.equal(known.purchasesKnown, true);
+    assert.equal(missing.purchasesKnown, false);
+    for (const field of ['kills', 'deaths', 'assists', 'killParticipation', 'souls', 'soulsPerMin', 'heroDamage', 'healing', 'income']) {
+        assert.equal(missing[field], null, field);
+    }
+    assert.deepEqual(dossier.teams.map((t) => t.kills), [0, null]);
+    assert.deepEqual(dossier.teams.map((t) => t.souls), [2000, null]);
+    assert.deepEqual(dossier.teams.map((t) => t.objectives), [null, null]);
+    assert.equal(dossier.objectives.length, 1);
+    assert.deepEqual(dossier.soulCurve, []);
+    assert.deepEqual(dossier.lanes, []);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.match(user, /KDA unknown\/unknown\/unknown/);
+    assert.match(user, /Items: unavailable/);
+    assert.match(user, /Deaths: details unavailable/);
+    assert.match(user, /Objective record incomplete/);
+    assert.doesNotMatch(user, /KDA 0\/0\/0|Deaths: none|undefined|NaN/);
+    info.mid_boss = [];
+    assert.deepEqual(read().teams.map((t) => t.objectives), [1, 0]);
+});
+
+test('malformed item and income rows leave useful events without invented times or shares', () => {
+    const raw = record();
+    const p = raw.match_info.players[0];
+    p.items = [null, { item_id: 22 }, { game_time_s: 15 }, { item_id: 11, game_time_s: 0 }];
+    const stat = p.stats.at(-1);
+    stat.gold_sources = [{ source: 2, gold: 10 }, null];
+    const read = () => normalizeMeta(raw).players[0];
+    const player = read();
+    assert.equal(player.purchasesKnown, false);
+    assert.deepEqual(player.purchases.map(({ id, at }) => [id, at]), [[11, 0]]);
+    assert.equal(player.income, null);
+    stat.gold_sources[1] = { source: 2, gold: '20' };
+    assert.equal(read().income, null);
+    stat.gold_sources[1] = { source: 2, gold_orbs: 20 };
+    assert.equal(read().income.lane, 30);
+});
+
+test('unattributed objectives never count for a default team or erase valid events', () => {
+    const raw = record();
+    const m = raw.match_info;
+    const guardian = { team_objective_id: 1, destroyed_time_s: 170 };
+    const boss = { destroyed_time_s: 110 };
+    for (const [key, invalid] of [
+        ['objectives', null], ['objectives', guardian], ['objectives', { ...guardian, team: 3 }],
+        ['mid_boss', null], ['mid_boss', boss], ['mid_boss', { ...boss, team_claimed: 2 }]
+    ]) {
+        m.objectives = [{ ...guardian, team: 0 }];
+        m.mid_boss = [{ ...boss, team_killed: 1, team_claimed: 0 }];
+        m[key].push(invalid);
+        const dossier = buildDossier({ match: normalizeMeta(raw), lookup });
+        assert.equal(dossier.match.objectivesKnown, false);
+        assert.deepEqual(dossier.teams.map((t) => t.objectives), [null, null]);
+        assert.deepEqual(dossier.objectives.map((o) => [o.at, o.team]), [[110, 0], [170, 1]]);
+    }
+});
+
+test('unrecorded match or round winners never produce inferred wins or losses', () => {
+    const raw = record();
+    const m = raw.match_info;
+    m.game_mode = 4;
+    m.street_brawl_rounds = [{ winning_team: 0, round_duration_s: 100 }, null];
+    for (const winner of [undefined, null, 2]) {
+        m.winning_team = winner;
+        const dossier = buildDossier({ match: normalizeMeta(raw), lookup });
+        assert.equal(dossier.match.winner, null);
+        assert.equal(dossier.match.rounds, null);
+        assert.ok([...dossier.players, ...dossier.teams].every((p) => p.won === null));
+        assert.ok(dossier.teams.every((t) => t.rounds === null));
+        const { user } = buildAnalysisPrompt(dossier);
+        assert.match(user, /Winner: unknown/);
+        assert.doesNotMatch(user, /NaN|undefined|\(won\)|\(lost\)|winning team|losing team/);
+    }
+});
+
+test('three recorded deaths do not imply a fight result when another death is missing', () => {
+    const raw = record();
+    const [a, b] = raw.match_info.players;
+    Object.assign(b, { deaths: 1, stats: a.stats });
+    raw.match_info.players.push(
+        { ...a, player_slot: 3, account_id: accountId + 2, death_details: [{ game_time_s: 248, killer_player_slot: 2 }] },
+        { ...b, player_slot: 4, account_id: accountId + 3, death_details: [{ game_time_s: 256, killer_player_slot: 1 }] }
+    );
+    const read = () => buildDossier({ match: normalizeMeta(raw), lookup });
+    const partial = read();
+    assert.equal(partial.match.deathLogComplete, false);
+    assert.deepEqual(partial.fights, []);
+    assert.deepEqual(partial.lanes[0].kills, [null, null]);
+    assert.match(buildAnalysisPrompt(partial).user, /Incomplete death log/);
+    b.deaths = 0;
+    const complete = read();
+    assert.equal(complete.match.deathLogComplete, true);
+    assert.deepEqual(complete.fights, [{ from: 240, to: 256, lost: [2, 1], winner: 1 }]);
+    assert.deepEqual(complete.lanes[0].kills, [1, 2]);
+});
+
+test('checkpoint conflicts keep the counter and count credited events only in (from, to]', () => {
+    const raw = record();
+    const [a, b] = raw.match_info.players;
+    a.kills = 1;
+    a.death_details[0].game_time_s = 360;
+    Object.assign(a.stats[0], { kills: 0, deaths: 0 });
+    Object.assign(a.stats[1], { kills: 1, deaths: 0 });
+    Object.assign(b, { deaths: 1, kills: 1, death_details: [{ game_time_s: 180, killer_player_slot: 1 }] });
+    const match = normalizeMeta(raw);
+    const read = () => buildDossier({ match, lookup, focusId: accountId });
+    const dossier = read();
+    const [interval] = dossier.players[0].trajectory.intervals;
+    assert.deepEqual([interval.kills, interval.deaths], [1, 0]);
+    assert.deepEqual([interval.loggedKills, interval.loggedDeaths], [0, 1]);
+    assert.equal(match.players[0].trajectory.intervals[0].loggedKills, undefined);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.match(user, /0 credited kills \(checkpoint counter changed by 1\)/);
+    assert.match(user, /1 logged deaths \(checkpoint counter changed by 0\)/);
+    // When the scoreboard and log disagree, the partial log cannot override an interval.
+    Object.assign(match.players[0], { kills: 2, deaths: 2 });
+    const [partial] = read().players[0].trajectory.intervals;
+    assert.equal(partial.loggedKills, undefined);
+    assert.equal(partial.loggedDeaths, undefined);
+});
+
+test('alternate abilities stay in purchase order with unlocks and upgrades distinguished', () => {
+    const raw = record();
+    raw.match_info.players[0].items = [
+        { item_id: 22, game_time_s: 204, upgrade_id: 12 },
+        { item_id: 11, game_time_s: 15 },
+        { item_id: 33, game_time_s: 60 },
+        { item_id: 22, game_time_s: 130 }
+    ];
+    const assets = {
+        ...lookup,
+        hero: (id) => ({ ...lookup.hero(id), abilities: [{ id: 11, name: 'Primary' }] }),
+        item: (id) => id === 22 ? { name: 'Alternate', type: 'ability' } : null
+    };
+    const dossier = buildDossier({ match: normalizeMeta(raw), lookup: assets, focusId: accountId });
+    assert.deepEqual(dossier.players[0].abilities, [
+        { id: 11, name: 'Primary', at: 15, upgrade: false },
+        { id: 22, name: 'Alternate', at: 130, upgrade: false },
+        { id: 22, name: 'Alternate', at: 204, upgrade: true }
+    ]);
+    assert.deepEqual(dossier.players[0].items, []);
+    assert.match(buildAnalysisPrompt(dossier).user, /0:15 Primary unlocked; 2:10 Alternate unlocked; 3:24 Alternate \+/);
 });
 
 test('hero damage includes only verified enemy category totals, with no duplicate individual or healing rows', () => {

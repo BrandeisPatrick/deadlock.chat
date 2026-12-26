@@ -4,7 +4,7 @@ const { browser, viewport, out } = require('./engine.cjs');
 const routes = {
   home: ['#/', '.saved-form'],
   player: ['#/player/187900814', '.match-row, .match-table tbody a'],
-  match: ['#/match/159225071', '.view:has(.lane-sides) .ai [data-settings]'],
+  match: ['#/match/159225071', '.view:has(.lane-sides) .ai summary'],
   brawl: ['#/match/157458131', '[data-part="scoreboard"] [data-open]'],
   matchups: ['#/matchups', '.hero-grid'],
   hero: ['#/matchups/1', '.mu-table'],
@@ -14,7 +14,7 @@ const routes = {
   draftfull: ['#/draft?a=1,2,3,4,6,7&b=8,10,11,12,13,14', '.draft-grid'],
   heroes: ['#/heroes', '[data-list] [data-open]'],
   items: ['#/items', '[data-list] [data-open]'],
-  settings: ['#/settings', '#ai-key'],
+  settings: ['#/settings', '[data-clear-reviews]'],
   import: ['#/import?p=abc', '[data-add]'],
   unknown: ['#/nope', '[role="combobox"]']
 };

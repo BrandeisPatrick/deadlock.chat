@@ -20,6 +20,7 @@
 .search-panel { border: 1px solid var(--line-strong); border-top: 0; background: var(--surface); }
 .search-status { padding: 12px 16px 8px; color: var(--muted); font-size: 13px; }
 .search-status:empty { display: none; }
+[data-recent-hint] { margin-top: 8px; }
 .search-results { display: flex; }
 .search-list { flex: 1; min-width: 0; }
 /* Fixed heights keep each remove button level with its row. The buttons sit beside the listbox because a listbox may only hold options. */
@@ -32,6 +33,10 @@
 .search-name strong { flex: 1; font-weight: 700; }
 .search-name [data-rank] { display: flex; }
 .search-meta { color: var(--muted); font-size: 13px; }
+.search-meta:empty, .search-steam-id { display: none; }
+.search-ambiguous .search-option { height: auto; min-height: 76px; padding-block: 8px; }
+.search-ambiguous .search-meta { white-space: normal; overflow-wrap: anywhere; }
+.search-ambiguous .search-steam-id { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .search-forget { display: grid; align-content: start; }
 .search-forget:empty { display: none; }
 .search-forget .icon-btn { width: 52px; height: 64px; }
@@ -51,7 +56,9 @@
 /* On a phone the name sits above the last match; on wide screens they share a line. */
 .saved-link { display: grid; grid-template: 'picture name form' auto 'picture last form' auto / 44px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; border-bottom: 0; }
 .saved-link .avatar { grid-area: picture; }
-.saved-name { grid-area: name; align-self: end; }
+.saved-label { grid-area: name; display: flex; gap: 8px; align-items: baseline; align-self: end; min-width: 0; }
+.saved-example { display: none; font-size: 12px; color: var(--muted); }
+[data-personal] .saved-example { display: inline; }
 .saved-last { grid-area: last; align-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; white-space: nowrap; }
 .saved-hero { display: none; }
 .saved-wait { width: 120px; height: 14px; margin: 5px 0; background: var(--surface-2); }
@@ -63,7 +70,7 @@
 .saved-failed { padding-top: 12px; justify-content: space-between; }
 @media (min-width: 1100px) {
     .saved-link { grid-template: 'picture name last form' auto / 44px minmax(0, 1fr) minmax(0, 270px) 130px; column-gap: 16px; }
-    .saved-name, .saved-last { align-self: center; }
+    .saved-label, .saved-last { align-self: center; }
     .saved-last { gap: 8px; font-size: 14px; }
     .saved-hero { display: block; }
     .saved-form { display: flex; align-items: center; justify-content: end; gap: 12px; }

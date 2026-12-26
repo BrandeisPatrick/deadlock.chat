@@ -28,9 +28,9 @@ function focusStats(p, { dossier, steps }) {
     };
     return html`<div class="match-focus">
         <dl class="stats">
-            ${stat('K/D/A', `${p.kills}/${p.deaths}/${p.assists}`, average((t) => [t.kills, t.deaths, t.assists].map((v) => fixed(v)).join('/')))}
-            ${brawl ? stat('Healing', compact(p.healing)) : stat('Souls per minute', num(p.soulsPerMin), `${compact(p.souls)} total, ${average((t) => compact(t.souls)).toLowerCase()}`)}
-            ${stat('Hero damage', compact(p.heroDamage), average((t) => compact(t.heroDamage)))}
+            ${stat('K/D/A', [p.kills, p.deaths, p.assists].map(num).join('/'), average((t) => [t.kills, t.deaths, t.assists].map((v) => fixed(v)).join('/')))}
+            ${brawl ? stat('Healing', num(p.healing)) : stat('Souls per minute', num(p.soulsPerMin), `${num(p.souls)} total, ${average((t) => compact(t.souls)).toLowerCase()}`)}
+            ${stat('Hero damage', num(p.heroDamage), average((t) => compact(t.heroDamage)))}
             ${stat('Kill participation', pct(p.killParticipation, 0), 'Of the team\'s kills')}
         </dl>
         ${brawl || !(p.typical || loading) ? '' : html`<p class="small muted">Average: all ${p.hero} players over the last 30 days, per match of any length.</p>`}
@@ -51,8 +51,7 @@ export function resultView(view) {
     const { match, teams, players } = dossier;
     const brawl = isBrawl(dossier);
     const date = new Date(match.startedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    // Leaving the name out until it is known keeps the heading from changing height.
-    const nameless = steps.profiles === 'pending' && focus;
+    const nameless = steps.profiles === 'pending';
     const suggestions = focus ? [] : players.filter((p) => saved.has(p.accountId));
     const score = [
         { label: 'Kills', values: teams.map((t) => num(t.kills)) },
@@ -62,15 +61,19 @@ export function resultView(view) {
     ];
     return html`<div class="match-head">
             ${focus ? heroIcon(focus.heroId, 'lg') : ''}
-            <h1 tabindex="-1">${nameless ? `${focus.won ? 'Won' : 'Lost'} as ${focus.hero}` : headline(dossier, focus)}</h1>
+            <div class="match-title">
+                ${focus ? html`<span class="small muted truncate">${teamName(focus.team)}${nameless ? '' : html` · <bdi>${focus.name}</bdi>`}</span>` : ''}
+                <h1 tabindex="-1">${focus?.won != null ? `${focus.won ? 'Won' : 'Lost'} as ${focus.hero}` : headline(dossier, focus)}</h1>
+            </div>
+            <button class="btn" type="button" data-share aria-label="Share match">${icon('share', 18)}<span>Share</span></button>
         </div>
         <div class="match-meta">
-            <p>${focus ? `${teamName(match.winner)} won in ` : 'Length '}<span class="mono">${clock(match.durationS)}</span>. ${modeText(match)}. ${date}. Match <span class="mono">${match.id}</span>.</p>
-            <button class="btn" type="button" data-share>${icon('share', 18)}Share</button>
+            <p><span class="mono">${clock(match.durationS)}</span> · ${modeText(match)}<span class="match-date">${date}</span></p>
+            <span class="mono small muted">#${match.id}</span>
         </div>
         ${warnings(dossier, focus)}
         <div class="match-score ${focus ? 'has-focus' : ''}">
-            ${versus(score, { words: teams.map((t) => `${t.name} ${t.won ? 'won' : 'lost'}`), caption: 'Final score' })}
+            ${versus(score, { words: teams.map((t) => t.won == null ? t.name : `${t.name} ${t.won ? 'won' : 'lost'}`), caption: 'Final score' })}
             ${focus ? focusStats(focus, view) : ''}
         </div>
         ${suggestions.length ? html`<div class="row row-wrap"><span class="muted">See it from one side:</span>${suggestions.map((p) => html`<button class="btn" type="button" data-focus="${p.accountId}">${heroIcon(p.heroId, 'xs')}${p.name}</button>`)}</div>` : ''}`;

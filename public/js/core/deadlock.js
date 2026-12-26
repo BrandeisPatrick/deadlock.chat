@@ -6,7 +6,7 @@
 import { getAnswer, getJson } from './http.js';
 import { load, minutes } from './sync.js';
 import { store } from './store.js';
-import { packMetadata } from './match-record.js';
+import { packMetadata, readMetadata } from './match-record.js';
 import { normalizeHistory } from '../lib/history.js';
 import { normalizeMeta } from '../lib/match.js';
 
@@ -149,7 +149,7 @@ export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, bra
 }
 
 /** Same response supplies the scoreboard, movement estimates and optional full download. */
-const MATCH_FORMAT = 3;
+const MATCH_FORMAT = 4;
 
 export async function getMatch(matchId, options = {}) {
     const url = apiUrl(`/matches/${matchId}/metadata`);
@@ -162,8 +162,20 @@ export async function getMatch(matchId, options = {}) {
         }, { ttl: minutes(30 * 24 * 60), ...options });
     } catch (error) {
         // Upgrade on the next successful visit, even if the old score is still fresh.
-        const previous = await store.get(`match:2:${matchId}`);
-        if (previous && String(previous.data?.matchId) === String(matchId)) return { ...previous, stale: true, error };
+        for (const version of [3, 2]) {
+            const previous = await store.get(`match:${version}:${matchId}`);
+            if (!previous || String(previous.data?.matchId) !== String(matchId)) continue;
+            // Older summaries used zero for absent stats. Recover the original values offline, too.
+            const archive = previous.data.archive;
+            const raw = await readMetadata(archive);
+            if (raw) {
+                try {
+                    const match = normalizeMeta(JSON.parse(raw.text));
+                    if (String(match.matchId) === String(matchId)) return { ...previous, data: { ...match, archive }, stale: true, error };
+                } catch { /* a saved scoreboard still works without its archive */ }
+            }
+            return { ...previous, stale: true, error };
+        }
         throw error;
     }
 }

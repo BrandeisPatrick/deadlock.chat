@@ -8,7 +8,7 @@ const routes = [
   ['draft', '.draft-slots'],
   ['heroes', '[data-list] ' + offlineNotice],
   ['items', '[data-list] ' + offlineNotice],
-  ['settings', '#ai-key'],
+  ['settings', '[data-clear-reviews]'],
   // Settings syncs the saved players in the background. Nobody has opened the match.
   ['match/159225071', offlineNotice],
   ['player/187900814', '.match-row'],

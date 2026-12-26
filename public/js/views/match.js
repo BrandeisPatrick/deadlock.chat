@@ -1,5 +1,5 @@
 /** One match: the result, the AI review, both teams, and how the match went. */
-import { $, download, emptyBox, errorBox, html, loadStyles, on, render, shareLinkOrCopy, skeleton } from '../core/ui.js';
+import { $, download, emptyBox, errorBox, html, loadStyles, on, render, shareLinkOrCopy, skeleton, toast } from '../core/ui.js';
 import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { readMetadata } from '../core/match-record.js';
@@ -66,14 +66,13 @@ function bindIdForm(root) {
 /* ---------- Match ---------- */
 
 function showMatch(root, matchId, query, signal) {
-    const saved = new Map(savedPlayers().map((p) => [p.accountId, p.label]));
+    const saved = new Map(savedPlayers().filter((p) => !p.sample).map((p) => [p.accountId, p.label]));
     // Kept for the way back from a player or a matchup.
     const { open, team = null, killers = null } = history.state ?? {};
     const state = {
         match: null, metadata: null, dossier: null, steps: {}, focusId: Number(query.get('focus')) || null,
         open: new Set(open), team, killers, sort: { key: 'souls', dir: 'descending' }
     };
-    let complete;
     let review;
     let focusMovement;
 
@@ -94,8 +93,20 @@ function showMatch(root, matchId, query, signal) {
     function frame() {
         const brawl = isBrawl(state.dossier);
         if (brawl) state.sort.key = 'damage';
+        const sections = [
+            ['scoreboard', 'Scoreboard & builds'],
+            ...(brawl ? [] : [['lanes', 'Lanes'], ['chart', 'Soul lead']]),
+            ['movement', 'Movement & deaths'], ['timeline', 'Timeline'], ['kills', 'Who killed whom'],
+            ['before', 'Before the match'], ['data', 'Export data']
+        ];
         render(root, html`<section class="section" data-part="result"></section>
-            <div class="match-review"></div>
+            <div class="match-tools">
+                <select class="select" data-jump aria-label="Jump to match stats">
+                    <option value="">Jump to stats</option>
+                    ${sections.map(([value, label]) => html`<option value="${value}">${label}</option>`)}
+                </select>
+                <div class="match-review"></div>
+            </div>
             <section class="section" data-part="scoreboard"></section>
             ${brawl ? '' : html`<section class="section" data-part="lanes"></section><section class="section" data-part="chart"></section>`}
             <section class="section" data-part="movement"></section>
@@ -125,6 +136,7 @@ function showMatch(root, matchId, query, signal) {
         const mine = new AbortController();
         review = mine;
         const old = $('.match-review', root);
+        const expanded = Boolean($('details[open]', old));
         const container = document.createElement('div');
         // Space for the panel is kept free while it is built, so what is below does not jump.
         container.className = 'match-review is-loading';
@@ -137,8 +149,8 @@ function showMatch(root, matchId, query, signal) {
             const { mountAiPanel } = await import('../ai/panel.js');
             if (mine.signal.aborted) return;
             await mountAiPanel(container, {
-                matchId, accountId, brawl: isBrawl(state.dossier), signal: mine.signal,
-                getDossier: async () => withFocus(await complete, accountId)
+                matchId, accountId, expanded, signal: mine.signal,
+                players: state.dossier.players.filter((p) => p.accountId)
             });
         } catch (error) {
             console.error(error);
@@ -153,6 +165,7 @@ function showMatch(root, matchId, query, signal) {
         for (const [step] of GATHER_STEPS) if (state.steps[step] !== 'done') state.steps[step] = 'pending';
         await ensureHeroes(match.players.map((p) => p.heroId));
         const news = unknownItems(match);
+        state.steps.items = news.length ? 'pending' : undefined;
         const learning = ensureItems(news);
         const options = {
             match, lookup, signal, focusId: state.focusId,
@@ -166,6 +179,10 @@ function showMatch(root, matchId, query, signal) {
         await learning;
         // The dossier leaves out items it cannot name, so it is built again once they are known.
         if (news.some((id) => item(id))) state.dossier = (await gatherMatch(matchId, options)).dossier;
+        if (news.length) {
+            state.steps.items = 'done';
+            if (!signal.aborted) draw();
+        }
         return state.dossier;
     }
 
@@ -189,8 +206,7 @@ function showMatch(root, matchId, query, signal) {
     }
 
     function gatherRest() {
-        complete = gather(state.match);
-        complete.catch((error) => {
+        gather(state.match).catch((error) => {
             if (signal.aborted) return;
             console.error(error);
             showFailure(error);
@@ -212,14 +228,23 @@ function showMatch(root, matchId, query, signal) {
         render(root, html`<div class="page-head"><h1>Match ${matchId}</h1></div>${notice}${idForm()}`);
     }
 
-    function setFocus(accountId) {
+    async function setFocus(accountId, fromReview = false) {
+        if ($('.match-review[data-generating]', root)) {
+            toast('Wait for the review to finish before changing players.');
+            return;
+        }
         state.focusId = accountId;
         state.team = null;
         state.killers = null;
         replaceQuery({ focus: accountId });
         change();
         focusMovement?.(accountId);
-        mountReview();
+        const ready = mountReview();
+        if (fromReview) {
+            await ready;
+            if (!signal.aborted && state.focusId === accountId) $('.match-review [data-review-focus]', root)?.focus();
+            return;
+        }
         window.scrollTo(0, 0);
         $('h1', root).focus({ preventScroll: true });
     }
@@ -231,6 +256,17 @@ function showMatch(root, matchId, query, signal) {
     const toggle = (slot) => { if (!state.open.delete(slot)) state.open.add(slot); change(); };
 
     on(root, 'click', '[data-focus]', (event, button) => setFocus(Number(button.dataset.focus) || null));
+    on(root, 'change', '[data-review-focus]', (_, select) => setFocus(Number(select.value) || null, true), { signal });
+    on(root, 'change', '[data-jump]', (_, select) => {
+        if (!select.value) return;
+        const section = $(`[data-part="${select.value}"]`, root);
+        select.value = '';
+        if (!section) return;
+        const target = $('h2', section) ?? section;
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+    }, { signal });
     on(root, 'click', '[data-open]', (event, row) => toggle(Number(row.dataset.open)));
     on(root, 'click', '[data-seg="team"]', (event, button) => { state.team = Number(button.dataset.value); change(); });
     on(root, 'click', '[data-seg="killers"]', (event, button) => { state.killers = Number(button.dataset.value); change(); });
