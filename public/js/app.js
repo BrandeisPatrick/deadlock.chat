@@ -21,6 +21,12 @@ const nav = $('#nav');
 render(nav, TABS.map(([id, href, label, glyph]) => html`<a href="${href}" data-tab="${id}">${icon(glyph, 22)}<span>${label}</span></a>`));
 render($('#settings-link'), icon('settings', 22));
 mountSyncPill($('#sync'));
+// Following the link would change the hash, which is the route.
+$('.skip-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    view.focus({ preventScroll: true });
+    view.scrollIntoView();
+});
 
 function showError(root, error, retry) {
     render(root, errorBox(error));

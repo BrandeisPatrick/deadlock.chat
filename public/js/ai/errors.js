@@ -15,7 +15,8 @@ function waitText(seconds) {
 }
 
 const MESSAGES = {
-    key: (p) => `${p} did not accept this key. Check that you copied all of it, or create a new one.`,
+    // Google says that a new key can take up to a minute to work.
+    key: (p) => `${p} did not accept this key. Check that you copied all of it${p === 'Google Gemini' ? '. A key created in the last minute may not work yet, so wait a minute and try again.' : ', or create a new one.'}`,
     credit: (p) => `This ${p} account has no credit or quota left. Add credit there, or use another provider.`,
     limited: (p, wait) => `${p} is limiting requests on this key. Try again ${waitText(wait)}.`,
     model: () => 'This key cannot use the chosen model. Pick another one in settings.',

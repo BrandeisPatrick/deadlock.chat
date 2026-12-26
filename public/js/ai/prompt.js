@@ -29,6 +29,8 @@ const teamName = (team) => `Team ${team + 1}`;
 function playerLines(p, dossier) {
     const bySlot = new Map(dossier.players.map((o) => [o.slot, o]));
     const kda = `${p.kills}/${p.deaths}/${p.assists}`;
+    const games = dossier.match.gameMode === 'Street Brawl' ? 'Street Brawl games' : 'games';
+    const record = p.experience?.matches ? `, ${pct(p.experience.winRate, 0)} won` : '';
     const facts = [
         `KDA ${kda}`, `kill participation ${pct(p.killParticipation, 0)}`, `souls ${compact(p.souls)} (${p.soulsPerMin}/min)`,
         `last hits ${p.lastHits}`, `denies ${p.denies}`, `hero damage ${compact(p.heroDamage)}`, `damage taken ${compact(p.damageTaken)}`,
@@ -40,11 +42,12 @@ function playerLines(p, dossier) {
     const lines = [
         `### ${p.hero}: ${cleanName(p.name)}${p.focus ? ' (THE PLAYER YOU ARE COACHING)' : ''}`,
         `${facts.join(', ')}.`,
-        `Before the match: rank ${p.rank?.name ?? 'unknown'}; ${p.experience ? `${p.experience.matches} games on this hero in the previous ${p.experience.days} days${p.experience.matches ? `, ${pct(p.experience.winRate, 0)} won` : ''}` : 'hero experience unknown'}.`,
+        `Rank today, not on match day: ${p.rank?.name ?? (p.rankKnown ? 'unranked' : 'unknown')}. ${p.experience ? `${p.experience.matches} ${games} on this hero in the ${p.experience.days} days up to the day before this match${record}` : 'Hero experience unknown'}.`,
         `Items: ${p.items.map((i) => `${clock(i.at)} ${i.name} (T${i.tier})${i.soldAt ? ` sold ${clock(i.soldAt)}` : ''}`).join('; ') || 'none'}.`
     ];
-    if (p.typical) lines.push(`Average ${p.hero} per match, any length: KDA ${p.typical.kills.toFixed(1)}/${p.typical.deaths.toFixed(1)}/${p.typical.assists.toFixed(1)}, souls ${compact(p.typical.souls)}, hero damage ${compact(p.typical.heroDamage)}.`);
+    if (p.typical) lines.push(`Average ${p.hero} per match in the last 30 days, any length: KDA ${p.typical.kills.toFixed(1)}/${p.typical.deaths.toFixed(1)}/${p.typical.assists.toFixed(1)}, souls ${compact(p.typical.souls)}, hero damage ${compact(p.typical.heroDamage)}.`);
     if (p.focus) {
+        if (p.components.length) lines.push(`Earlier purchases that were built into the items above: ${p.components.map((i) => `${clock(i.at)} ${i.name}`).join('; ')}.`);
         const income = Object.entries(p.income).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${compact(v)}`).join(', ');
         lines.push(`Souls by source: ${income}.`);
         lines.push(`Souls over time: ${p.samples.map((s) => `${clock(s[0])} ${compact(s[1])}`).join(', ')}.`);
@@ -62,15 +65,17 @@ export function matchRecord(dossier, abilities) {
     const heroAt = new Map(players.map((p) => [p.slot, p.hero]));
     const brawl = match.gameMode === 'Street Brawl';
     const lines = [
-        `Match ${match.id}: ${match.gameMode}, ${match.mode}, ${clock(match.durationS)} long. Winner: ${teamName(match.winner)}.${match.notScored ? ' The match was not scored.' : ''}`,
+        `Match ${match.id}: ${match.gameMode}, ${match.mode}, played on ${match.startedAt.slice(0, 10)}, ${clock(match.durationS)} long. Winner: ${teamName(match.winner)}.${match.notScored ? ' The match was not scored.' : ''}`,
         brawl ? 'Street Brawl is a 4v4 mode played in rounds: no lanes, no Guardians or Walkers to take in order, and every player gets the same souls. Judge fights, items and hero picks, and do not mention laning, farming or soul leads.' : '',
         match.rounds ? `Rounds: ${match.rounds.map((r, i) => `${i + 1}. ${teamName(r.winner)} in ${clock(r.durationS)}`).join('; ')}.` : '',
         match.bans.length ? `Banned heroes: ${match.bans.map((b) => b.hero).join(', ')}.` : '',
         `Final score: ${teams.map((t) => `${t.name} ${t.kills} kills, ${compact(t.souls)} souls, ${compact(t.objectiveDamage)} objective damage`).join('; ')}.`,
         '',
         '## Before the match',
+        teams.every((t) => t.averageRank) ? `Average rank on match day: ${teams.map((t) => `${t.name} ${t.averageRank}`).join(', ')}.` : '',
+        before.old && !brawl ? 'This match is more than 30 days old. The draft model and the hero averages describe the last 30 days, so they may not fit it.' : '',
         before.draft === null ? '' : `Draft model (calls ${pct(DRAFT_ACCURACY, 0)} of winners, so weak evidence): ${teamName(0)} ${pct(before.draft, 0)}, ${teamName(1)} ${pct(1 - before.draft, 0)}.`,
-        before.experience ? `Average record on the picked hero, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games, ${before.experience.known[i]} players known)`).join(', ')}.` : '',
+        before.experience ? `Average record on the picked hero${brawl ? ' in Street Brawl' : ''}, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games, ${before.experience.known[i]} players known)`).join(', ')}.` : '',
         '',
         ...(brawl ? [] : [
             `## Lanes at ${clock(lanes[0]?.at ?? 540)}`,
@@ -88,6 +93,7 @@ export function matchRecord(dossier, abilities) {
         fights.map((f) => `${clock(f.from)}-${clock(f.to)}: ${teamName(0)} lost ${f.lost[0]}, ${teamName(1)} lost ${f.lost[1]}`).join('; ') || 'none',
         ''
     ];
+    lines.push('Item lists leave out purchases that were later built into a bigger item.', '');
     for (const team of [0, 1]) {
         lines.push(`## ${teamName(team)} (${teams[team].won ? 'won' : 'lost'})`);
         lines.push(...players.filter((p) => p.team === team).map((p) => playerLines(p, dossier)), '');
@@ -130,7 +136,7 @@ The two or three players who shaped the result, on either team, with numbers.
 ## What the losing team could change
 Three concrete points about ${brawl ? 'items, hero picks or fights' : 'lanes, items, objectives or fights'}.
 ## Was it fair?
-What ranks, hero experience and draft said before the match. Say so when the evidence is weak.
+What the average ranks on match day, hero experience and the draft said before the match. Ranks of single players are from today, so they are weak evidence. Say so when the evidence is weak.
 Keep it under 450 words.`;
 
 /** Returns { system, user } for a first analysis of the match. */

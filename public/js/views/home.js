@@ -4,7 +4,7 @@ import { ensureHeroes, hero } from '../core/assets.js';
 import { onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
 import { mountSearch, shownName } from '../core/search.js';
 import { store } from '../core/store.js';
-import { avatar, heroIcon, html, icon, loadStyles, on, render, skeleton, $, $$ } from '../core/ui.js';
+import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, $, $$ } from '../core/ui.js';
 import { num, pct, plural, timeAgo } from '../lib/format.js';
 
 export const title = '';
@@ -34,7 +34,7 @@ export async function mount(root, { signal }) {
 
 /** Last ten results as marks, oldest on the left. Wins stand on the line and losses hang below it, so colour is not needed to read them. */
 function formMarks(matches) {
-    const recent = matches.slice(0, FORM_LENGTH);
+    const recent = matches.filter((m) => !m.notScored).slice(0, FORM_LENGTH);
     const wins = recent.filter((m) => m.win).length;
     const losses = recent.length - wins;
     return html`<span class="saved-form">
@@ -50,13 +50,13 @@ function lastMatch(history) {
     const last = history.matches[0];
     if (!last) return html`<span class="saved-last meta">No matches on record</span>`;
     return html`<span class="saved-last">${heroIcon(last.heroId, 'xs')}<span class="meta truncate saved-hero">${hero(last.heroId).name}</span>
-        <strong class="${last.win ? 'pos' : 'neg'}">${last.win ? 'Win' : 'Loss'}</strong><span class="meta" data-ago="${last.startMs}">${timeAgo(last.startMs)}</span></span>`;
+        ${resultWord(last)}<span class="meta" data-ago="${last.startMs}">${timeAgo(last.startMs)}</span></span>`;
 }
 
 function savedRow({ accountId, label, avatar: picture }, history, editing) {
     const name = shownName(label, accountId);
     return html`<a class="list-row saved-link" href="#/player/${accountId}" data-key="open-${accountId}">
-            ${avatar(picture, name)}<strong class="saved-name truncate"><bdi>${name}</bdi></strong>${lastMatch(history)}${history?.matches?.length && !editing ? formMarks(history.matches) : ''}
+            ${avatar(picture, name)}<strong class="saved-name truncate">${name}</strong>${lastMatch(history)}${history?.matches?.length && !editing ? formMarks(history.matches) : ''}
         </a>${editing ? html`<button class="btn" type="button" data-remove="${accountId}" data-key="remove-${accountId}" aria-label="Remove ${name}">Remove</button>` : ''}`;
 }
 
@@ -100,7 +100,7 @@ function mountSaved(section, { signal, search }) {
         }
         const failed = [...histories.values()].some((history) => history.error);
         keepFocus(list, () => render(list, html`<ul class="list">${all.map(({ player, gone }) => html`<li class="saved-row" data-id="${player.accountId}">${gone
-            ? html`<span class="grow truncate muted"><bdi>${shownName(player.label, player.accountId)}</bdi> removed</span><button class="btn" type="button" data-undo="${player.accountId}" data-key="undo-${player.accountId}" aria-label="Undo removing ${shownName(player.label, player.accountId)}">Undo</button>`
+            ? html`<span class="grow truncate muted">${shownName(player.label, player.accountId)} removed</span><button class="btn" type="button" data-undo="${player.accountId}" data-key="undo-${player.accountId}" aria-label="Undo removing ${shownName(player.label, player.accountId)}">Undo</button>`
             : savedRow(player, histories.get(player.accountId), editing)}</li>`)}</ul>
             ${failed ? html`<div class="row saved-failed"><p class="small muted">Some matches did not load.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}`));
     }
@@ -120,8 +120,10 @@ function mountSaved(section, { signal, search }) {
     }
 
     async function setHistory(accountId, matches) {
+        const failed = histories.get(accountId)?.error;
         histories.set(accountId, { matches });
-        drawRow(accountId);
+        // The line about failed players is below the list, so it needs more than the row.
+        if (failed) draw(); else drawRow(accountId);
         const lastHero = matches[0]?.heroId;
         if (!lastHero || !hero(lastHero).unknown) return;
         await ensureHeroes([lastHero]);

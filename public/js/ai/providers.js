@@ -11,7 +11,7 @@ import { sseEvents } from './sse.js';
 const bearer = (key) => ({ Authorization: `Bearer ${key}` });
 const claudeHeaders = (key) => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' });
 
-/** Models that do something other than chat, or that chat completions does not serve. */
+/** Models that do something other than chat, or that the endpoints used here do not serve. */
 const NOT_CHAT = /audio|realtime|transcri|tts|image|banana|video|embedding|moderation|search|instruct|codex|robotics|computer-use|omni|live|cyber|-pro(-\d{4}|$)/;
 
 /**
@@ -31,7 +31,7 @@ export const PROVIDERS = {
         evergreen: DEFAULT_CLAUDE_MODEL
     },
     openai: {
-        name: 'OpenAI', makes: 'GPT models', keyUrl: 'https://platform.openai.com/api-keys', looksLike: /^sk-proj-/,
+        name: 'OpenAI', makes: 'GPT models', keyUrl: 'https://platform.openai.com/api-keys', looksLike: /^sk-(proj|svcacct|admin)-/,
         base: 'https://api.openai.com/v1', headers: bearer,
         usable: ({ id }) => /^(gpt-|chat-|o\d)/.test(id) && !NOT_CHAT.test(id) && !/^gpt-(3\.5|4)(-|$)/.test(id),
         // The tier below the flagship: strong enough for this task at a quarter of the price.
@@ -40,13 +40,13 @@ export const PROVIDERS = {
         extra: { max_completion_tokens: MAX_TOKENS, stream_options: { include_usage: true } }
     },
     gemini: {
-        name: 'Google Gemini', makes: 'Gemini models', keyUrl: 'https://aistudio.google.com/apikey', looksLike: /^AIza/,
-        base: 'https://generativelanguage.googleapis.com/v1beta/openai', headers: bearer,
-        usable: ({ id }) => id.startsWith('gemini-') && !NOT_CHAT.test(id.replace(/-pro\b/, '')),
+        name: 'Google Gemini', makes: 'Gemini models', keyUrl: 'https://aistudio.google.com/apikey', looksLike: /^(AIza|AQ\.)/,
+        // Google's own API, not its OpenAI-compatible one: users report that the latter rejects the new "AQ." keys.
+        base: 'https://generativelanguage.googleapis.com/v1beta', headers: (key) => ({ 'x-goog-api-key': key }), modelQuery: '?pageSize=1000',
+        usable: ({ id, supportedGenerationMethods: methods }) => id.startsWith('gemini-') && !NOT_CHAT.test(id.replace(/-pro\b/, '')) && (methods?.includes('generateContent') ?? true),
         // The workhorse tier: keys without billing often cannot use the larger models.
         preferred: [/^gemini-([\d.]+-)?(helium|hydrogen)$/, /^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-(?!.*preview)/],
-        evergreen: 'gemini-flash-latest',
-        extra: { max_completion_tokens: MAX_TOKENS }
+        evergreen: 'gemini-flash-latest'
     },
     openrouter: {
         name: 'OpenRouter', makes: 'Many providers, one key', keyUrl: 'https://openrouter.ai/settings/keys', looksLike: /^sk-or-/,
@@ -101,10 +101,11 @@ const newestFirst = (a, b) => b.created - a.created || version(b.id) - version(a
 export async function listModels(provider, key, { signal } = {}) {
     const { name, usable, modelQuery = '' } = PROVIDERS[provider];
     const response = await request(provider, `/models${modelQuery}`, key, { signal });
-    const rows = (await response.json().catch(() => null))?.data;
+    const body = await response.json().catch(() => null);
+    // Google calls the list "models" and the id "name".
+    const rows = body?.data ?? body?.models?.map((row) => ({ ...row, id: row.name.replace(/^models\//, ''), name: row.displayName }));
     if (!Array.isArray(rows)) throw new AiError('busy', name);
     return rows
-        .map((row) => ({ ...row, id: String(row.id).replace(/^models\//, '') }))
         .filter(usable)
         .map((row) => ({ id: row.id, name: row.display_name ?? row.name ?? row.id, created: row.created ?? (Date.parse(row.created_at) / 1000 || 0) }))
         .sort(newestFirst)
@@ -132,6 +133,8 @@ export async function checkKey(provider, key, { signal } = {}) {
 
 const CLAUDE_STOPS = { end_turn: 'end', stop_sequence: 'end', max_tokens: 'cut', model_context_window_exceeded: 'cut', refusal: 'refused' };
 const CHAT_STOPS = { stop: 'end', length: 'cut', content_filter: 'refused' };
+/** Every other finish reason of Gemini means that it was blocked or went wrong. */
+const GEMINI_STOPS = { STOP: 'end', MAX_TOKENS: 'cut', CONTINUATION: 'cut' };
 
 function parse(data, name) {
     try { return JSON.parse(data); } catch { throw new AiError('interrupted', name); }
@@ -159,6 +162,30 @@ async function claudeChat({ name, key, model, system, messages, signal, onDelta 
         }
     }
     return { stopReason, usage, model: servedBy };
+}
+
+async function geminiChat({ name, key, model, system, messages, signal, onDelta }) {
+    const body = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: messages.map(({ role, content }) => ({ role: role === 'assistant' ? 'model' : 'user', parts: [{ text: content }] })),
+        generationConfig: { maxOutputTokens: MAX_TOKENS }
+    };
+    const path = `/models/${encodeURIComponent(model.replace(/^models\//, ''))}:streamGenerateContent?alt=sse`;
+    const response = await request('gemini', path, key, { body, signal });
+    const usage = {};
+    let stopReason = null;
+    for await (const { data } of sseEvents(response.body)) {
+        const chunk = parse(data, name);
+        const error = errorIn(chunk);
+        if (error) throw toAiError(name, 0, error);
+        const answer = chunk.candidates?.[0];
+        for (const part of answer?.content?.parts ?? []) if (part.text && !part.thought) onDelta(part.text);
+        if (answer?.finishReason) stopReason = GEMINI_STOPS[answer.finishReason] ?? 'refused';
+        if (chunk.promptFeedback?.blockReason) stopReason = 'refused';
+        const used = chunk.usageMetadata;
+        if (used) Object.assign(usage, { input: used.promptTokenCount, output: (used.candidatesTokenCount ?? 0) + (used.thoughtsTokenCount ?? 0) });
+    }
+    return { stopReason, usage, model };
 }
 
 async function openAiChat({ provider, name, key, model, system, messages, signal, onDelta }) {
@@ -203,7 +230,7 @@ export async function streamChat({ provider, key, model, system, messages, onTex
     const { name } = PROVIDERS[provider];
     let text = '';
     const onDelta = (part) => { text += part; onText?.(text); };
-    const chat = provider === 'anthropic' ? claudeChat : openAiChat;
+    const chat = { anthropic: claudeChat, gemini: geminiChat }[provider] ?? openAiChat;
     let result;
     try {
         result = await chat({ provider, name, key, model, system, messages, signal, onDelta });

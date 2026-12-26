@@ -110,6 +110,11 @@ export function edgeText(value, digits = 1) {
     return html`<span class="edge ${value > 0.0005 ? 'pos' : value < -0.0005 ? 'neg' : ''}">${points(value, digits)}</span>`;
 }
 
+/** Win or loss of one match in a history. The game leaves some matches out of both, such as one a teammate abandoned. */
+export function resultWord({ win, notScored }) {
+    return notScored ? html`<strong class="muted">Not scored</strong>` : html`<strong class="${win ? 'pos' : 'neg'}">${win ? 'Win' : 'Loss'}</strong>`;
+}
+
 export function stat(label, value, note = '') {
     return html`<div class="stat"><dt>${label}</dt><dd>${value}</dd>${note ? html`<dd class="stat-note">${note}</dd>` : ''}</div>`;
 }
@@ -141,10 +146,17 @@ export function freshness(at, stale = false) {
 let toastTimer;
 export function toast(message, { href, label } = {}) {
     const box = $('#toast');
+    // An open sheet covers and disables everything outside it, so the message goes inside.
+    const host = $('dialog[open]') ?? document.body;
+    if (box.parentElement !== host) host.append(box);
     render(box, html`<span>${message}</span>${href ? html`<a href="${href}">${label ?? 'View'}</a>` : ''}`);
     box.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => box.classList.remove('show'), 5000);
+    const inUse = () => box.contains(document.activeElement) || (matchMedia('(hover: hover)').matches && box.matches(':hover'));
+    const wait = () => {
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { if (inUse()) wait(); else box.classList.remove('show'); }, href ? 10_000 : 5000);
+    };
+    wait();
 }
 
 /**
@@ -154,11 +166,18 @@ export function toast(message, { href, label } = {}) {
 export function openSheet(title, fragment, { onClose, wide = false } = {}) {
     const dialog = document.createElement('dialog');
     dialog.className = `sheet${wide ? ' sheet-wide' : ''}`;
+    dialog.setAttribute('aria-label', title);
     render(dialog, html`<header><h2>${title}</h2><button class="icon-btn" type="button" data-close aria-label="Close">${icon('close')}</button></header><div class="sheet-body">${fragment}</div>`);
     const close = () => dialog.open && dialog.close();
     const leave = () => close();
     dialog.addEventListener('click', (event) => { if (event.target === dialog || event.target.closest('[data-close]')) close(); });
-    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', leave); dialog.remove(); onClose?.(); });
+    dialog.addEventListener('close', () => {
+        window.removeEventListener('hashchange', leave);
+        const message = $('#toast', dialog);
+        if (message) document.body.append(message);
+        dialog.remove();
+        onClose?.();
+    });
     window.addEventListener('hashchange', leave);
     document.body.append(dialog);
     dialog.showModal();

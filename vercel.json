@@ -55,11 +55,5 @@
         }
       ]
     }
-  ],
-  "rewrites": [
-    {
-      "source": "/api/((?!steam-user|deadlock-proxy|steam-api|analyze).*)",
-      "destination": "https://api.deadlock-api.com/v1/$1"
-    }
   ]
 }

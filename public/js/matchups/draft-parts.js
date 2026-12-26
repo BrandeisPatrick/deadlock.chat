@@ -60,8 +60,8 @@ export function threatList({ model, yours, enemies, playable }) {
     const open = enemies.length < TEAM_SIZE;
     const candidates = open ? playable.filter((id) => !yours.includes(id)) : enemies;
     const worst = threats(model, yours, candidates).slice(0, THREATS);
-    return html`<h2>Who hurts you most</h2>
-        <p class="muted small">Points your side loses to this hero's matchups with your picks, whatever the hero's overall strength.</p>
+    return html`<h2>Worst matchups for your picks</h2>
+        <p class="muted small">Points your side loses to this hero's matchups with your picks, whatever the hero's overall strength.${open ? ' A weak hero in this list can still be good news for you: "Next pick" for the enemy team shows what would hurt you most.' : ''}</p>
         ${worst.length ? html`<ul class="list">${worst.map((t) => html`<li class="list-row">${heroIcon(t.heroId)}
             <span class="grow stack-tight"><strong>${hero(t.heroId).name}</strong><span class="meta">${enemies.includes(t.heroId) ? 'Picked by the enemy' : 'Not picked yet'}${t.victims.length ? `, worst for ${names(t.victims)}` : ''}</span></span>
             ${edgeText(-t.cost)}</li>`)}</ul>`

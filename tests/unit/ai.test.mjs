@@ -121,7 +121,7 @@ test('Chat completions: text, usage after the last choice, refusals, cut-offs an
     assert.ok(!('temperature' in body) && !('max_tokens' in body));
 
     stream([chatDelta('a'), chatDelta('', 'length')]);
-    assert.equal((await ask('gemini')).stopReason, 'cut');
+    assert.equal((await ask('openai')).stopReason, 'cut');
     stream([chatDelta('a'), chatDelta('', 'content_filter')]);
     assert.equal((await ask('openrouter')).stopReason, 'refused');
     stream([{ choices: [{ delta: { refusal: 'I cannot' } }] }, chatDelta('', 'stop')]);
@@ -130,6 +130,38 @@ test('Chat completions: text, usage after the last choice, refusals, cut-offs an
     await assert.rejects(ask('openrouter'), (error) => error.kind === 'busy' && !error.message.includes(KEY));
     globalThis.fetch = async () => new Response(byteStream('data: {"choices":[{"delta":{"content":"a"}}]}\n\ndata: {"cho', 4));
     await assert.rejects(ask('openai'), { kind: 'interrupted' });
+});
+
+test('Gemini: request shape, thoughts left out, usage, blocked prompts and errors inside the stream', async () => {
+    let sent;
+    const sse = (chunks) => chunks.map((c) => `data: ${JSON.stringify(c)}\r\n\r\n`).join('');
+    const stream = (chunks, size = 3) => { globalThis.fetch = async (url, options) => { sent = { url, ...options }; return new Response(byteStream(sse(chunks), size)); }; };
+    const part = (text, more = {}, finishReason) => ({ candidates: [{ content: { role: 'model', parts: [{ text, ...more }] }, ...(finishReason ? { finishReason } : {}) }] });
+    const messages = [{ role: 'user', content: 'U' }, { role: 'assistant', content: 'A' }, { role: 'user', content: 'Q' }];
+    const usageMetadata = { promptTokenCount: 10, candidatesTokenCount: 4, thoughtsTokenCount: 6, totalTokenCount: 20 };
+    for (const size of [1, 7, 5000]) {
+        stream([part('hm', { thought: true }), part('Größe '), { ...part('😀', {}, 'STOP'), usageMetadata }], size);
+        assert.deepEqual(await ask('gemini', { model: 'gemini-x', messages }), { text: 'Größe 😀', stopReason: 'end', usage: { input: 10, output: 10 }, model: 'gemini-x' });
+    }
+    assert.equal(sent.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-x:streamGenerateContent?alt=sse');
+    assert.equal(sent.headers['x-goog-api-key'], KEY);
+    assert.ok(!sent.body.includes(KEY) && !sent.headers.Authorization);
+    assert.deepEqual(JSON.parse(sent.body), {
+        systemInstruction: { parts: [{ text: 'S' }] },
+        contents: [{ role: 'user', parts: [{ text: 'U' }] }, { role: 'model', parts: [{ text: 'A' }] }, { role: 'user', parts: [{ text: 'Q' }] }],
+        generationConfig: { maxOutputTokens: 16000 }
+    });
+
+    for (const [reason, expected] of [['MAX_TOKENS', 'cut'], ['SAFETY', 'refused'], ['SOMETHING_NEW', 'refused']]) {
+        stream([part('a', {}, reason)]);
+        assert.equal((await ask('gemini')).stopReason, expected);
+    }
+    stream([{ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' }, usageMetadata }]);
+    assert.equal((await ask('gemini')).stopReason, 'refused');
+    stream([part('a')]);
+    await assert.rejects(ask('gemini'), { kind: 'interrupted' });
+    stream([part('a'), { error: { code: 503, status: 'UNAVAILABLE', message: `Overloaded ${KEY}` } }]);
+    await assert.rejects(ask('gemini'), (error) => error.kind === 'busy' && !error.message.includes(KEY));
 });
 
 test('stopping passes the abort on instead of reporting an error', async () => {
@@ -145,6 +177,7 @@ test('provider failures become plain sentences without the key or the provider t
         ['OpenAI', 401, { type: 'invalid_request_error', code: 'invalid_api_key', message: `Incorrect API key provided: ${KEY}.` }, 'key'],
         ['Google Gemini', 400, { code: 400, status: 'INVALID_ARGUMENT', message: 'Please pass a valid API key' }, 'key'],
         ['OpenRouter', 401, { code: 401, message: `Invalid API key: ${KEY}` }, 'key'],
+        ['Google Gemini', 401, { code: 401, status: 'UNAUTHENTICATED', message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'ACCESS_TOKEN_TYPE_UNSUPPORTED' }] }, 'key', 'wait a minute'],
         ['Google Gemini', 400, { code: 400, message: 'API key not valid. Please pass a valid API key.' }, 'key'],
         ['Anthropic', 402, { type: 'billing_error' }, 'credit'],
         ['Anthropic', 400, { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' }, 'credit'],
@@ -199,6 +232,8 @@ test('keys are cleaned and matched to their provider', () => {
     for (const bad of ['', 'short', 'two words here', 'smart“quotes”here', null]) assert.equal(cleanKey(bad), '');
     assert.equal(ownerOfKey('sk-ant-api03-x'), 'anthropic');
     assert.equal(ownerOfKey('sk-or-v1-x'), 'openrouter');
+    for (const start of ['sk-proj-', 'sk-svcacct-', 'sk-admin-']) assert.equal(ownerOfKey(`${start}x`), 'openai');
+    for (const start of ['AIza', 'AQ.']) assert.equal(ownerOfKey(`${start}x`), 'gemini');
     assert.equal(ownerOfKey(KEY), null);
 });
 
@@ -206,7 +241,8 @@ test('only chat models are offered, and the default follows the preference', asy
     const lists = {
         anthropic: [['claude-sonnet-5-6', 3], ['claude-opus-5-5', 2], ['claude-opus-5-6', 1], ['claude-haiku-5-5', 4]].map(([id, day]) => ({ id, display_name: modelLabel(id), created_at: `2026-0${day}-01T00:00:00Z` })),
         openai: [['gpt-6.1-sol', 30], ['gpt-6.2-sol', 40], ['gpt-6.3-astra', 50], ['gpt-6.2-sol-2026-11-01', 40], ['gpt-image-2', 60], ['gpt-6-realtime', 60], ['gpt-5.5-pro', 20], ['gpt-4', 1], ['text-embedding-3-large', 1], ['whisper-1', 1], ['gpt-4.1', 5]].map(([id, created]) => ({ id, created })),
-        gemini: ['models/gemini-4-carbon', 'models/gemini-4-hydrogen', 'models/gemini-3.8-flash', 'models/gemini-3-pro-image', 'models/text-embedding-004', 'models/gemini-3.1-pro-preview'].map((id) => ({ id, object: 'model' })),
+        gemini: ['models/gemini-4-carbon', 'models/gemini-4-hydrogen', 'models/gemini-3.8-flash', 'models/gemini-3-pro-image', 'models/text-embedding-004', 'models/gemini-3.1-pro-preview', 'models/gemini-9-counts-only']
+            .map((name) => ({ name, displayName: name.slice(7).replaceAll('-', ' '), supportedGenerationMethods: name.endsWith('only') ? ['countTokens'] : ['generateContent', 'countTokens'] })),
         openrouter: [
             { id: 'anthropic/claude-opus-5.6', name: 'Anthropic: Claude Opus 5.6', created: 9 }, { id: 'anthropic/claude-opus-5.6:batch', created: 9 },
             { id: 'google/gemini-nano-banana-3', created: 10, architecture: { output_modalities: ['image', 'text'] } }, { id: 'tiny/model', created: 11, context_length: 8192 }, { id: 'openai/gpt-6.2-sol', created: 12, context_length: 400000 }
@@ -219,10 +255,11 @@ test('only chat models are offered, and the default follows the preference', asy
         openrouter: ['anthropic/claude-opus-5.6', ['openai/gpt-6.2-sol', 'anthropic/claude-opus-5.6']]
     };
     for (const [provider, [preferred, ids]] of Object.entries(expected)) {
-        globalThis.fetch = async (url) => { assert.ok(!url.includes(KEY)); return json({ data: lists[provider] }); };
+        globalThis.fetch = async (url) => { assert.ok(!url.includes(KEY)); return json(provider === 'gemini' ? { models: lists.gemini } : { data: lists[provider] }); };
         const models = await listModels(provider, KEY);
         assert.deepEqual(models.map((m) => m.id), ids, provider);
         assert.equal(defaultModel(provider, models), preferred);
+        if (provider === 'gemini') assert.equal(models[0].name, 'gemini 4 carbon');
     }
     assert.equal(defaultModel('openai', [{ id: 'something-new' }]), 'something-new');
     assert.equal(defaultModel('anthropic', []), 'claude-opus-5-6');

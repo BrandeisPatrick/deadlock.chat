@@ -17,6 +17,7 @@
 .mu-shortcuts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .mu-shortcut { display: flex; align-items: center; gap: 12px; height: 100%; padding: 8px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; }
 .mu-shortcut .meta { color: var(--muted); font-size: 13px; }
+.mu-wait { height: 63.5px; }
 @media (hover: hover) { .mu-shortcut:hover { border-color: var(--line-strong); } }
 .mu-tools { display: grid; gap: 12px; }
 .mu-tools > label { display: block; }

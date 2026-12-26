@@ -4,16 +4,17 @@ import { clock, compact, num, pct } from '../lib/format.js';
 import { isBrawl, isPrivate } from './words.js';
 
 const INCOME_LABELS = {
-    kills: 'Kills and assists', lane: 'Lane troopers', jungle: 'Jungle', objectives: 'Objectives', crates: 'Crates and statues', other: 'Other'
+    kills: 'Kills and assists', lane: 'Lane troopers', jungle: 'Jungle', objectives: 'Objectives', urn: 'Soul Urn', crates: 'Crates and statues', other: 'Other'
 };
 
 function experienceText(p, { dossier, steps }) {
     if (isPrivate(p)) return 'This account is private, so its rank, history and experience are unknown.';
     if (!p.experience) return steps.experience === 'pending' ? `Loading earlier games on ${p.hero}.` : `Earlier games on ${p.hero} are unknown, because they did not load.`;
     const { matches, winRate, days } = p.experience;
-    const scope = `${isBrawl(dossier) ? ' (Standard matches)' : ''} in the ${days} days before this match`;
-    if (!matches) return `No games on ${p.hero}${scope}.`;
-    return `${num(matches)} ${matches === 1 ? 'game' : 'games'} on ${p.hero}${scope}, ${pct(winRate, 0)} won.`;
+    const scope = ` in the ${days} days up to the day before this match`;
+    const kind = isBrawl(dossier) ? 'Street Brawl ' : '';
+    if (!matches) return `No ${kind}games on ${p.hero}${scope}.`;
+    return `${num(matches)} ${kind}${matches === 1 ? 'game' : 'games'} on ${p.hero}${scope}, ${pct(winRate, 0)} won.`;
 }
 
 function numbers(p, { wide, dossier }) {
@@ -33,7 +34,8 @@ function numbers(p, { wide, dossier }) {
 
 function items(p) {
     if (!p.items.length) return html`<p class="muted">No items bought.</p>`;
-    return html`<ol class="build">${p.items.map((i) => html`<li>${itemIcon(i.id, 'sm')}<span class="stack-tight"><strong>${i.name}</strong><span class="small muted"><span class="mono">${clock(i.at)}</span>, tier ${i.tier}<span class="sr-only"> ${i.slot}</span>${i.soldAt ? html`, sold <span class="mono">${clock(i.soldAt)}</span>` : ''}</span></span></li>`)}</ol>`;
+    return html`<ol class="build">${p.items.map((i) => html`<li>${itemIcon(i.id, 'sm')}<span class="stack-tight"><strong>${i.name}</strong><span class="small muted"><span class="mono">${clock(i.at)}</span>, tier ${i.tier}<span class="sr-only"> ${i.slot}</span>${i.soldAt ? html`, sold <span class="mono">${clock(i.soldAt)}</span>` : ''}</span></span></li>`)}</ol>
+        ${p.components.length ? html`<p class="small muted">Items later built into bigger ones are not listed.</p>` : ''}`;
 }
 
 /** One row per ability in the order they were unlocked, with the time of each upgrade. */

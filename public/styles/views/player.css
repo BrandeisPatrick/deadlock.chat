@@ -54,7 +54,6 @@
 .player-stats .stat:first-child .stat-note { align-self: center; text-align: right; }
 .player-stats .stat:first-child dd:not(.stat-note) { font-size: 34px; }
 .stat-change { display: block; }
-.stat-words { display: block; font: 700 16px/1.3 var(--font); letter-spacing: 0; }
 @media (min-width: 860px) {
     .player-stats { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
     .player-stats .stat { padding: 16px; }

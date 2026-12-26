@@ -1,5 +1,5 @@
 /*
- * Deadlock.chat styles. Mobile first; the one breakpoint that changes the layout is 860px.
+ * Deadlock Stats styles. Mobile first; the one breakpoint that changes the layout is 860px.
  * Black, white, one pink. Square corners, hairlines, Inter for words, Space Mono for numbers.
  */
 
@@ -47,7 +47,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--topbar) + var(--safe-top) + 12px); background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; scroll-padding: calc(var(--topbar) + var(--safe-top) + 12px) 0 calc(var(--tabbar) + var(--safe-bottom) + 12px); background: var(--bg); }
 body { min-height: 100dvh; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
@@ -73,7 +73,8 @@ small, .small { font-size: 13px; line-height: 1.4; }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
 .link { color: var(--text); text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; }
-.truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A name in Arabic or Hebrew keeps its own direction, so the dots replace its end and not its start. */
+.truncate { min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; unicode-bidi: plaintext; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 12px 16px; background: var(--pink); color: var(--on-pink); font-weight: 700; transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
@@ -83,7 +84,9 @@ small, .small { font-size: 13px; line-height: 1.4; }
 .topbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 24px; height: calc(var(--topbar) + var(--safe-top)); padding: var(--safe-top) max(var(--gutter), env(safe-area-inset-right, 0px)) 0 max(var(--gutter), env(safe-area-inset-left, 0px)); background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; min-height: var(--tap); font-weight: 900; font-size: 18px; letter-spacing: -.03em; text-transform: uppercase; text-decoration: none; }
 .brand b { color: var(--pink); font-weight: 900; }
-.topbar-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.topbar-actions { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: auto; }
+.brand { flex: none; gap: .22em; }
+@media (max-width: 859.98px) { .topbar { gap: 8px; } }
 
 .nav { position: fixed; inset: auto 0 0; z-index: 30; display: flex; height: calc(var(--tabbar) + var(--safe-bottom)); padding: 0 env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px); background: var(--bg); border-top: 1px solid var(--line); }
 .nav a { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: 11px; font-weight: 600; text-decoration: none; }
@@ -103,10 +106,11 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
     .nav a[aria-current]::before { top: auto; bottom: -1px; left: 12px; right: 12px; }
 }
 
-.sync-pill { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.sync-pill i { width: 8px; height: 8px; background: var(--pos); }
+.sync-pill { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); padding: 0 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.sync-pill i { flex: none; width: 8px; height: 8px; background: var(--pos); }
+.sync-pill span { overflow: hidden; text-overflow: ellipsis; }
 .sync-pill[data-state='syncing'] i { background: var(--pink); animation: blink 1s steps(2, jump-none) infinite; }
-.sync-pill[data-state='offline'] i { background: var(--dim); }
+.sync-pill:is([data-state='offline'], [data-state='limited'], [data-state='idle']) i { background: var(--dim); }
 .sync-pill[data-state='error'] i { background: var(--neg); }
 
 /* The longest sync text needs this room on 360px phones. */
@@ -192,6 +196,7 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .stat { display: grid; align-content: start; gap: 2px; padding: 12px; background: var(--surface); min-width: 0; }
 .stat dt { color: var(--muted); font-size: 13px; }
 .stat dd { font: 700 20px/1.2 var(--mono); letter-spacing: -.04em; }
+.stat .stat-words { display: block; font: 700 16px/1.3 var(--font); letter-spacing: 0; }
 .stat .stat-note { color: var(--muted); font: 400 13px/1.4 var(--font); letter-spacing: 0; }
 
 .tag { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 7px; border: 1px solid var(--line-strong); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -254,16 +259,18 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 88dvh; margin: 0; padding: 0; border: 0; border-top: 3px solid var(--pink); background: var(--bg); color: var(--text); overflow: hidden; }
 .sheet[open] { display: flex; flex-direction: column; animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
 .sheet::backdrop { background: rgb(0 0 0 / .72); }
-.sheet header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 4px 8px var(--gutter); border-bottom: 1px solid var(--line); }
-.sheet-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); padding: 16px var(--gutter) calc(24px + var(--safe-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+.sheet header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px max(4px, env(safe-area-inset-right, 0px)) 8px max(var(--gutter), env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); }
+.sheet-body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); padding: 16px max(var(--gutter), env(safe-area-inset-right, 0px)) calc(24px + var(--safe-bottom)) max(var(--gutter), env(safe-area-inset-left, 0px)); overflow-y: auto; overscroll-behavior: contain; }
 @media (min-width: 860px) {
     .sheet { inset: 0; margin: auto; width: min(560px, calc(100vw - 48px)); height: fit-content; border: 1px solid var(--line-strong); border-top: 3px solid var(--pink); }
     .sheet-wide { width: min(880px, calc(100vw - 48px)); }
 }
+/* A sheet with a filter keeps its height, so the box does not move away from the finger while the list gets shorter. */
+@media (max-width: 859.98px) { .sheet:has([data-filter]) { height: 88dvh; } }
 
 .toast { position: fixed; z-index: 60; left: var(--gutter); right: var(--gutter); bottom: calc(var(--tabbar) + var(--safe-bottom) + 12px); display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 480px; margin: 0 auto; padding: 12px 16px; background: var(--text); color: #000; font-size: 15px; font-weight: 600; visibility: hidden; opacity: 0; transform: translateY(12px); transition: opacity .15s, transform .15s, visibility .15s; }
 .toast.show { visibility: visible; opacity: 1; transform: none; }
-.toast a { min-height: 28px; font-weight: 800; }
+.toast a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap); margin-block: -8px; font-weight: 800; }
 
 /* ---------- Loading ---------- */
 

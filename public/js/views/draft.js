@@ -36,7 +36,10 @@ export async function mount(root, { query, signal }) {
     const known = (id) => !hero(id).unknown;
     let teams = { a: wanted.a.filter(known), b: wanted.b.filter(known) };
     let filters = readFilters(query);
-    let side = 'a';
+    // Which team "Next pick" is for. null: yours, until it is full.
+    let side = null;
+    const isFull = (team) => teams[team].length >= TEAM_SIZE;
+    const sideNow = () => side ?? (isFull('a') && !isFull('b') ? 'b' : 'a');
 
     render(root, html`
         <div class="draft-board">
@@ -90,7 +93,7 @@ export async function mount(root, { query, signal }) {
             return;
         }
         const now = currentModel();
-        const view = { model: now, yours: teams.a, enemies: teams.b, playable: heroList().map((h) => h.id), side };
+        const view = { model: now, yours: teams.a, enemies: teams.b, playable: heroList().map((h) => h.id), side: sideNow() };
         const sample = typicalSample(set.data('counters'));
         redraw(part('[data-estimate]'), now || empty
             ? html`${estimate({
@@ -109,6 +112,7 @@ export async function mount(root, { query, signal }) {
 
     function setTeams(next) {
         teams = next;
+        if (side && isFull(side)) side = null;
         replaceQuery(teamQuery());
         draw();
         if (model) part('[data-announce]').textContent = `Your chance to win is ${pct(model.predict(teams.a, teams.b).chance)}.`;
@@ -164,7 +168,7 @@ export async function mount(root, { query, signal }) {
 
     onFilters(root, (next) => { filters = next; load(); });
     on(root, 'click', '[data-slot]', (event, button) => pickFor(button));
-    on(root, 'click', '[data-add]', (event, button) => setTeams({ ...teams, [side]: [...teams[side], Number(button.dataset.add)] }));
+    on(root, 'click', '[data-add]', (event, button) => setTeams({ ...teams, [sideNow()]: [...teams[sideNow()], Number(button.dataset.add)] }));
     on(root, 'click', '[data-seg="side"]', (event, button) => { side = button.dataset.value; draw(); });
     on(root, 'click', '[data-retry]', () => set.retry());
     on(root, 'click', '[data-swap]', () => setTeams({ a: teams.b, b: teams.a }));

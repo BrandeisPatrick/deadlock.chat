@@ -2,11 +2,11 @@
 import { getConnections, getHistory, getProfiles, getRanks } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
 import { isSaved, LIMIT, onPlayers, removePlayer, savedPlayers, savePlayer } from '../core/players.js';
-import { replaceQuery } from '../core/router.js';
+import { replaceQuery, updateState } from '../core/router.js';
 import { mountSearch, refreshRecent, shownName } from '../core/search.js';
 import { minutes, onStatus, status } from '../core/sync.js';
 import {
-    avatar, emptyBox, errorBox, heroIcon, html, icon, loadStyles, on, rankTag, render, segmented, shareLinkOrCopy, skeleton, stat, toast, $, $$
+    avatar, emptyBox, errorBox, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, toast, $, $$
 } from '../core/ui.js';
 import { clock, compact, fixed, num, pct, plural, timeAgo } from '../lib/format.js';
 import { byHero, streak, summarize } from '../lib/history.js';
@@ -52,7 +52,7 @@ function readFilters(query) {
 
 /**
  * Win rate over the `span` matches up to each match of the window, oldest first.
- * matches is newest first and reaches past the window, so the first points are complete too.
+ * matches holds scored matches only, newest first, and reaches past the window, so the first points are complete too.
  */
 function rollingWinRate(matches, count, span) {
     const points = [];
@@ -203,16 +203,13 @@ function changeText(change, format, unit) {
     return Number(size) === 0 ? 'Same as previous' : `${change > 0 ? '+' : '−'}${size}${unit} vs previous`;
 }
 
-function resultWord(match) {
-    return html`<strong class="${match.win ? 'pos' : 'neg'}">${match.win ? 'Win' : 'Loss'}</strong>`;
-}
-
 const kdaText = (m) => `${m.kills}/${m.deaths}/${m.assists}`;
 const matchHref = (match, accountId) => `#/match/${match.matchId}?focus=${accountId}`;
 
 function dayScore(matches) {
-    const wins = matches.filter((m) => m.win).length;
-    return `${plural(wins, 'win')}, ${plural(matches.length - wins, 'loss', 'losses')}`;
+    const { wins, losses, scored } = summarize(matches);
+    const left = matches.length - scored;
+    return `${plural(wins, 'win')}, ${plural(losses, 'loss', 'losses')}${left ? `, ${left} not scored` : ''}`;
 }
 
 function matchRows(days, accountId, fresh) {
@@ -258,7 +255,7 @@ function personRow(person, profile, against) {
     const record = person.matches >= THIN ? pct(person.wins / person.matches, 0) : `${person.wins}–${losses}`;
     return html`<li><a class="list-row" href="#/player/${person.accountId}" data-key="p${person.accountId}">
         ${avatar(profile?.avatar, name)}
-        <span class="grow stack-tight"><strong class="truncate"><bdi>${name}</bdi></strong><span class="meta">${plural(person.matches, 'match', 'matches')} ${against ? 'against' : 'together'}</span></span>
+        <span class="grow stack-tight"><strong class="truncate">${name}</strong><span class="meta">${plural(person.matches, 'match', 'matches')} ${against ? 'against' : 'together'}</span></span>
         <span class="match-numbers"><span class="mono">${record}</span>${person.matches >= THIN ? html`<span class="meta">${person.wins}–${losses}</span>` : ''}</span>
     </a></li>`;
 }
@@ -282,8 +279,6 @@ export async function mount(root, { params, query, signal }) {
 
     const saved = savedPlayers().find((p) => p.accountId === accountId);
     const filters = readFilters(query);
-    // Set when the user opened a match from here: puts them back on the same row.
-    const place = history.state?.playerPlace;
     let tab = TABS.some(([id]) => id === query.get('show')) ? query.get('show') : 'matches';
     let profile = null;
     let profileDone = false;
@@ -294,7 +289,8 @@ export async function mount(root, { params, query, signal }) {
     let old = false;
     let syncing = false;
     let outcome = '';
-    let limit = place?.limit ?? PAGE;
+    // Kept for the way back from a match, which needs the same number of rows.
+    let limit = history.state?.limit ?? PAGE;
     let allHeroes = false;
     const fresh = new Set();
     const people = { mate: { all: false }, enemy: { all: false } };
@@ -395,26 +391,30 @@ export async function mount(root, { params, query, signal }) {
         const now = summarize(inWindow);
         const before = list.slice(count, count * 2);
         const past = filters.last !== 'all' && before.length === count ? summarize(before) : null;
-        const against = (key, format, unit = '') => (past ? html`<span class="stat-change">${changeText(now[key] - past[key], format, unit)} ${count}</span>` : '');
+        const against = (key, format, unit = '') => (past && Number.isFinite(now[key] - past[key]) ? html`<span class="stat-change">${changeText(now[key] - past[key], format, unit)} ${count}</span>` : '');
         const run = streak(list);
-        const runText = Math.abs(run) === 1 ? (run > 0 ? 'Won the last match' : 'Lost the last match') : `${plural(Math.abs(run), run > 0 ? 'win' : 'loss', run > 0 ? 'wins' : 'losses')} in a row`;
+        const runText = !run ? 'No scored matches' : Math.abs(run) === 1 ? (run > 0 ? 'Won the last match' : 'Lost the last match') : `${plural(Math.abs(run), run > 0 ? 'win' : 'loss', run > 0 ? 'wins' : 'losses')} in a row`;
         const decimals = (value) => fixed(value, 1);
-        const sure = inWindow.length < THIN
-            ? `Only ${plural(inWindow.length, 'match', 'matches')} here, so these numbers are thin. One more match can move them a lot.`
-            : `Over ${num(inWindow.length)} matches, luck alone can move a win rate by about ${Math.round(margin(now.winRate, inWindow.length) * 100)} points either way.`;
+        const left = now.matches - now.scored;
+        const sure = now.scored < THIN
+            ? `Only ${plural(now.scored, 'match', 'matches')} here, so these numbers are thin. One more match can move them a lot.`
+            // Two extra wins and losses: without them, a record without a loss would seem to leave nothing to luck.
+            : `Over ${num(now.scored)} matches, luck alone can move a win rate by about ${Math.round(margin((now.wins + 2) / (now.scored + 4), now.scored + 4) * 100)} points either way.`;
+        const unscored = left ? ` The game did not score ${left === 1 ? 'one match' : `${num(left)} matches`} here, so ${left === 1 ? 'it is' : 'they are'} neither a win nor a loss.` : '';
         redraw(section, html`<dl class="stats player-stats">
                 ${stat('Win rate', pct(now.winRate), html`${winLoss(now)}${against('winRate', (rate) => decimals(rate * 100), ' points')}`)}
                 ${stat('KDA', fixed(now.kda, 2), html`${decimals(now.kills)} / ${decimals(now.deaths)} / ${decimals(now.assists)}${against('kda', (value) => fixed(value, 2))}`)}
                 ${stat('Souls per minute', num(now.soulsPerMin), against('soulsPerMin', num))}
                 ${stat('Last hits per minute', decimals(now.lastHitsPerMin), against('lastHitsPerMin', decimals))}
                 ${stat('Streak', html`<span class="stat-words">${runText}</span>`)}
-            </dl><p class="small muted">${sure}</p>`);
+            </dl><p class="small muted">${sure}${unscored}</p>`);
     }
 
     function drawTrend(list, inWindow, count) {
         const section = $('[data-trend]', body);
-        const span = list.length >= 200 && count > 100 ? 50 : list.length >= 40 ? 20 : 10;
-        const series = rollingWinRate(list, count, span);
+        const scored = list.filter((m) => !m.notScored);
+        const span = scored.length >= 200 && count > 100 ? 50 : scored.length >= 40 ? 20 : 10;
+        const series = rollingWinRate(scored, summarize(inWindow).scored, span);
         section.hidden = series.length < 5;
         if (section.hidden) return;
         if (redraw(section, trendChart(series, span))) wireTrend(section, series);
@@ -520,7 +520,6 @@ export async function mount(root, { params, query, signal }) {
             return;
         }
         if (signal.aborted) return;
-        if (place) window.scrollTo({ top: place.top, behavior: 'instant' });
         if (matches.length) { loadPeople('mate'); loadPeople('enemy'); }
     }
 
@@ -533,12 +532,13 @@ export async function mount(root, { params, query, signal }) {
         try { update(await getProfiles([accountId], { signal, onUpdate: (next) => { update(next); drawHead(); } })); } catch { /* the account id stands in for the name */ }
         if (signal.aborted) return;
         profileDone = true;
-        document.title = `${name()} · Deadlock.chat`;
+        document.title = `${name()} · Deadlock Stats`;
         drawHead();
     }
 
     async function loadRank() {
-        const update = ({ data }) => { badge = data[0]?.badge ?? 0; if (!signal.aborted) drawHead(); };
+        // The API leaves protected accounts out, and then the rank is unknown instead of missing.
+        const update = ({ data }) => { badge = data[0]?.badge; if (!signal.aborted) drawHead(); };
         try { update(await getRanks([accountId], { signal, onUpdate: update })); } catch { /* the header does without a rank */ }
     }
 
@@ -583,6 +583,7 @@ export async function mount(root, { params, query, signal }) {
     function setFilter(changes) {
         Object.assign(filters, changes);
         limit = PAGE;
+        updateState({ limit });
         replaceQuery({ mode: filters.mode, hero: filters.hero || '', last: filters.last === 20 ? '' : filters.last });
         drawBody();
     }
@@ -606,6 +607,7 @@ export async function mount(root, { params, query, signal }) {
     on(root, 'click', '[data-more]', () => {
         const next = filtered()[limit];
         limit += PAGE;
+        updateState({ limit });
         drawBody();
         $(`[data-key="m${next.matchId}"]`, body)?.focus({ preventScroll: true });
     });
@@ -624,12 +626,11 @@ export async function mount(root, { params, query, signal }) {
         }
     });
     on(root, 'click', '[data-refresh]', refresh);
-    on(root, 'click', '[data-share]', () => shareLinkOrCopy(`${name()} on Deadlock.chat`, location.href));
+    on(root, 'click', '[data-share]', () => shareLinkOrCopy(`${name()}: Deadlock stats`, location.href));
     on(root, 'click', '.match-link', (event, row) => {
         // The hero cell holds the real link; the rest of the row is a larger target for the mouse.
         if (!event.target.closest('a') && !getSelection().toString()) $('a', row).click();
     });
-    on(root, 'click', 'a[data-key^="m"]', () => history.replaceState({ playerPlace: { top: window.scrollY, limit } }, ''));
 
     wide.addEventListener('change', () => { if (matches?.length) drawBody(); }, { signal });
     document.addEventListener('visibilitychange', keepCurrent, { signal });

@@ -1,4 +1,4 @@
-/** One hero's matchups: who is hard, who is easy, who to play with. */
+/** One hero's matchups: which opponents and partners go better or worse than hero strength alone predicts. */
 import { $, edgeBar, edgeText, emptyBox, errorBox, heroIcon, html, icon, on, pickHero, render, segmented, skeleton } from '../core/ui.js';
 import { hero } from '../core/assets.js';
 import { getCounters, getHeroStats, getSynergy } from '../core/deadlock.js';
@@ -14,17 +14,19 @@ import { rememberHero } from './picker.js';
 const TABS = {
     opponents: {
         source: 'counters', rows: counterRows,
-        good: 'Easiest matchups', bad: 'Hardest matchups', preposition: 'against', all: 'All opponents',
+        preposition: 'against', all: 'All opponents',
         small: 'matchups move the win chance by less than one point: how you play the lane matters more',
-        none: { good: 'No opponent is clearly easy', bad: 'No opponent is clearly hard', both: 'No matchup stands out' }
+        none: { good: 'No opponent is clearly better than expected', bad: 'No opponent is clearly worse than expected', both: 'No matchup stands out' }
     },
     partners: {
         source: 'synergy', rows: synergyRows,
-        good: 'Best partners', bad: 'Worst partners', preposition: 'with', all: 'All partners',
+        preposition: 'with', all: 'All partners',
         small: 'pairs move the win chance by less than one point: how you play together matters more',
-        none: { good: 'No partner clearly helps', bad: 'No partner clearly hurts', both: 'No partner stands out' }
+        none: { good: 'No partner is clearly better than expected', bad: 'No partner is clearly worse than expected', both: 'No partner stands out' }
     }
 };
+/** Not "easiest" and "hardest": a strong hero that wins less against you than usual can still win most of the time. */
+const TITLES = { bad: 'Worse than expected', good: 'Better than expected' };
 const SORTS = {
     edge: ['Edge', (row) => row.edge],
     rate: ['Win rate', (row) => row.rate],
@@ -93,7 +95,7 @@ export function mountHeroPage(root, { heroId, query, signal }) {
         part('[data-all]').hidden = Boolean(error) || rows?.length === 0;
         part('[data-all-title]').textContent = tab.all;
         if (error) redraw(part('[data-top]'), errorBox(error, { title: `The ${state.tab} did not load` }));
-        else if (!rows) redraw(part('[data-top]'), html`<div class="cols-2">${[tab.bad, tab.good].map((title) => html`<div class="stack"><h2>${title}</h2>${skeleton(5)}</div>`)}</div>`);
+        else if (!rows) redraw(part('[data-top]'), html`<div class="cols-2">${[TITLES.bad, TITLES.good].map((title) => html`<div class="stack"><h2>${title}</h2>${skeleton(5)}</div>`)}</div>`);
         else if (!rows.length) redraw(part('[data-top]'), emptyBox(`Too few matches for ${name}`, 'Try a longer time window or a wider rank range.'));
         else redraw(part('[data-top]'), topLists(rows, tab));
         drawTable(rows);
@@ -110,10 +112,10 @@ export function mountHeroPage(root, { heroId, query, signal }) {
 
     function topLists(rows, tab) {
         const [bad, good] = [standouts(rows, -1), standouts(rows, 1)];
-        const list = (side, picks) => html`<div class="stack"><h2>${tab[side]}</h2>${picks.length
+        const list = (side, picks) => html`<div class="stack"><h2>${TITLES[side]}</h2>${picks.length
             ? html`<ol class="list">${picks.map((row) => html`<li>${topRow(row)}</li>`)}</ol>`
             : html`<p class="muted">${tab.none[side]}.</p>`}</div>`;
-        return html`<p class="mu-explain"><b>Edge</b> is how many points more or less ${name} wins ${tab.preposition} a hero than both heroes' overall win rates predict, so nobody is listed just for being strong. Most ${tab.small}.</p>
+        return html`<p class="mu-explain"><b>Edge</b> is how many points more or less ${name} wins ${tab.preposition} a hero than both heroes' overall win rates predict, so nobody is listed just for being strong. Most ${tab.small}. For who wins most often outright, sort the full list by win rate.</p>
             ${bad.length || good.length
                 ? html`<div class="cols-2">${list('bad', bad)}${list('good', good)}</div>`
                 : emptyBox(tab.none.both, 'With these filters every difference is small enough to be chance. More days or all ranks give a clearer answer.')}`;

@@ -8,6 +8,8 @@ function normalizeMatch(row) {
         matchId: row.match_id,
         heroId: row.hero_id,
         win: row.match_result === row.player_team,
+        // Lost, but the game counts it neither as a win nor as a loss (a teammate left, for one).
+        notScored: row.player_match_outcome === 5,
         abandoned: row.abandoned_time_s > 0,
         kills: row.player_kills ?? 0,
         deaths: row.player_deaths ?? 0,
@@ -37,19 +39,22 @@ export function kda(kills, deaths, assists) {
     return (kills + assists) / Math.max(1, deaths);
 }
 
+/** Totals of some matches. Matches that were not scored count for everything except wins, losses and win rate. */
 export function summarize(matches) {
     const n = matches.length;
+    const scored = matches.filter((m) => !m.notScored).length;
     const total = (key) => matches.reduce((sum, m) => sum + (m[key] || 0), 0);
     const minutes = total('durationS') / 60;
-    const wins = matches.filter((m) => m.win).length;
+    const wins = matches.filter((m) => m.win && !m.notScored).length;
     const kills = total('kills');
     const deaths = total('deaths');
     const assists = total('assists');
     return {
         matches: n,
+        scored,
         wins,
-        losses: n - wins,
-        winRate: n ? wins / n : NaN,
+        losses: scored - wins,
+        winRate: scored ? wins / scored : NaN,
         kills: n ? kills / n : NaN,
         deaths: n ? deaths / n : NaN,
         assists: n ? assists / n : NaN,
@@ -60,8 +65,9 @@ export function summarize(matches) {
     };
 }
 
-/** Positive = current win streak, negative = current losing streak. */
-export function streak(matches) {
+/** Positive = current win streak, negative = current losing streak. Matches that were not scored do not break it. */
+export function streak(all) {
+    const matches = all.filter((m) => !m.notScored);
     if (!matches.length) return 0;
     const first = matches[0].win;
     let length = 0;

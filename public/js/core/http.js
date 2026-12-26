@@ -4,6 +4,9 @@
  */
 
 const MAX_CONCURRENT = 6;
+/** Statistics over millions of matches can take many seconds. They leave room for players and matches. */
+const MAX_SLOW = 4;
+const isSlow = (url) => url.includes('/analytics/');
 const MAX_ATTEMPTS = 4;
 const TIMEOUT_MS = 30_000;
 const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
@@ -25,6 +28,9 @@ export class ApiError extends Error {
         this.status = status;
         this.detail = detail;
     }
+
+    /** The API's hourly limit on Steam lookups, shared by everyone. Waiting a few seconds does not help. */
+    get usedUp() { return this.status === 429 && /global/i.test(this.detail); }
 }
 
 function kindOf(status) {
@@ -35,15 +41,25 @@ function kindOf(status) {
     return 'server';
 }
 
-let active = 0;
+const running = { all: 0, slow: 0 };
 const waiting = [];
 
-async function slot(task) {
-    if (active >= MAX_CONCURRENT) await new Promise((resolve) => waiting.push(resolve));
-    else active += 1;
+/** Claims a place for a request, if there is one. */
+function claim(slow) {
+    if (running.all >= MAX_CONCURRENT || (slow && running.slow >= MAX_SLOW)) return false;
+    running.all += 1;
+    if (slow) running.slow += 1;
+    return true;
+}
+
+async function slot(slow, task) {
+    if (!claim(slow)) await new Promise((start) => waiting.push({ slow, start }));
     try { return await task(); } finally {
-        const next = waiting.shift();
-        if (next) next(); else active -= 1;
+        running.all -= 1;
+        if (slow) running.slow -= 1;
+        // The place is claimed before the waiting request wakes up, so nothing can slip in between.
+        const next = waiting.findIndex((request) => claim(request.slow));
+        if (next >= 0) waiting.splice(next, 1)[0].start();
     }
 }
 
@@ -55,17 +71,17 @@ function retryDelay(attempt, response) {
     return 600 * 2 ** attempt + Math.random() * 300;
 }
 
-async function once(url, timeoutMs) {
+async function once(url, timeoutMs, cache) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         // No custom headers: that keeps this a simple CORS request with no preflight.
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await fetch(url, { signal: controller.signal, cache });
         if (!response.ok) {
             const detail = (await response.text().catch(() => '')).slice(0, 200);
             return { response, error: new ApiError(kindOf(response.status), response.status, detail) };
         }
-        return { data: await response.json() };
+        return { data: await response.json(), headers: response.headers };
     } catch (error) {
         if (error?.name === 'AbortError') return { error: new ApiError('timeout') };
         if (globalThis.navigator?.onLine === false) return { error: new ApiError('offline') };
@@ -75,18 +91,23 @@ async function once(url, timeoutMs) {
     }
 }
 
-/** GET a JSON document, with up to 6 requests in flight and retries on transient failures. */
-export async function getJson(url, { attempts = MAX_ATTEMPTS, timeoutMs = TIMEOUT_MS } = {}) {
+/**
+ * GET a JSON document, with up to 6 requests in flight and retries on transient failures.
+ * cache: fetch cache mode; 'no-store' skips the browser's own copy.
+ * Resolves with { data, headers }.
+ */
+export async function getAnswer(url, { attempts = MAX_ATTEMPTS, timeoutMs = TIMEOUT_MS, cache = 'default' } = {}) {
     let failure;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-        const { data, error, response } = await slot(() => once(url, timeoutMs));
-        if (!error) return data;
+        const { data, headers, error, response } = await slot(isSlow(url), () => once(url, timeoutMs, cache));
+        if (!error) return { data, headers };
         failure = error;
-        // The API's hourly limit, shared by everyone, does not clear within a few retries.
-        const usedUp = error.status === 429 && /global/i.test(error.detail);
-        const retryable = !usedUp && (error.status === 0 ? error.kind !== 'offline' : RETRY_STATUS.has(error.status));
+        const retryable = !error.usedUp && (error.status === 0 ? error.kind !== 'offline' : RETRY_STATUS.has(error.status));
         if (!retryable || attempt === attempts - 1) break;
         await sleep(retryDelay(attempt, response));
     }
     throw failure;
 }
+
+/** The same, for callers that only need the document. */
+export const getJson = async (url, options) => (await getAnswer(url, options)).data;

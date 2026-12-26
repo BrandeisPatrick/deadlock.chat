@@ -33,6 +33,57 @@ export function parseHash(hash) {
     return { name: Object.hasOwn(ROUTES, route) ? route : '', params, query: new URLSearchParams(search) };
 }
 
+/*
+ * Back returns to the place the user left. Every history entry gets a key in its state, and the scroll
+ * position is kept under that key. The browser's own restoring runs before a view has loaded its data,
+ * when the page is still too short.
+ */
+const PLACES_KEY = 'deadlock_places';
+const PLACES = 50;
+const RESTORE_MS = 4000;
+let entry = null;
+
+function places() {
+    try { return new Map(JSON.parse(sessionStorage.getItem(PLACES_KEY))); } catch { return new Map(); }
+}
+
+function leavePlace() {
+    if (!entry) return;
+    const kept = places();
+    kept.delete(entry);
+    kept.set(entry, Math.round(window.scrollY));
+    try { sessionStorage.setItem(PLACES_KEY, JSON.stringify([...kept].slice(-PLACES))); } catch { /* storage blocked: Back goes to the top */ }
+}
+
+/** Makes the entry on screen the current one. Returns where the user left it; 0 for a new one. */
+function enterPlace() {
+    entry = history.state?.entry ?? null;
+    if (entry) return places().get(entry) ?? 0;
+    entry = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    updateState({ entry });
+    return 0;
+}
+
+/** Scrolls to top as soon as the page is long enough, unless the user starts to scroll. */
+function returnTo(top, signal) {
+    const life = new AbortController();
+    const stop = () => { observer.disconnect(); clearTimeout(timer); life.abort(); };
+    const attempt = () => {
+        window.scrollTo({ top, behavior: 'instant' });
+        if (Math.abs(window.scrollY - top) < 2) stop();
+    };
+    const observer = new ResizeObserver(attempt);
+    const timer = setTimeout(stop, RESTORE_MS);
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(type, stop, { passive: true, signal: life.signal });
+    signal.addEventListener('abort', stop, { once: true });
+    observer.observe(document.body);
+}
+
+/** Remembers something about this visit to a screen, for when the user comes back to it: read history.state in mount(). */
+export function updateState(changes) {
+    history.replaceState({ ...history.state, ...changes }, '');
+}
+
 /** Changes the query of the current route without re-mounting the view (for filters). */
 export function replaceQuery(entries) {
     const { name, params, query } = parseHash(location.hash);
@@ -40,17 +91,43 @@ export function replaceQuery(entries) {
         if (value === null || value === undefined || value === '') query.delete(key); else query.set(key, value);
     }
     const text = query.toString();
-    history.replaceState(null, '', `#/${[name, ...params.map(encodeURIComponent)].filter(Boolean).join('/')}${text ? `?${text}` : ''}`);
+    history.replaceState(history.state, '', `#/${[name, ...params.map(encodeURIComponent)].filter(Boolean).join('/')}${text ? `?${text}` : ''}`);
 }
 
 export function go(path) {
     location.hash = path.startsWith('#') ? path : `#${path}`;
 }
 
+/**
+ * Loads a view. After a deploy, a new view can need newer shared modules than the ones this tab holds, and
+ * only a reload replaces those, so the page is reloaded once.
+ */
+async function loadView(name) {
+    const flag = `deadlock_reloaded_${name}`;
+    try {
+        const view = await ROUTES[name].load();
+        try { sessionStorage.removeItem(flag); } catch { /* never set */ }
+        return view;
+    } catch (error) {
+        if (!navigator.onLine) throw error;
+        try {
+            if (!sessionStorage.getItem(flag)) {
+                sessionStorage.setItem(flag, '1');
+                location.reload();
+                return await new Promise(() => {});
+            }
+        } catch { /* storage blocked: without the flag this could reload forever */ }
+        throw Object.assign(error, { needsReload: true });
+    }
+}
+
 export function startRouter(root, { onRoute, onError }) {
     let current = null;
+    history.scrollRestoration = 'manual';
 
     async function render() {
+        leavePlace();
+        const top = enterPlace();
         current?.controller.abort();
         try { current?.cleanup?.(); } catch (error) { console.error(error); }
         const controller = new AbortController();
@@ -62,23 +139,25 @@ export function startRouter(root, { onRoute, onError }) {
         const ctx = { params, query, signal: controller.signal };
         onRoute({ name, tab: route.tab });
         try {
-            const view = await route.load();
+            const view = await loadView(name);
             if (controller.signal.aborted) return;
             const title = typeof view.title === 'function' ? view.title(ctx) : view.title;
-            document.title = title ? `${title} · Deadlock.chat` : 'Deadlock.chat';
+            document.title = title ? `${title} · Deadlock Stats` : 'Deadlock Stats';
             const outlet = document.createElement('div');
             outlet.className = 'view';
             root.replaceChildren(outlet);
             window.scrollTo(0, 0);
+            if (top) returnTo(top, controller.signal);
             const cleanup = await view.mount(outlet, ctx);
             if (controller.signal.aborted) cleanup?.(); else mine.cleanup = cleanup;
         } catch (error) {
             if (controller.signal.aborted) return;
             console.error(error);
-            onError(root, error, render);
+            onError(root, error, error.needsReload ? () => location.reload() : render);
         }
     }
 
     window.addEventListener('hashchange', render);
+    window.addEventListener('pagehide', leavePlace);
     render();
 }

@@ -3,13 +3,14 @@
  * while the app is open.
  *
  * Events (subscribe with onPlayers): { type: 'changed' } when the list changes,
- * { type: 'matches', player, fresh } when a sync finds new matches.
+ * { type: 'matches', player, fresh } when a sync finds new matches, and
+ * { type: 'synced', player } when a player's matches are saved for the first time.
  */
 import { getHistory, getProfiles } from './deadlock.js';
 import { store } from './store.js';
 import { ApiError } from './http.js';
-import { load, minutes } from './sync.js';
-import { parseQuery, toAccountId } from '../lib/steam-id.js';
+import { load, minutes, noteSync } from './sync.js';
+import { parseOldQuery, toAccountId } from '../lib/steam-id.js';
 
 const KEY = 'deadlock_players_v2';
 const LEGACY_KEY = 'deadlock_saved_profiles';
@@ -18,13 +19,14 @@ export const LIMIT = 24;
 const REFRESH_MS = minutes(5);
 
 // Shown to first-time visitors, as before. Vanity URLs are stored as resolved ids.
+// sample: nobody chose these, so they make room when a share link brings more players than fit.
 const DEFAULTS = [
     ['76561198148166542', 'M Vestappen'],
     ['76561198116037140', 'Anthony Bourdain Swag'],
     ['76561199836706201', 'Frog'],
     ['76561198043706926', 'Pepto-Bismol'],
     ['76561199866750761', 'Bat']
-].map(([id, label]) => ({ accountId: toAccountId(id), label, avatar: '' }));
+].map(([id, label]) => ({ accountId: toAccountId(id), label, avatar: '', sample: true }));
 const LEGACY_VANITY = { thedolanizor: '76561198116037140', fisting_300_bucks: '76561198043706926' };
 
 const events = new EventTarget();
@@ -56,32 +58,34 @@ export async function resolveVanity(vanity) {
     return data;
 }
 
+/** The old site's list: [{ label, accountId }], or { label, vanity } for a custom URL that has to be looked up. */
+function oldPlayers() {
+    const legacy = read(LEGACY_KEY);
+    return (Array.isArray(legacy) ? legacy : []).map((profile) => {
+        const { accountId, vanity } = parseOldQuery(profile?.query);
+        const known = LEGACY_VANITY[vanity?.toLowerCase()];
+        return { label: String(profile?.name ?? '').slice(0, 60), ...(known ? { accountId: toAccountId(known) } : { accountId, vanity }) };
+    }).filter((p) => p.accountId || p.vanity);
+}
+
 /** Moves the old name + URL list over to account ids. Old data is left in place. */
 function migrate() {
-    const legacy = read(LEGACY_KEY);
-    if (!Array.isArray(legacy) || !legacy.length) return DEFAULTS;
-    const players = [];
-    for (const profile of legacy) {
-        const parsed = parseQuery(profile?.query);
-        const resolved = parsed.type === 'vanity' ? LEGACY_VANITY[parsed.vanity.toLowerCase()] : null;
-        const accountId = parsed.accountId ?? (resolved ? toAccountId(resolved) : null);
-        if (accountId && !players.some((p) => p.accountId === accountId)) {
-            players.push({ accountId, label: String(profile.name ?? '').slice(0, 60), avatar: '' });
-        }
-    }
-    return players.length ? players : DEFAULTS;
+    const old = oldPlayers();
+    if (!old.length) return DEFAULTS;
+    const ids = new Set();
+    return old.filter((p) => p.accountId && !ids.has(p.accountId) && ids.add(p.accountId)).map(({ accountId, label }) => ({ accountId, label, avatar: '' }));
 }
 
 /** Custom URLs in the old list need the server to look them up; done once, in the background. */
 async function migrateVanityUrls() {
     if (localStorage.getItem(MIGRATED_KEY)) return;
-    const legacy = read(LEGACY_KEY);
-    for (const profile of Array.isArray(legacy) ? legacy : []) {
-        const parsed = parseQuery(profile?.query);
-        if (parsed.type !== 'vanity' || LEGACY_VANITY[parsed.vanity.toLowerCase()]) continue;
-        const accountId = await resolveVanity(parsed.vanity);
-        if (accountId && !isSaved(accountId)) savePlayer({ accountId, label: profile.name });
+    const waiting = oldPlayers().filter((p) => p.vanity);
+    for (const { vanity, label } of waiting) {
+        const accountId = await resolveVanity(vanity);
+        if (accountId && !isSaved(accountId)) savePlayer({ accountId, label }, LIMIT);
     }
+    // None of the old entries led to a player, so this is like a first visit.
+    if (waiting.length && !savedPlayers().length) { write(DEFAULTS); emit({ type: 'changed' }, true); }
     localStorage.setItem(MIGRATED_KEY, '1');
 }
 
@@ -124,34 +128,50 @@ export function shareLink() {
     return `${location.origin}${location.pathname}#/import?p=${ids}`;
 }
 
-/** Reads a share link's code: { total, fresh: ids not saved here yet }. */
+/**
+ * Reads a share link's code.
+ * Returns { total, fresh: ids not saved here yet, room: how many of those fit }. Players the visitor
+ * saved keep their places; only the sample players of a first visit make room.
+ */
 export function playersInCode(code) {
     const ids = [...new Set(String(code ?? '').split('.').filter((part) => /^[0-9a-z]{1,7}$/.test(part)).map((part) => parseInt(part, 36)))]
         .filter((id) => id > 0 && id <= 0xffffffff)
         .slice(0, LIMIT);
-    return { total: ids.length, fresh: ids.filter((id) => !isSaved(id)) };
+    const saved = savedPlayers();
+    const fresh = ids.filter((id) => !saved.some((p) => p.accountId === id));
+    const free = Math.max(0, LIMIT - saved.filter((p) => !p.sample).length);
+    return { total: ids.length, fresh, room: Math.min(fresh.length, free) };
 }
 
-/** Adds the players in a share link. Returns how many were new. */
+/** Adds the players in a share link, as many as fit. Returns { added, left }: how many were added and left out. */
 export async function importPlayers(code) {
-    const ids = playersInCode(code).fresh;
-    if (!ids.length) return 0;
     let profiles = [];
-    try { profiles = (await getProfiles(ids)).data; } catch { /* names fill in later */ }
-    const added = ids.map((accountId) => {
+    try { profiles = (await getProfiles(playersInCode(code).fresh)).data; } catch { /* names fill in later */ }
+    // Read after the request, because the list can have changed in the meantime.
+    const { fresh, room } = playersInCode(code);
+    const added = fresh.slice(0, room).map((accountId) => {
         const profile = profiles.find((p) => p.accountId === accountId);
         return { accountId, label: profile?.name ?? `Player ${accountId}`, avatar: profile?.avatar ?? '' };
     });
-    write([...added, ...savedPlayers()]);
-    emit({ type: 'changed' }, true);
-    return added.length;
+    const saved = savedPlayers();
+    let excess = saved.length + added.length - LIMIT;
+    const kept = saved.toReversed().filter((p) => !(p.sample && excess-- > 0)).toReversed();
+    if (added.length) {
+        write([...added, ...kept]);
+        emit({ type: 'changed' }, true);
+    }
+    return { added: added.length, left: fresh.length - added.length };
 }
 
 /** Syncs one player's history and reports matches that were not saved before. */
 export async function syncPlayer(player, { force = false } = {}) {
     const before = (await store.get(`history:${player.accountId}`))?.data;
-    const result = await getHistory(player.accountId, { force, ttl: force ? 0 : REFRESH_MS, onUpdate: (next) => compare(player, before, next.data) });
-    if (!result.stale) compare(player, before, result.data);
+    // A minute less than the interval: data saved just after the last round would otherwise still count as fresh.
+    const result = await getHistory(player.accountId, { force, ttl: force ? 0 : REFRESH_MS - minutes(1), onUpdate: (next) => compare(player, before, next.data) });
+    if (!result.stale) {
+        noteSync(result.at);
+        if (before) compare(player, before, result.data); else emit({ type: 'synced', player });
+    }
     return result;
 }
 
@@ -179,15 +199,20 @@ export async function refreshProfiles(options = {}) {
     apply(await getProfiles(players.map((p) => p.accountId), { ...options, onUpdate: apply }));
 }
 
-/** Syncs every saved player, two at a time. */
+/** Syncs every saved player, two at a time. Returns { synced, failed, error }: how many worked, and why the others did not. */
 export async function syncAll({ force = false } = {}) {
     const queue = [...savedPlayers()];
+    const result = { synced: 0, failed: 0, error: null };
     const worker = async () => {
         while (queue.length) {
-            try { await syncPlayer(queue.shift(), { force }); } catch { /* the status pill reports it */ }
+            let error;
+            // With saved data to fall back on, a failed sync resolves and carries the error.
+            try { ({ error } = await syncPlayer(queue.shift(), { force })); } catch (problem) { error = problem; }
+            if (error) { result.failed += 1; result.error = error; } else result.synced += 1;
         }
     };
     await Promise.all([worker(), worker()]);
+    return result;
 }
 
 /**

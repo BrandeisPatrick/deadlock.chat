@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clock, compact, esc, html, plural, points, safeUrl, signed, timeAgo } from '../../public/js/lib/format.js';
-import { parseQuery, toAccountId, toSteamId64 } from '../../public/js/lib/steam-id.js';
+import { parseOldQuery, parseQuery, toAccountId, toSteamId64 } from '../../public/js/lib/steam-id.js';
 import { normalizeHistory, streak, summarize, byHero } from '../../public/js/lib/history.js';
 import { counterRows, createDraftModel, expectedAgainst, heroRates, PRIOR_MATCHES, shrink, synergyRows } from '../../public/js/lib/stats.js';
 import { abilityText } from '../../public/js/lib/slim.js';
@@ -64,6 +64,24 @@ test('history: wins, order, duplicates, summary', () => {
     assert.equal(byHero(matches)[0].matches, 3);
     assert.ok(Number.isNaN(summarize([]).winRate));
     assert.deepEqual(normalizeHistory({ error: 'x' }), []);
+});
+
+test('history: a match that was not scored is neither a win nor a loss', () => {
+    const matches = normalizeHistory([row(4, 0, 0), row(3, 0, 1, { player_match_outcome: 5, player_deaths: 8 }), row(2, 0, 0), row(1, 0, 1)]);
+    const summary = summarize(matches);
+    assert.deepEqual([summary.matches, summary.scored, summary.wins, summary.losses, summary.winRate], [4, 3, 2, 1, 2 / 3]);
+    assert.equal(summary.streak, 2);
+    assert.equal(summary.kda, 40 / 14, 'its kills and deaths still count');
+    assert.ok(Number.isNaN(summarize([matches[1]]).winRate));
+    assert.equal(streak([matches[1]]), 0);
+});
+
+test('searches saved by the old site are read by its own rules', () => {
+    assert.deepEqual(parseOldQuery('155771412'), { accountId: 155771412 });
+    assert.deepEqual(parseOldQuery(' 76561198116037140 '), { accountId: 155771412 });
+    assert.deepEqual(parseOldQuery('https://steamcommunity.com/id/gabe/'), { vanity: 'gabe' });
+    assert.deepEqual(parseOldQuery('some_name-1'), { vanity: 'some_name-1' });
+    for (const nothing of ['', null, 'two words', '9999999999']) assert.deepEqual(parseOldQuery(nothing), {});
 });
 
 const heroStats = [{ hero_id: 1, wins: 55000, matches: 100000 }, { hero_id: 2, wins: 50000, matches: 100000 }, { hero_id: 3, wins: 45000, matches: 100000 }, { hero_id: 9, wins: 3, matches: 5 }];

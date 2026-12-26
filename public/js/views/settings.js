@@ -166,14 +166,15 @@ export async function mount(root, { query, signal }) {
         if (problem?.kind === 'key') return refuse(problem.message);
 
         const before = aiConfig();
-        const keepModel = before?.provider === provider && found.some((m) => m.id === before.model);
+        const model = before?.provider === provider ? before.model : defaultModel(provider, found);
         models = found;
-        saveAiConfig({ provider, key, model: keepModel ? before.model : defaultModel(provider, found) }, remember);
+        saveAiConfig({ provider, key, model }, remember);
         drawCurrent();
         drawForm();
         offerReload(true);
         if (problem) tell(`Key saved, but there is a problem. ${reason(problem)}`, 'bad');
-        else tell(`${name} accepted the key. ${plural(found.length, 'model')} to choose from.`, 'good');
+        else if (found.some((m) => m.id === model)) tell(`${name} accepted the key. ${plural(found.length, 'model')} to choose from.`, 'good');
+        else tell(`${name} accepted the key. ${modelLabel(model)} is not in its list of models, so pick another one if a review fails.`, 'good');
         (back ? $('a.btn-primary', current) : $('[data-model]', current)).focus({ preventScroll: true });
     }
 

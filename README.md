@@ -1,4 +1,4 @@
-# Deadlock.chat
+# Deadlock Stats
 
 **Player search, match breakdowns, hero matchups and AI match reviews for Deadlock.**
 
@@ -10,14 +10,14 @@ Live site: [batlock.vercel.app](https://batlock.vercel.app)
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns**: scoreboard, lanes, soul lead, objectives, items, who killed whom, and how even the match looked beforehand. Everything exports as JSON.
 - **AI match review** with your own API key (Anthropic, OpenAI, Google Gemini or OpenRouter), or with one the site provides.
-- **Matchups**: who counters whom, best partners, head-to-head numbers and items that do better against a given hero.
+- **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
 - **Sync**: saved players refresh in the background, open pages stay available offline, and a link moves your players to another device.
 
 ## Getting started
 
-Needs Node.js 22 or newer. There is no build step: the browser runs the files in `public/` as they are.
+Needs Node.js 22 or newer. There is nothing to compile: the browser runs the files in `public/` as they are.
 
 ```bash
 git clone https://github.com/BrandeisPatrick/deadlock.chat.git
@@ -31,7 +31,7 @@ npm run dev        # http://localhost:5173, with the same headers and functions 
 | `npm run dev` | Local server for `public/` and `api/`, using the headers in `vercel.json` |
 | `npm test` | Unit tests |
 | `npm run gather` | Refreshes the hero, ability, item and rank snapshots in `public/data/` |
-| `npm run build` | Runs `gather`; Vercel does this on every deploy. If the API is down, the committed snapshot is used |
+| `npm run build` | Runs `gather` and gives the service worker a new version, so that offline copies update; Vercel does this on every deploy. If the API is down, the committed snapshot is used |
 
 ### Environment variables
 
@@ -63,7 +63,7 @@ public/
   js/ai/                  AI providers, prompt and review panel
   js/views/               One module per screen, loaded on demand
   styles/                 app.css and one file per view
-scripts/                  Dev server and data gathering
+scripts/                  Dev server, data gathering and version stamp
 tests/unit/               node --test
 ```
 

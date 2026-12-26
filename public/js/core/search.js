@@ -69,7 +69,7 @@ function optionRow(option, id) {
     return html`<a class="search-option" role="option" id="${id}" href="${option.href}" tabindex="-1" aria-selected="false">
         ${player ? avatar(player.avatar, shownName(player.name, player.accountId)) : html`<span class="avatar">${icon('match')}</span>`}
         <span class="search-text">
-            <span class="search-name"><strong class="truncate"><bdi>${player ? shownName(player.name, player.accountId) : `Match ${option.matchId}`}</bdi></strong>${player ? html`<span data-rank="${player.accountId}"></span>` : ''}</span>
+            <span class="search-name"><strong class="truncate">${player ? shownName(player.name, player.accountId) : `Match ${option.matchId}`}</strong>${player ? html`<span data-rank="${player.accountId}"></span>` : ''}</span>
             ${player ? (option.meta ? html`<span class="search-meta truncate">${option.meta}</span>` : '') : html`<span class="search-meta">Open the match breakdown</span>`}
         </span>
     </a>`;
@@ -178,24 +178,32 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     async function fillRanks(options, current) {
         const ids = options.filter((option) => option.player).map((option) => option.player.accountId);
         if (!ids.length) return;
-        const { data } = await getRanks(ids, { signal });
-        if (!current()) return;
-        data.forEach(({ accountId, badge }) => {
-            const slot = $(`[data-rank="${accountId}"]`, list);
-            if (slot) render(slot, rankTag(badge));
-        });
+        const fill = ({ data }) => {
+            if (!current()) return;
+            data.forEach(({ accountId, badge }) => {
+                const slot = $(`[data-rank="${accountId}"]`, list);
+                if (slot) render(slot, rankTag(badge));
+            });
+        };
+        fill(await getRanks(ids, { signal, onUpdate: fill }));
     }
 
     async function findNames(name, fixed, current) {
-        const { data } = await searchPlayers(name, { limit: RESULTS, signal });
-        if (!current()) return;
-        const offered = new Set(fixed.map((option) => option.player?.accountId));
-        const options = [...fixed, ...data.filter((player) => !offered.has(player.accountId)).map((player) => playerOption(player))];
-        const found = options.length - fixed.length;
-        const status = found === RESULTS ? `First ${RESULTS} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '';
-        if (options.length) show({ kind: 'names', options, status });
-        else show({ note: noteBox(html`No player found for <bdi>${name}</bdi>`, 'Check the spelling, or paste a link to the Steam profile instead.') });
-        fillRanks(options, current).catch(() => { /* the stand-in ranks stay */ });
+        let drawn = '';
+        const draw = ({ data }) => {
+            // A refresh in the background usually brings the same players, and then nothing should move.
+            const next = JSON.stringify(data);
+            if (!current() || next === drawn) return;
+            drawn = next;
+            const offered = new Set(fixed.map((option) => option.player?.accountId));
+            const options = [...fixed, ...data.filter((player) => !offered.has(player.accountId)).map((player) => playerOption(player))];
+            const found = options.length - fixed.length;
+            const status = found === RESULTS ? `First ${RESULTS} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '';
+            if (options.length) show({ kind: 'names', options, status });
+            else show({ note: noteBox(html`No player found for <bdi>${name}</bdi>`, 'Check the spelling, or paste a link to the Steam profile instead.') });
+            fillRanks(options, current).catch(() => { /* the stand-in ranks stay */ });
+        };
+        draw(await searchPlayers(name, { limit: RESULTS, signal, onUpdate: draw }));
     }
 
     /** Offers one account at once and adds its name and picture when they arrive. */
@@ -206,14 +214,17 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
             return options;
         };
         let options = draw({}, 'Looking up the name');
-        try {
-            const profile = (await getProfiles([accountId], { signal })).data[0];
-            if (!current()) return options;
+        const name = ({ data: [profile] }) => {
+            if (!current()) return;
             options = draw(profile ?? {}, profile ? `Account ID ${accountId}` : 'No Steam profile on record for this ID');
+            fillRanks(options, current).catch(() => {});
+        };
+        try {
+            // Not updated later when more results follow: they are on screen by then.
+            name(await getProfiles([accountId], { signal, onUpdate: before.length ? undefined : name }));
         } catch {
             if (current()) options = draw({}, `Account ID ${accountId}`);
         }
-        if (current()) fillRanks(options, current).catch(() => {});
         return options;
     }
 
@@ -292,6 +303,8 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
 
     /** Resets the box, for screens that stay open after a choice. */
     function finish() {
+        turn += 1;
+        later.cancel();
         input.value = '';
         clear.hidden = true;
         shown = { kind: 'recent', options: [] };

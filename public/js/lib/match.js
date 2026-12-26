@@ -20,12 +20,12 @@ export const OBJECTIVE_NAMES = {
 };
 
 // Valve's EGoldSource: 1 players, 2 lane creeps, 3 neutrals, 4 bosses, 5 treasure, 6 assists, 12 breakables.
-const INCOME = { 1: 'kills', 2: 'lane', 3: 'jungle', 4: 'objectives', 5: 'crates', 6: 'kills', 12: 'crates' };
+const INCOME = { 1: 'kills', 2: 'lane', 3: 'jungle', 4: 'objectives', 5: 'urn', 6: 'kills', 12: 'crates' };
 
 function normalizePlayer(p) {
     const stats = p.stats ?? [];
     const last = stats.at(-1) ?? {};
-    const income = { kills: 0, lane: 0, jungle: 0, objectives: 0, crates: 0, other: 0 };
+    const income = { kills: 0, lane: 0, jungle: 0, objectives: 0, urn: 0, crates: 0, other: 0 };
     for (const source of last.gold_sources ?? []) {
         income[INCOME[source.source] ?? 'other'] += (source.gold ?? 0) + (source.gold_orbs ?? 0);
     }
@@ -166,12 +166,13 @@ export function teamFights(match) {
     return fights;
 }
 
-/** Shop items a player bought, without components used up by a later item and seasonal extras. */
-export function builtItems(player, itemOf) {
-    return player.purchases
-        .map((purchase) => ({ ...purchase, item: itemOf(purchase.id) }))
-        .filter((p) => p.item?.shopable && !p.component);
-}
+/** Shop items a player bought, without seasonal extras. */
+const shopItems = (player, itemOf) => player.purchases.map((purchase) => ({ ...purchase, item: itemOf(purchase.id) })).filter((p) => p.item?.shopable);
+
+/** The ones that were kept or sold. */
+export const builtItems = (player, itemOf) => shopItems(player, itemOf).filter((p) => !p.component);
+/** The ones used up by a bigger item bought later. */
+export const componentItems = (player, itemOf) => shopItems(player, itemOf).filter((p) => p.component);
 
 /** Order in which abilities were unlocked and upgraded: [{ id, at, upgrade }]. */
 export function abilityOrder(player, hero) {

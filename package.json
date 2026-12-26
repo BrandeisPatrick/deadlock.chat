@@ -8,7 +8,7 @@
     "dev": "node scripts/dev-server.mjs",
     "gather": "node scripts/gather-data.mjs",
     "test": "node --test \"tests/unit/*.test.mjs\"",
-    "build": "npm run gather",
+    "build": "npm run gather && node scripts/stamp-version.mjs",
     "build-css": "tailwindcss -i ./src/input.css -o ./styles.css --watch",
     "build-css-prod": "tailwindcss -i ./src/input.css -o ./styles.css --minify"
   },

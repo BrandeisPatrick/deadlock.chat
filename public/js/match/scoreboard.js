@@ -34,7 +34,7 @@ function tags(p, wide) {
 function rankCell(p, steps) {
     if (p.rank) return rankTag(p.rank.badge);
     if (isPrivate(p)) return html`<span class="rank">Private</span>`;
-    return steps.ranks === 'done' ? rankTag(null) : html`<span class="rank" aria-label="${steps.ranks === 'pending' ? 'Loading' : 'Unknown'}">–</span>`;
+    return p.rankKnown ? rankTag(null) : html`<span class="rank">${steps.ranks === 'pending' ? 'Loading' : 'Unknown'}</span>`;
 }
 
 function phoneRow(p, view) {

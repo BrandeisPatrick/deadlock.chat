@@ -47,6 +47,20 @@ export function parseQuery(input) {
     return { type: 'name', name: text };
 }
 
+/**
+ * Reads what the previous version of the site saved: whatever was typed into its search box. There, 8 to 10
+ * digits meant an account id, and any other word a custom URL.
+ * Returns { accountId }, { vanity }, or {} when it was neither.
+ */
+export function parseOldQuery(input) {
+    const parsed = parseQuery(input);
+    if (parsed.type === 'account') return { accountId: parsed.accountId };
+    if (parsed.type === 'vanity') return { vanity: parsed.vanity };
+    const text = String(input ?? '').trim();
+    if (/^\d{8,10}$/.test(text)) return isAccountId(Number(text)) ? { accountId: Number(text) } : {};
+    return /^[A-Za-z0-9_-]{2,64}$/.test(text) ? { vanity: text } : {};
+}
+
 function decodeSafe(value) {
     try { return decodeURIComponent(value); } catch { return value; }
 }

@@ -5,7 +5,8 @@
 
 const DB_NAME = 'deadlock-chat';
 const STORE = 'kv';
-const MAX_AGE_MS = 21 * 24 * 60 * 60 * 1000;
+/** Twice the longest time-to-live (30 days), so whatever was opened in the last month is still here. */
+const MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
 /** AI reviews cannot be downloaded again and cost the user money, so only remove() deletes them. */
 const isKept = (key) => String(key).startsWith('ai:');
 
@@ -55,12 +56,12 @@ function deleteWhere(matches) {
 }
 
 export const store = {
-    /** Returns { data, at } or undefined. */
-    async get(key) {
-        if (memory.has(key)) return memory.get(key);
+    /** Returns { data, at } or undefined. shared: read what other tabs saved, not this tab's copy. */
+    async get(key, { shared = false } = {}) {
+        if (memory.has(key) && !shared) return memory.get(key);
         const record = await run('readonly', (s) => s.get(key));
         if (record) memory.set(key, record);
-        return record;
+        return record ?? memory.get(key);
     },
     async set(key, data, at = Date.now()) {
         const record = { data, at };
@@ -82,7 +83,7 @@ export const store = {
         [...memory.keys()].filter(isKept).forEach((key) => memory.delete(key));
         await deleteWhere((record, key) => isKept(key));
     },
-    /** Drops records that have not been refreshed for three weeks. */
+    /** Drops records that have not been downloaded again for two months. */
     async prune(now = Date.now()) {
         await deleteWhere((record, key) => !isKept(key) && now - (record?.at ?? 0) > MAX_AGE_MS);
     }

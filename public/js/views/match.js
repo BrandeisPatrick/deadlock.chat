@@ -4,7 +4,7 @@ import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { gatherMatch, GATHER_STEPS } from '../core/gather.js';
 import { savedPlayers } from '../core/players.js';
-import { go, replaceQuery } from '../core/router.js';
+import { go, replaceQuery, updateState } from '../core/router.js';
 import { headline, isBrawl, withFocus } from '../match/words.js';
 import { patch } from '../match/patch.js';
 import { mountLeadChart } from '../match/lead-chart.js';
@@ -65,9 +65,11 @@ function bindIdForm(root) {
 
 function showMatch(root, matchId, query, signal) {
     const saved = new Map(savedPlayers().map((p) => [p.accountId, p.label]));
+    // Kept for the way back from a player or a matchup.
+    const { open, team = null, killers = null } = history.state ?? {};
     const state = {
         match: null, dossier: null, steps: {}, focusId: Number(query.get('focus')) || null,
-        open: new Set(), team: null, killers: null, sort: { key: 'souls', dir: 'descending' }
+        open: new Set(open), team, killers, sort: { key: 'souls', dir: 'descending' }
     };
     let complete;
     let review;
@@ -126,7 +128,7 @@ function showMatch(root, matchId, query, signal) {
             const { mountAiPanel } = await import('../ai/panel.js');
             if (mine.signal.aborted) return;
             await mountAiPanel(container, {
-                matchId, accountId, signal: mine.signal,
+                matchId, accountId, brawl: isBrawl(state.dossier), signal: mine.signal,
                 getDossier: async () => withFocus(await complete, accountId)
             });
         } catch (error) {
@@ -205,18 +207,22 @@ function showMatch(root, matchId, query, signal) {
         state.team = null;
         state.killers = null;
         replaceQuery({ focus: accountId });
-        draw();
+        change();
         mountReview();
         window.scrollTo(0, 0);
         $('h1', root).focus({ preventScroll: true });
     }
 
-    const toggle = (slot) => { if (!state.open.delete(slot)) state.open.add(slot); draw(); };
+    function change() {
+        updateState({ open: [...state.open], team: state.team, killers: state.killers });
+        draw();
+    }
+    const toggle = (slot) => { if (!state.open.delete(slot)) state.open.add(slot); change(); };
 
     on(root, 'click', '[data-focus]', (event, button) => setFocus(Number(button.dataset.focus) || null));
     on(root, 'click', '[data-open]', (event, row) => toggle(Number(row.dataset.open)));
-    on(root, 'click', '[data-seg="team"]', (event, button) => { state.team = Number(button.dataset.value); draw(); });
-    on(root, 'click', '[data-seg="killers"]', (event, button) => { state.killers = Number(button.dataset.value); draw(); });
+    on(root, 'click', '[data-seg="team"]', (event, button) => { state.team = Number(button.dataset.value); change(); });
+    on(root, 'click', '[data-seg="killers"]', (event, button) => { state.killers = Number(button.dataset.value); change(); });
     on(root, 'click', '[data-sort]', (event, button) => {
         const { sort: key } = button.dataset;
         if (!isSortKey(key)) return;

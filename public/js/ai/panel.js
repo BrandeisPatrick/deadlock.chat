@@ -22,6 +22,11 @@ const QUESTIONS = {
     player: ['What should I have bought against this team?', 'How should I have played my lane?', 'Which of my deaths cost the most?'],
     team: ['Which fight decided the match?', 'Who had the hardest lane, and why?', 'Which objectives were lost too cheaply?']
 };
+/** Street Brawl has no lanes, and its record does not say which objectives were really taken. */
+const BRAWL_QUESTIONS = {
+    player: ['What should I have bought against this team?', 'Which enemy was my hardest matchup?', 'Which of my deaths cost the most?'],
+    team: ['Which fight decided the match?', 'Who had the hardest matchup, and why?', 'Which item choices made the difference?']
+};
 const ANSWER_STYLE = 'Answer from the match record in under 150 words. Start with the answer. No headings.';
 
 const mounted = new WeakMap();
@@ -52,10 +57,11 @@ const note = (usage) => html`<p class="muted small">Written by AI. It can be wro
  * @param {HTMLElement} container the panel fills it; mounting again on the same element replaces the panel
  * @param {object} options
  *   matchId, accountId   accountId: the player to coach, or null to review the whole match
+ *   brawl                whether this is a Street Brawl match
  *   getDossier           () => dossier or a promise of it (core/gather.js)
  *   signal               AbortSignal of the view; stops requests and timers
  */
-export async function mountAiPanel(container, { matchId, accountId = null, getDossier, signal }) {
+export async function mountAiPanel(container, { matchId, accountId = null, brawl = false, getDossier, signal }) {
     mounted.get(container)?.abort();
     const life = new AbortController();
     mounted.set(container, life);
@@ -159,7 +165,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, getDo
     }
 
     function thread() {
-        const open = QUESTIONS[accountId ? 'player' : 'team'].filter((q) => !review.turns.some((t) => t.question === q));
+        const open = (brawl ? BRAWL_QUESTIONS : QUESTIONS)[accountId ? 'player' : 'team'].filter((q) => !review.turns.some((t) => t.question === q));
         return html`${review.turns.map((turn) => html`<div class="ai-turn"><p class="ai-question">${turn.question}</p>
             ${turn.answer ? html`<div class="ai-text">${markdown(turn.answer)}</div>` : ''}
             ${turn.live ? html`<div class="ai-text" data-live><p class="muted"><span data-phase>Thinking</span> <span class="mono" data-clock>0:00</span></p></div>` : ''}
@@ -168,12 +174,16 @@ export async function mountAiPanel(container, { matchId, accountId = null, getDo
     }
 
     function drawThread() {
-        render($('[data-thread]', main), thread());
+        const box = $('[data-thread]', main);
+        const focused = box.contains(document.activeElement);
+        render(box, thread());
         // The same button asks and stops, so the focus stays where it is.
         const button = $('[data-form] button', main);
         button.textContent = run ? 'Stop' : 'Ask';
         button.toggleAttribute('data-stop', Boolean(run));
         button.type = run ? 'button' : 'submit';
+        // A suggested question disappears once it is asked.
+        if (focused) button.focus({ preventScroll: true });
         const again = $('[data-run]', main);
         if (again) again.disabled = Boolean(run);
     }
@@ -262,7 +272,7 @@ export async function mountAiPanel(container, { matchId, accountId = null, getDo
         if (!source?.key) return drawDone();
         const { provider, key, model } = source;
         const turn = { question, answer: '', live: true };
-        const answered = review.turns.filter((t) => !t.problem);
+        const answered = review.turns.filter(isAnswered);
         review.turns = [...review.turns.filter((t) => !t.problem || t.question !== question), turn];
         await request({
             begin() { drawThread(); say('Question sent.'); },
@@ -289,19 +299,32 @@ export async function mountAiPanel(container, { matchId, accountId = null, getDo
         });
     }
 
+    const isAnswered = (turn) => Boolean(turn.answer) && !turn.problem && !turn.live;
+
     async function save() {
         const key = `${latestKey}:${review.provider}:${review.model}`;
-        await store.set(key, { ...review, turns: review.turns.filter((t) => !t.problem && !t.live) });
+        // Another tab can have written to the same record since this one read it.
+        const other = (await store.get(key, { shared: true }))?.data;
+        if (other?.finishedAt > review.finishedAt) {
+            toast('Not saved: another tab has a newer review of this match.');
+            return;
+        }
+        const turns = review.turns.filter(isAnswered);
+        const theirs = other?.finishedAt === review.finishedAt ? other.turns.filter((t) => !turns.some((mine) => mine.question === t.question && mine.answer === t.answer)) : [];
+        await store.set(key, { ...review, turns: [...theirs, ...turns] });
         await store.set(latestKey, { key });
     }
 
     /** The review by the model that would write the next one, else the latest by any model. */
     async function savedReview() {
         const own = aiConfig();
-        const exact = own && await store.get(`${latestKey}:${own.provider}:${own.model}`);
-        if (exact) return exact.data;
-        const latest = await store.get(latestKey);
-        return latest ? (await store.get(latest.data.key))?.data ?? null : null;
+        let saved = own && await store.get(`${latestKey}:${own.provider}:${own.model}`);
+        if (!saved) {
+            const latest = await store.get(latestKey);
+            saved = latest && await store.get(latest.data.key);
+        }
+        // A copy, because questions asked here are added to it before they have an answer.
+        return saved ? { ...saved.data, turns: saved.data.turns.filter(isAnswered) } : null;
     }
 
     const listen = (type, selector, handler) => on(container, type, selector, handler, { signal: life.signal });

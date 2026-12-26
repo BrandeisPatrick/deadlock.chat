@@ -4,6 +4,7 @@
  */
 import { getCounters, getHeroStats, getMatch, getPlayersHeroStats, getProfiles, getRanks, getSynergy } from './deadlock.js';
 import { buildDossier, EXPERIENCE_DAYS } from '../lib/dossier.js';
+import { STREET_BRAWL } from '../lib/match.js';
 import { createDraftModel } from '../lib/stats.js';
 
 /** The steps shown while gathering, in order. */
@@ -48,7 +49,7 @@ export async function gatherMatch(matchId, { lookup, focusId = null, onStep, onP
         step('profiles', async () => { parts.profiles = (await getProfiles(ids)).data; }),
         step('ranks', async () => { parts.ranks = (await getRanks(ids)).data; }),
         step('experience', async () => {
-            parts.experience = (await getPlayersHeroStats(ids, match.players.map((p) => p.heroId), { days: EXPERIENCE_DAYS, until: startDay })).data;
+            parts.experience = (await getPlayersHeroStats(ids, match.players.map((p) => p.heroId), { days: EXPERIENCE_DAYS, until: startDay, brawl: match.gameMode === STREET_BRAWL })).data;
         }),
         step('meta', async () => {
             // The averages are useful without the model, so they are kept when only the matchups fail.

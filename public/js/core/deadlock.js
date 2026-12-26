@@ -3,7 +3,7 @@
  * Every function returns { data, at, stale } from the sync engine and accepts
  * { force, onUpdate, signal }. Responses are trimmed before they are saved.
  */
-import { getJson } from './http.js';
+import { getAnswer, getJson } from './http.js';
 import { load, minutes } from './sync.js';
 import { normalizeHistory } from '../lib/history.js';
 import { normalizeMeta } from '../lib/match.js';
@@ -71,7 +71,8 @@ export async function searchPlayers(name, { limit = 10, ...options } = {}) {
         };
         const activePlayers = await run(1);
         return (activePlayers.length ? activePlayers : await run(0)).map(trimProfile);
-    }, { ttl: minutes(60), ...options });
+    // An old "nobody found" says nothing: the player may have shown up since.
+    }, { ttl: minutes(60), trust: (players) => players.length > 0, ...options });
 }
 
 /** Steam profiles for up to 100 account ids, in any order. */
@@ -91,24 +92,35 @@ export function getRanks(accountIds, options = {}) {
 
 /**
  * Full match history, newest first, normalised (see lib/history.js).
- * A forced sync asks the API to refetch from Steam; if that is rate limited, the stored history is used
- * and the result carries refetched: false.
+ *
+ * The browser and the API's CDN both keep an answer for five minutes. The browser's copy is always
+ * skipped, and `at` is the time the CDN got its copy. A forced sync also changes the address every
+ * minute, which gets past the CDN, and asks the API to look at Steam again. The API does that for few
+ * accounts and not often; the result carries refetched: true only when it did.
  */
 export async function getHistory(accountId, options = {}) {
-    const url = apiUrl(`/players/${accountId}/match-history`);
-    let refetched = Boolean(options.force);
-    const result = await load(`history:${accountId}`, async () => {
-        if (options.force) {
-            try { return normalizeHistory(await getJson(`${url}?force_refetch=true`, { attempts: 1 })); } catch { refetched = false; }
-        }
-        return normalizeHistory(await getJson(url));
+    const url = (params) => apiUrl(`/players/${accountId}/match-history`, params);
+    let refetched = false;
+    const result = await load(`history:${accountId}`, async (answer) => {
+        const read = async (params, attempts) => {
+            const { data, headers } = await getAnswer(url(params), { attempts, cache: 'no-store' });
+            answer.ageMs = (Number(headers.get('age')) || 0) * 1000;
+            return { matches: normalizeHistory(data), asked: headers.get('called-steam') === 'true' };
+        };
+        if (!options.force) return (await read()).matches;
+        const t = Math.floor(Date.now() / 60_000);
+        try {
+            const { matches, asked } = await read({ force_refetch: true, t }, 1);
+            refetched = asked;
+            return matches;
+        } catch { return (await read({ t })).matches; }
     }, { ttl: minutes(3), ...options });
     return options.force ? { ...result, refetched } : result;
 }
 
 /** Teammates or opponents met most often. kind: 'mate' | 'enemy'. */
 export function getConnections(accountId, kind, options = {}) {
-    return cached(`/players/${accountId}/${kind}-stats`, { min_matches_played: kind === 'mate' ? 5 : 3 }, {
+    return cached(`/players/${accountId}/${kind}-stats`, { min_matches_played: kind === 'mate' ? 5 : 3, game_mode: 'normal,street_brawl' }, {
         ttl: minutes(60),
         trim: (rows) => rows
             .map((r) => ({ accountId: r[`${kind}_id`], wins: r.wins, matches: r.matches_played }))
@@ -121,13 +133,15 @@ export function getConnections(accountId, kind, options = {}) {
 /**
  * Numbers on specific heroes for several players (one row per player and hero).
  * until: Unix seconds at midnight UTC; only matches before it count.
+ * brawl: count Street Brawl matches instead of Standard ones.
  */
-export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, ...options } = {}) {
+export function getPlayersHeroStats(accountIds, heroIds, { days = 90, until, brawl = false, ...options } = {}) {
     return cached('/players/hero-stats', {
         account_ids: [...accountIds].sort((a, b) => a - b),
         hero_ids: [...new Set(heroIds)].sort((a, b) => a - b),
         min_unix_timestamp: days ? (until ? until - days * DAY_S : daysAgo(days)) : undefined,
-        max_unix_timestamp: until
+        max_unix_timestamp: until,
+        game_mode: brawl ? 'street_brawl' : undefined
     }, { ttl: until ? minutes(7 * 24 * 60) : minutes(60), trim: (rows) => rows.map(({ matches, mvp_rank_counts, ...row }) => row), ...options });
 }
 

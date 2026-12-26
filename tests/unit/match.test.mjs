@@ -80,7 +80,7 @@ test('dossier works with only the match, and with everything', () => {
     const match = normalizeMeta(rawMatch());
     const bare = buildDossier({ match, lookup });
     assert.equal(bare.players[0].name, 'Player 1000');
-    assert.deepEqual(bare.before, { rank: null, experience: null, draft: null });
+    assert.deepEqual(bare.before, { old: false, rank: null, experience: null, draft: null });
     assert.equal(favourite(bare.before).level, 'unknown');
     assert.equal(bare.players[0].items.length, 1);
 
@@ -137,7 +137,7 @@ test('private accounts have unknown experience and stay out of the averages', ()
     assert.equal(hidden.name, 'Private player');
     assert.deepEqual(dossier.before.experience.known, [5, 6]);
     assert.equal(dossier.before.experience.rate[0], steadyRate(60, 80));
-    assert.match(buildAnalysisPrompt(dossier).user, /hero experience unknown/);
+    assert.match(buildAnalysisPrompt(dossier).user, /Hero experience unknown/);
 
     raw.match_info.players.slice(0, 4).forEach((p) => { p.account_id = 0; });
     assert.equal(buildDossier({ match: normalizeMeta(raw), experience, lookup }).before.experience, null, 'too few known players');
@@ -164,7 +164,60 @@ test('match in words: lanes, timeline and duels', () => {
     const rows = duels(dossier, player);
     assert.equal(rows.length, 6);
     assert.equal(rows.reduce((sum, r) => sum + r.deaths, 0), player.deathLog.length);
-    assert.equal(paperVerdict({ rank: null, experience: null, draft: null }, 0), 'Not enough is known to say which team looked better.');
+    assert.equal(paperVerdict({ old: false, rank: null, experience: null, draft: null }, 0), 'Not enough is known to say which team looked better.');
     assert.equal(withFocus(dossier, 1003).players.filter((p) => p.focus).length, 1);
     assert.equal(withFocus(dossier, 0).focusId, null);
+});
+
+test('ranks on match day count, and numbers of today do not count for old matches', () => {
+    const raw = rawMatch();
+    const played = raw.match_info.start_time * 1000;
+    const ranks = raw.match_info.players.map((p, i) => ({ accountId: p.account_id, badge: i < 6 ? 91 : 71 }));
+    const model = { predict: () => ({ chance: 0.7 }) };
+    const experience = raw.match_info.players.map((p) => ({ account_id: p.account_id, hero_id: p.hero_id, wins: 10, matches_played: 20 }));
+    const build = (options) => buildDossier({ match: normalizeMeta(raw), ranks, model, experience, lookup, ...options });
+
+    const recent = build({ now: played + 86_400_000 });
+    assert.equal(recent.before.old, false);
+    assert.deepEqual(recent.before.rank, { steps: [55, 43], known: [6, 6], onDay: false });
+    assert.equal(favourite(recent.before).team, 0);
+
+    const old = build({ now: played + 60 * 86_400_000 });
+    assert.equal(old.before.old, true);
+    assert.equal(favourite(old.before).level, 'unknown', 'only hero experience is left');
+
+    Object.assign(raw.match_info, { average_badge_team0: 63, average_badge_team1: 91 });
+    const onDay = build({ now: played + 60 * 86_400_000 });
+    assert.deepEqual(onDay.before.rank, { steps: [39, 55], onDay: true });
+    assert.equal(favourite(onDay.before).team, 1, 'the ranks of today say the opposite');
+    assert.equal(onDay.teams[0].averageRank, 'Rank 63');
+    const { user } = buildAnalysisPrompt(onDay);
+    assert.match(user, /Average rank on match day: Team 1 Rank 63, Team 2 Rank 91\./);
+    assert.match(user, /more than 30 days old/);
+    assert.match(user, /played on 2026-12-2\d/);
+    assert.match(user, /Rank today, not on match day: Rank 91\./);
+    assert.doesNotMatch(user, /Before the match: rank/);
+});
+
+test('a rank the API leaves out is unknown, not unranked', () => {
+    const match = normalizeMeta(rawMatch());
+    const dossier = buildDossier({ match, ranks: [{ accountId: 1000, badge: 0 }], lookup });
+    assert.deepEqual(dossier.players.slice(0, 2).map((p) => [p.rank, p.rankKnown]), [[null, true], [null, false]]);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.equal(user.match(/not on match day: unranked/g).length, 1);
+    assert.equal(user.match(/not on match day: unknown/g).length, 11);
+});
+
+test('used-up items and Soul Urn souls are kept apart', () => {
+    const raw = rawMatch();
+    raw.match_info.players[0].stats.at(-1).gold_sources.push({ source: 5, gold: 300 });
+    const dossier = withFocus(buildDossier({ match: normalizeMeta(raw), lookup }), 1000);
+    const [player] = dossier.players;
+    assert.equal(player.income.urn, 300);
+    assert.equal(player.income.crates, 0);
+    assert.deepEqual(player.items.map((i) => i.at), [700]);
+    assert.deepEqual(player.components.map((i) => i.at), [90]);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.equal(user.match(/built into the items above: 1:30 /g).length, 1, 'only for the coached player');
+    assert.equal(user.match(/later built into a bigger item/g).length, 1);
 });

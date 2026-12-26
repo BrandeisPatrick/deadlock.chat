@@ -5,17 +5,31 @@ import { savedPlayers, shareLink, syncAll } from './players.js';
 import { store } from './store.js';
 import { plural, timeAgo } from '../lib/format.js';
 
-const LABELS = { syncing: 'Syncing', offline: 'Offline', error: 'Sync failed' };
+const LABELS = { syncing: 'Syncing', offline: 'Offline', limited: 'Sync paused', error: 'Sync failed' };
+const NOTES = {
+    offline: 'You are offline. Saved players sync again when you are back.',
+    limited: 'The Deadlock API is limiting requests right now. Saved players sync again by themselves.',
+    error: 'The last request to the Deadlock API failed. Saved players sync again by themselves.'
+};
 
 function describe({ state, lastSync }) {
-    return LABELS[state] ?? (lastSync ? `Synced ${timeAgo(lastSync)}` : 'Up to date');
+    if (LABELS[state]) return LABELS[state];
+    if (!lastSync) return 'Not synced yet';
+    const ago = timeAgo(lastSync);
+    return `Synced ${ago === 'just now' ? 'now' : ago}`;
+}
+
+function resultText({ synced, failed, error }) {
+    if (!failed) return `${plural(synced, 'player')} synced`;
+    const why = error?.name === 'ApiError' ? ` ${error.message}` : '';
+    return synced ? `${synced} of ${plural(synced + failed, 'player')} synced.${why}` : `Nothing was synced.${why}`;
 }
 
 export function mountSyncPill(button) {
     const update = () => {
         const current = status();
-        button.dataset.state = current.state;
-        $('span', button).textContent = describe(current);
+        button.dataset.state = current.state === 'synced' && !current.lastSync ? 'idle' : current.state;
+        $('span', button).textContent = LABELS[current.state] || current.lastSync ? describe(current) : 'Sync';
     };
     // Short requests should not make the pill flicker.
     let timer;
@@ -28,21 +42,26 @@ function openPanel() {
     const { body } = openSheet('Sync', html`<div data-panel></div>`);
     const panel = $('[data-panel]', body);
     panel.className = 'stack';
+    // The buttons are drawn again on every status change. The focus goes back to the one that had it, as soon as it can be used.
+    let focused = null;
     const draw = () => {
         const current = status();
         const players = savedPlayers().length;
+        if (panel.contains(document.activeElement)) focused = document.activeElement.dataset.key;
         render(panel, html`
-            <dl class="stats">${stat('Status', describe(current))}${stat('Saved players', players)}</dl>
-            <p class="muted small">Saved players refresh every five minutes while the app is open, and when you come back to it. Everything you have opened stays available offline.</p>
-            <button class="btn btn-primary btn-block" type="button" data-sync ${current.state === 'syncing' || !players ? html`disabled` : ''}>${icon('sync')}Sync now</button>
-            <button class="btn btn-block" type="button" data-share ${players ? '' : html`disabled`}>${icon('share')}Send saved players to another device</button>
-            <button class="btn btn-quiet btn-block" type="button" data-clear>${icon('trash')}Clear downloaded data</button>`);
+            <dl class="stats">${stat('Status', html`<span class="stat-words">${describe(current)}</span>`)}${stat('Saved players', players)}</dl>
+            ${NOTES[current.state] ? html`<p>${NOTES[current.state]}</p>` : ''}
+            <p class="muted small">Saved players refresh every five minutes while the app is open, and when you come back to it. What you opened in the last month stays available offline.</p>
+            <button class="btn btn-primary btn-block" type="button" data-key="sync" data-sync ${current.state === 'syncing' || !players ? html`disabled` : ''}>${icon('sync')}Sync now</button>
+            <button class="btn btn-block" type="button" data-key="share" data-share ${players ? '' : html`disabled`}>${icon('share')}Send saved players to another device</button>
+            <button class="btn btn-quiet btn-block" type="button" data-key="clear" data-clear>${icon('trash')}Clear downloaded data</button>`);
+        const button = focused && document.activeElement === document.body ? $(`[data-key="${focused}"]`, panel) : null;
+        if (button && !button.disabled) { button.focus({ preventScroll: true }); focused = null; }
     };
     const stop = onStatus(draw);
     body.closest('dialog').addEventListener('close', stop);
     on(panel, 'click', '[data-sync]', async () => {
-        await syncAll({ force: true });
-        toast(status().state === 'error' ? 'Some players could not be synced' : `${plural(savedPlayers().length, 'player')} synced`);
+        toast(navigator.onLine ? resultText(await syncAll({ force: true })) : 'You are offline');
     });
     on(panel, 'click', '[data-share]', () => shareLinkOrCopy('My Deadlock players', shareLink()));
     on(panel, 'click', '[data-clear]', async () => { await store.clear(); toast('Downloaded data cleared. Saved players and AI reviews are kept.'); draw(); });

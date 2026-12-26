@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev      # public/ + api/ on http://localhost:5173, with the headers from vercel.json (CSP included)
 npm test         # unit tests (node --test, tests/unit)
 npm run gather   # refresh public/data/*.json from the Deadlock API
-npm run build    # = gather; runs on every Vercel deploy and keeps the old snapshot if the API is down
+npm run build    # gather, then scripts/stamp-version.mjs; runs on every Vercel deploy and keeps the old snapshot if the API is down
 ```
 
 There is no bundler and no framework. The browser runs the ES modules in `public/js` as they are.
@@ -31,7 +31,7 @@ Static app in `public/`, hash-routed, deployed on Vercel with three functions in
 
 - **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Steam names and AI output are untrusted, and visitors' AI keys are in web storage.
 - A visitor's AI key goes only to the provider they chose. Never send it to `api/`, a URL or a log.
-- A new external host has to be added to the CSP in `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand.
+- A new external host has to be added to the CSP in `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build writes a version into `sw.js`; do not commit that line.
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.
 
@@ -98,7 +98,8 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
   - Returns `match_info` with overall details and `players` array with performance data
   
 - **GET /v1/players/{playerId}/match-history** - Player match history
-  - Parameters: `limit`, `offset`, `only_stored_history=true` (bypasses rate limits)
+  - Returns the full history. The only parameter is `force_refetch` (strictly rate limited).
+  - Answers are cached for five minutes by the browser and by the CDN. `getHistory()` skips both where it matters and reads the `age` and `called-steam` headers.
 
 ### Player search and rank
 - **GET /v1/players/steam-search?search_query=&limit=&min_matches_played_last_30d=** - Search by Steam display name. Answers 404 when nobody matches.
@@ -113,7 +114,9 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
 ### Things that are easy to get wrong
 - **Timestamps must be aligned to midnight UTC** (`daysAgo()`). Arbitrary ones miss the API's cache and time out with 504. The default window is 30 days.
 - `hero-counter-stats` and `hero-synergy-stats` default to `same_lane_filter=true`. Pass `false` for whole-match numbers.
-- A match was won when `match_result === player_team`.
+- A match was won when `match_result === player_team`. With `player_match_outcome === 5` it was not scored and counts as neither a win nor a loss.
+- Protected accounts are missing from `/v1/players/rank`: their rank is unknown, not "Unranked".
+- `mate-stats`, `enemy-stats` and `hero-stats` count Standard matches only, unless `game_mode` says otherwise.
 - `force_refetch=true` on match history is strictly rate limited. Use it only when the user asks for a sync.
 - Raw matchup win rates mostly show hero strength. `lib/stats.js` compares them with what both heroes' overall win rates predict and shrinks small samples.
 - Raw match metadata is over 1 MB. `lib/match.js` trims it before it is stored.

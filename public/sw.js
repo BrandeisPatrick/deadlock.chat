@@ -4,8 +4,12 @@
  *
  * App files: network first, so a deploy shows up on the next load; the saved copy is used offline.
  * Game images: saved copy first, because their URLs change when their content does.
+ *
+ * The build writes VERSION from the app files (scripts/stamp-version.mjs). A new version makes the
+ * browser install this file again, which saves all app files as one matching set.
  */
-const APP = 'app-v3';
+const VERSION = 'dev';
+const APP = `app-${VERSION}`;
 const IMAGES = 'images-v3';
 const IMAGE_LIMIT = 500;
 const ENTRY = '/js/app.js';
@@ -36,7 +40,7 @@ async function saveModules(cache) {
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(APP);
-        await Promise.all([cache.addAll(SHELL), saveModules(cache)]);
+        await Promise.all([cache.addAll(SHELL.map((path) => new Request(path, { cache: 'no-cache' }))), saveModules(cache)]);
         await self.skipWaiting();
     })());
 });
@@ -49,16 +53,21 @@ self.addEventListener('activate', (event) => {
     })());
 });
 
+/** Saving can fail when the device is full. The answer from the network is still good then. */
+const save = (cache, key, response) => cache.put(key, response).catch(() => {});
+
 async function networkFirst(request) {
     const cache = await caches.open(APP);
-    // All routes live behind the hash, so every page load is the same document.
-    const key = request.mode === 'navigate' ? '/' : request;
+    // All routes live behind the hash, so every page of the app is the same document. Another file
+    // opened in a tab (/manifest.json, for one) is a page load too, and must not be saved in its place.
+    const page = request.mode === 'navigate';
+    const key = page && ['/', '/index.html'].includes(new URL(request.url).pathname) ? '/' : request;
     try {
         const response = await fetch(request);
-        if (response.ok) await cache.put(key, response.clone());
+        if (response.ok) await save(cache, key, response.clone());
         return response;
     } catch (error) {
-        const saved = await cache.match(key);
+        const saved = await cache.match(key) ?? (page ? await cache.match('/') : undefined);
         if (saved) return saved;
         throw error;
     }
@@ -73,7 +82,7 @@ async function imageFirst(request) {
     const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' }).catch(() => null);
     if (!response) return fetch(request);
     if (response.ok) {
-        await cache.put(request.url, response.clone());
+        await save(cache, request.url, response.clone());
         const keys = await cache.keys();
         if (keys.length > IMAGE_LIMIT) await Promise.all(keys.slice(0, keys.length - IMAGE_LIMIT).map((old) => cache.delete(old)));
     }
