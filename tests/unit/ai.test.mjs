@@ -356,11 +356,26 @@ async function call(query, { method = 'GET', headers = {} } = {}) {
 function configure(t, model) {
     delete process.env.ANTHROPIC_BASE_URL;
     process.env.ANTHROPIC_API_KEY = KEY;
+    process.env.SITE_AI_ENABLED = 'true';
     if (model) process.env.ANTHROPIC_MODEL = model;
-    t.after(() => { delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_MODEL; });
+    else delete process.env.ANTHROPIC_MODEL;
+    t.after(() => { delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_MODEL; delete process.env.SITE_AI_ENABLED; });
 }
 
-test('analyze: without a key it says so', async () => {
+test('analyze: a key alone cannot turn on spending', async (t) => {
+    configure(t);
+    const sent = mockServices();
+    delete process.env.SITE_AI_ENABLED;
+    for (const flag of [undefined, 'false', '1']) {
+        if (flag !== undefined) process.env.SITE_AI_ENABLED = flag;
+        assert.deepEqual((await call({ status: '1' })).body, { available: false, model: null });
+        assert.equal((await call({ match_id: '105' })).code, 503);
+    }
+    assert.equal(sent.length, 0);
+});
+
+test('analyze: without a key it says so', async (t) => {
+    configure(t);
     delete process.env.ANTHROPIC_API_KEY;
     const status = await call({ status: '1' });
     assert.deepEqual([status.code, status.body], [200, { available: false, model: null }]);

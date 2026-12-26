@@ -37,9 +37,12 @@ npm run dev        # http://localhost:5173, with the same headers and functions 
 
 All are optional. Set them in Vercel under Settings, Environment Variables.
 
+Site-funded reviews are off by default. First set and verify a monthly spend limit on a dedicated workspace in [Claude Console](https://platform.claude.com/spending/spend-limits). Then add that workspace's key and enable reviews in Vercel's Production environment. Redeploy and check `/api/analyze?status=1`. The switch and the per-instance rate limits do not enforce a monthly budget. Personal keys work independently.
+
 | Variable | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Turns on AI reviews for visitors without their own key. **Set a monthly spend limit for this key in the Claude Console first**: every new match review is paid by you. |
+| `ANTHROPIC_API_KEY` | Server-only key from the capped Claude workspace |
+| `SITE_AI_ENABLED` | Set to `true` to allow the site to pay for reviews using that key. Leave unset to disable spending. |
 | `ANTHROPIC_MODEL` | Claude model for those reviews (default `claude-opus-5-6`) |
 | `STEAM_API_KEY` | Steam profile lookups through `/api/steam-user?steamids=`. Custom Steam URLs resolve without it |
 
@@ -102,7 +105,7 @@ We welcome contributions from the community! Here's how you can help:
 
 ## 📄 License
 
-This project is open source and available under the [MIT License](LICENSE).
+The project's original code is available under the [MIT License](LICENSE). Third-party artwork, game data and dependencies retain their respective rights.
 
 ## 🙏 Acknowledgments
 

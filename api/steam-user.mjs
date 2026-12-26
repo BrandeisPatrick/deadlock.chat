@@ -5,7 +5,7 @@
  *
  * Custom URLs also resolve without STEAM_API_KEY, through Steam's public profile feed.
  */
-import { calculateDeadlockAccountId, getPlayerSummaries, resolveVanityPublic, resolveVanityUrl } from './steam-api.mjs';
+import { calculateDeadlockAccountId, getPlayerSummaries, resolveVanityPublic, resolveVanityUrl } from './_steam-api.mjs';
 
 const VANITY = /^[A-Za-z0-9_-]{2,64}$/;
 const STEAM_IDS = /^\d{17}(,\d{17}){0,99}$/;

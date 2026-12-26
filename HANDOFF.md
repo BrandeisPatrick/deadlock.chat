@@ -1,5 +1,9 @@
 # Handoff
 
+> **Release update, 2026-12-26.** Pat approved shipping and site-funded reviews subject to a monthly limit. The code now uses MIT. Keep site funding off until the Claude workspace limit is verified. Follow the [current setup instructions](README.md#environment-variables). Removing old files or branches and changing the name or domain still need approval.
+>
+> The original handoff below describes the old live site and `main` at `2793baa`. Since then, the four [browser checks](tests/browser/README.md) have passed on Chromium, Firefox and WebKit. Real phones and paid AI responses still need checking.
+
 Written on 2026-12-26 for whoever takes over, person or model. It assumes you know nothing about this project. Everything you need is in this repository; no earlier chat is required.
 
 Contents: [What this is](#what-this-is) · [Where things stand](#where-things-stand) · [Run and test](#run-and-test) · [Not tested](#not-tested) · [First job](#first-job) · [After that](#after-that) · [Decided](#decided) · [Waiting on Pat](#waiting-on-pat) · [Do not](#do-not) · [Known problems](#known-problems) · [Words used here](#words-used-here)
@@ -87,7 +91,8 @@ Environment variables, all optional. They belong in Vercel's settings, never in 
 
 | Name | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Turns on AI reviews that the site pays for |
+| `ANTHROPIC_API_KEY` | Server key from a dedicated Claude workspace with a verified monthly spending limit |
+| `SITE_AI_ENABLED` | Only `true` together with the key enables site-funded reviews |
 | `ANTHROPIC_MODEL` | Another Claude model for those reviews |
 | `STEAM_API_KEY` | Steam profile lookups by ID through `/api/steam-user?steamids=`. The app works without it |
 
@@ -147,14 +152,14 @@ Get the branch ready to ship, without shipping it. None of these steps needs a d
 
 ## Waiting on Pat
 
-1. **Ship it?** Needs a pull request and a merge into `main`. Pat has asked for neither.
+1. **Ship it?** Approved for release through a pull request into `main`.
 2. **Delete the old code?** Asked, not answered. With these files removed from a copy, the home page still worked, also for visitors who come back from the old site; the other screens were not checked that way. 63 files, about 26,000 lines:
    - `public/js/`: `app-shell.js`, `app-init.js`, `app-init-refactored.js`, `player-search.js`, `section-loader.js`, `simple-stats.js`, `item-stats.js`, `item-stats-refactored.js`, `deadlock-api-service.js`, `bigint-utils.js`, and the folders `services/`, `state/`, `components/`, `mobile/`
    - `public/sections/`, `public/styles/sections.css`, `public/config/api-config.js`, `public/hero_mapping/hero-mappings.js`, `src/`, `tailwind.config.js`, `tests/test-*.html`
    - Packages nothing else uses: `chart.js`, `node-fetch`, `@vercel/analytics`, `tailwindcss`, and the two `build-css` scripts
 3. **Name and domain.** The repository is named after `deadlock.chat`, but a domain reseller registered that domain in December 2026 and it no longer leads here.
-4. **Should the site pay for AI reviews?** If yes: first a monthly spend limit in the Claude Console, then `ANTHROPIC_API_KEY` in Vercel. The spend limit is the only hard cap, because the limits in `api/analyze.mjs` count per server instance. Claude Opus 5.6 needs 30-day data retention on the Anthropic account.
-5. **License.** `README.md` says MIT and links to a `LICENSE` file that does not exist. `package.json` says ISC.
+4. **Should the site pay for AI reviews?** Approved with a monthly limit. Verify that limit in Claude Console before setting the server key and enabling reviews. The rate limits in `api/analyze.mjs` count per server instance.
+5. **License.** The [MIT License](LICENSE) now matches the README and `package.json`.
 6. **Two older branches**, not merged and replaced by this one: [claude/focused-dirac-b29f22](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/focused-dirac-b29f22) (2026-11-28, another rebuild) and [claude/mobile-ui-improvements-YlIcT](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/mobile-ui-improvements-YlIcT) (2026-02-28). Keep or delete?
 
 ## Do not

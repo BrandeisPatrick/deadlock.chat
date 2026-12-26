@@ -3,7 +3,8 @@
  *   /api/analyze?status=1                      -> { available, model }
  *   /api/analyze?match_id=1&account_id=2       -> { text, model }   account_id is optional
  *
- * Needs ANTHROPIC_API_KEY; ANTHROPIC_MODEL picks another model.
+ * Set SITE_AI_ENABLED=true only after capping the workspace for ANTHROPIC_API_KEY.
+ * ANTHROPIC_MODEL picks another model.
  *
  * The caller can only name a match and one of its players. The data, the prompt and the
  * model are chosen here, so the key cannot be used for anything but match reviews.
@@ -170,7 +171,8 @@ export default async function handler(req, res) {
     // Unknown parameters are refused because each new address would get past the CDN and be paid for again.
     if (Object.keys(unknown).length) return res.status(400).json({ error: 'Pass match_id and, if you like, account_id. Nothing else.' });
 
-    const available = Boolean(process.env.ANTHROPIC_API_KEY);
+    // A key inherited from another deployment must never enable spending by itself.
+    const available = process.env.SITE_AI_ENABLED === 'true' && Boolean(process.env.ANTHROPIC_API_KEY?.trim());
     if (status === '1' && !matchId && !accountId) {
         res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
         return res.status(200).json({ available, model: available ? process.env.ANTHROPIC_MODEL || DEFAULT_CLAUDE_MODEL : null });
