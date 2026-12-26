@@ -62,7 +62,7 @@ public/
   js/lib/                 Pure logic shared by browser, server and tests
   js/ai/                  AI providers, prompt and review panel
   js/views/               One module per screen, loaded on demand
-  styles/                 app.css and one file per view
+  styles/                 base.css and one file per view
 scripts/                  Dev server, data gathering and version stamp
 tests/unit/               node --test
 tests/browser/            Browser checks (unfinished, see its README)

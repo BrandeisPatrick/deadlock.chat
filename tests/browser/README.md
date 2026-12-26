@@ -1,6 +1,6 @@
 # Browser checks
 
-**Unfinished.** These are the scripts used while the app was being rebuilt, copied here so they are not lost. They work, but they are dense, they print `ok` / `FAIL` lines instead of failing the process, and most of them need the live Deadlock API. `npm test` does not run them.
+**Unfinished.** These are the scripts used while the app was being rebuilt, copied here so they are not lost. They work, but they are dense, most print `ok` / `FAIL` lines instead of failing the process, and most of them need the live Deadlock API. `npm test` does not run them.
 
 They need Playwright, which is not a dependency of this project:
 
@@ -18,6 +18,7 @@ node tests/browser/screens.cjs               # all groups, or name some: screens
 | `flows.cjs` | Hero picker, stored reviews, undo, full list, refresh, draft link |
 | `lists.cjs` | "Show all" lists and Back on the player page |
 | `offline.cjs` | Registers the service worker by hand, goes offline and opens every route. Read the output: the match page should say it is offline, because that match was never opened |
+| `upgrade.cjs` | A visitor of the old site comes back after the new one is live: old service worker, saved players, offline. Starts its own servers and takes the old code from git. This one does fail the process |
 | `sync/*.cjs` | Sync races on a fake clock with a simulated API and CDN (`sim.cjs`). Read the output: they print what the page shows over time. `latency.cjs` takes the second at which a new match appears, for example `30` |
 
 Notes:

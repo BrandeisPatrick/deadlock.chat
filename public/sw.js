@@ -14,7 +14,7 @@ const IMAGES = 'images-v3';
 const IMAGE_LIMIT = 500;
 const ENTRY = '/js/app.js';
 const SHELL = [
-    '/', '/styles/app.css', '/icon.svg', '/manifest.json',
+    '/', '/styles/base.css', '/icon.svg', '/manifest.json',
     '/data/heroes.json', '/data/items.json', '/data/ranks.json',
     '/fonts/inter-latin.woff2', '/fonts/space-mono-400.woff2', '/fonts/space-mono-700.woff2'
 ];

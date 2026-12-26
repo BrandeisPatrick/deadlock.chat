@@ -1,86 +1,197 @@
 # Handoff
 
-Written on 2026-12-26 for whoever takes over, person or model. Read this first, then `CLAUDE.md` (architecture, rules, API facts) and `README.md` (features, setup).
+Written on 2026-12-26 for whoever takes over, person or model. It assumes you know nothing about this project. Everything you need is in this repository; no earlier chat is required.
+
+Contents: [What this is](#what-this-is) · [Where things stand](#where-things-stand) · [Run and test](#run-and-test) · [Not tested](#not-tested) · [First job](#first-job) · [After that](#after-that) · [Decided](#decided) · [Waiting on Pat](#waiting-on-pat) · [Do not](#do-not) · [Known problems](#known-problems) · [Words used here](#words-used-here)
+
+## What this is
+
+A website with statistics for **Deadlock**, a team shooter by Valve in which two teams of six fight along lanes. It is for people who play the game. They look up themselves or others by Steam name, see how a match was won or lost, find out which heroes and items do well, and can have an AI explain a match to them.
+
+The owner is Pat (GitHub: BrandeisPatrick). The site is static files plus three small server functions on Vercel. All game data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs), which is free and needs no key.
+
+**The goal**, in Pat's words when this work began: "Optimize for mobile / Optimize UI / Add search for user steam name / Improve sync / Add match up analyze / Gather data / And user can plug ai api key to analysis the game or we can provide api keys".
+
+### Links
+
+| | |
+|---|---|
+| Repository (private) | https://github.com/BrandeisPatrick/deadlock.chat |
+| **Branch to work on** | https://github.com/BrandeisPatrick/deadlock.chat/tree/bp/gallant-brown-lewc1e |
+| All changes against `main` | https://github.com/BrandeisPatrick/deadlock.chat/compare/main...bp/gallant-brown-lewc1e |
+| Live site (still the **old** version) | https://batlock.vercel.app |
+| Architecture, rules, API facts | [CLAUDE.md](CLAUDE.md) |
+| Features and setup | [README.md](README.md) |
+| Before and after pictures | [docs/screenshots](docs/screenshots/README.md) |
+| Browser checks | [tests/browser](tests/browser/README.md) |
 
 ## Where things stand
 
-- **Current branch: `bp/gallant-brown-lewc1e`.** It is `main` plus new commits, with nothing on `main` missing. There is no pull request.
-- **`main` is the old site**, and the live site https://batlock.vercel.app still serves it. Nothing from this branch has shipped.
-- The branch is a full rebuild of the front end, not a patch. The features Pat asked for are all in place: mobile layout, UI, search by Steam name, better sync, matchup analysis, data gathering, and AI match reviews with the visitor's own key or one the site provides.
-- Feature work is paused. No feature is half built. The only unfinished part is `tests/browser/`, which is marked as such.
+- **The branch `bp/gallant-brown-lewc1e` is current.** It has everything `main` has, plus the rebuild. There is no pull request.
+- **`main` is the old site.** The live site still serves it. Nothing from this branch has shipped.
+- Everything in Pat's list above is built. No feature is half done. The only unfinished part is `tests/browser/`, which works but is rough.
+- Feature work is paused until Pat says otherwise.
+
+### Main commits
+
+| Commit | What it did |
+|---|---|
+| [d67eb40](https://github.com/BrandeisPatrick/deadlock.chat/commit/d67eb406f30ec056a4843264dd36d3869957776a) | New foundation: data sync, app shell, safer server functions |
+| [8e9f161](https://github.com/BrandeisPatrick/deadlock.chat/commit/8e9f161efdad598f499031b00af965d7c946ef61) | All screens and the AI reviews |
+| [5f6313a](https://github.com/BrandeisPatrick/deadlock.chat/commit/5f6313abf4bcc9654465f09c9adb77f8bc21481c), [812ea8b](https://github.com/BrandeisPatrick/deadlock.chat/commit/812ea8b29cf2976deee30da8659a94d8b5d01d41), [9e58db3](https://github.com/BrandeisPatrick/deadlock.chat/commit/9e58db30a5460339127fa36e121adb8e93935527) | Fixes from three rounds of review |
+| The last commits on the branch | This handoff, the browser checks, and a fix for visitors who come back from the old site |
+
+### What works
+
+| Screen | Address | Code |
+|---|---|---|
+| Home: search and saved players | `#/` | `public/js/views/home.js`, `public/js/core/search.js` |
+| Player: form, heroes, people, history | `#/player/187900814` | `public/js/views/player.js` |
+| Match: result, AI review, scoreboard, story | `#/match/159225071` | `public/js/views/match.js`, `public/js/match/` |
+| Matchups: who a hero does well or badly against | `#/matchups/13` | `public/js/matchups/` |
+| Draft helper for 6 against 6 | `#/draft` | `public/js/views/draft.js` |
+| Heroes, Items | `#/heroes`, `#/items` | `public/js/views/`, `public/js/stats/` |
+| Settings: AI key, saved data | `#/settings` | `public/js/views/settings.js`, `public/js/ai/` |
+| AI review paid by the site | `/api/analyze` | `api/analyze.mjs` |
 
 ### How the branch differs from `main`
 
 | | `main` | This branch |
 |---|---|---|
-| Front end | Sections loaded into one page, links never opened the right place | One module per screen in `public/js/views`, hash routes, bottom tab bar on phones |
-| Data | Its service worker keeps only the site's own files, not matches or players | IndexedDB first, refresh in the background, works offline |
+| Front end | Sections loaded into one page, links never opened the right place | One module per screen, a real address for each, bottom tab bar on phones |
+| Data | Its service worker keeps only the site's own files, not matches or players | Saved in the browser first, refreshed in the background, works offline |
 | Hero K/D/A | Random numbers | Real totals |
 | Items, Heroes | Broken: `assets.deadlock-api.com` no longer exists | Snapshots in `public/data/` |
-| `api/deadlock-proxy.mjs` | Passes requests on to any site | Only `api.deadlock-api.com/v1/` |
-| New | | Matchups, draft tool, AI reviews, `api/analyze.mjs`, CSP, unit tests |
-| Not carried over | S to D grades, "fairness score", card view, scrolling menu | |
+| `api/deadlock-proxy.mjs` | Passes requests on to any site | Only to the Deadlock API |
+| New | | Matchups, draft helper, AI reviews, `api/analyze.mjs`, security headers, unit tests |
+| Left out | S to D grades, "fairness score", card view, scrolling menu | |
 
-The old code is still in the repository but no longer loaded (see "Decisions").
+The old code is still in the repository but no longer loaded (see [Waiting on Pat](#waiting-on-pat)).
 
 ## Run and test
 
+Needs Node.js 22 or newer.
+
 ```bash
+git clone --branch bp/gallant-brown-lewc1e https://github.com/BrandeisPatrick/deadlock.chat.git
+cd deadlock.chat
 npm install
 npm run dev      # http://localhost:5173
 npm test         # 65 unit tests, all passing at handoff
+npm run build    # what Vercel runs; it changes public/sw.js and maybe public/data/
 ```
 
-Browser checks are in `tests/browser/` and explained in its README. All passed at handoff in Chromium at phone and desktop sizes.
+After `npm run build`, run `git restore public/sw.js`. The committed file must keep the line `const VERSION = 'dev';`.
+
+Environment variables, all optional. They belong in Vercel's settings, never in the repository:
+
+| Name | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Turns on AI reviews that the site pays for |
+| `ANTHROPIC_MODEL` | Another Claude model for those reviews |
+| `STEAM_API_KEY` | Steam profile lookups by ID through `/api/steam-user?steamids=`. The app works without it |
+
+The browser checks are explained in [tests/browser/README.md](tests/browser/README.md). All passed at handoff in Chromium at phone and desktop sizes.
 
 ## Not tested
 
-- **A real AI answer.** All AI tests use mocked answers and fake keys. Not one of the four providers has written a review through this app. Gemini uses Google's own API rather than the OpenAI-compatible one, also untested with a real key.
-- **`/api/analyze` on Vercel** with a real `ANTHROPIC_API_KEY`. It ran only locally against a mock.
+- **A real AI answer.** Every AI test used made-up answers and fake keys. None of the four providers (Anthropic, OpenAI, Google Gemini, OpenRouter) has written a review through this app.
+- **`/api/analyze` on Vercel** with a real key. It ran only locally against a stand-in.
 - **The Vercel build.** `npm run build` works locally. No Vercel status ever appeared on a commit of this branch, so there may be no preview deployments.
-- **Real phones, Safari, Firefox and screen readers.** Only Chromium with emulated phones.
+- **The move from the old site, on the live address.** Browsers of earlier visitors still have the old service worker (`deadlock-analytics-v1`), and it can mix old files into the new page. `tests/browser/upgrade.cjs` plays this through locally with the old code from `main` and passes, saved players included. It has not been tried on Vercel.
+- **Real phones, Safari, Firefox and screen readers.** Only Chromium pretending to be a phone.
 
-## Decisions waiting on Pat
+## First job
 
-1. **Ship it?** Needs a pull request and a merge into `main`. Pat has not asked for either yet.
-2. **Delete the old code?** Asked, not answered, so do not delete it without a yes. 63 files, about 26,000 lines:
+Get the branch ready to ship, without shipping it. None of these steps needs a decision from Pat.
+
+1. Set the project up as above. Run `npm test` and expect 65 passes.
+2. Open every address in the "What works" table at 390px and at 1280px wide. Compare with [the screenshots](docs/screenshots/README.md).
+3. Install Playwright as described in [tests/browser/README.md](tests/browser/README.md). Run `upgrade.cjs`, `sweep.cjs`, `screens.cjs` and `offline.cjs` from `tests/browser/`. Expect no line that starts with `FAIL`, and no `OVERFLOW`.
+4. Look at the app in the engines of Safari and Firefox, which nobody has done yet. `npx playwright install webkit firefox` should provide them. `sweep.cjs` only starts Chromium, so give it a way to choose (Firefox does not support the `isMobile` option). If the browsers cannot be installed where you work, say so and go on.
+5. Fix what breaks on this branch, add a test where it makes sense, and push.
+6. Report to Pat: what you found, and the questions under [Waiting on Pat](#waiting-on-pat) that block shipping (1, 4 and 5).
+
+## After that
+
+**To ship, together with Pat**
+1. Pat tries one AI review per provider with their own key, typed into the app's Settings screen.
+2. Pat opens a preview or a local copy on a real iPhone and Android phone.
+3. When Pat says so: pull request, merge into `main`, deploy.
+4. Check that https://batlock.vercel.app/js/core/router.js answers. It gives 404 while the old version is live. Then open the site in a browser that has visited the old version.
+
+**Upkeep** (suggestions, Pat has not agreed to them)
+- Delete the old code, once Pat agrees.
+- Commit `package-lock.json`, which is ignored today.
+- Run `npm test` on every push with GitHub Actions, and add a linter.
+- Turn `tests/browser/` into a proper Playwright suite with recorded API answers.
+- Write a script that measures the draft helper again after big game patches.
+
+**Features** (ideas, Pat has not agreed to them)
+- From the roadmap in [README.md](README.md): user accounts, a database for statistics, AI advice during a match.
+- An AI review of a player's last 20 matches, not only one match.
+- Skill order and build suggestions per hero. The API offers `ability-order-stats` and `build-item-stats`, which the app does not use.
+- Preview pictures for shared match links. This needs real addresses instead of `#/...`.
+
+## Decided
+
+**By Pat:** the list of goals quoted at the top; visitors can bring their own AI key, or the site can provide one; feature work is paused and the project goes to another model.
+
+**By the previous model, without asking.** Pat was told about some of these but has not confirmed them. Pat can change any of them:
+- No framework and no build step for the front end: the browser runs the files in `public/js` as they are.
+- The look stays: black, white and pink `#ff0080`, bold capitals, square corners.
+- The app is called "Deadlock Stats", as on the live site.
+- A visitor's AI key stays in their browser and goes only to the provider they chose.
+- Default AI model: Claude Opus 5.6. If it declines a request, another Claude model answers.
+- The grades, "fairness score", card view and scrolling menu of the old site were left out. A comparison of the teams before the match replaces the score.
+
+## Waiting on Pat
+
+1. **Ship it?** Needs a pull request and a merge into `main`. Pat has asked for neither.
+2. **Delete the old code?** Asked, not answered. With these files removed from a copy, the home page still worked, also for visitors who come back from the old site; the other screens were not checked that way. 63 files, about 26,000 lines:
    - `public/js/`: `app-shell.js`, `app-init.js`, `app-init-refactored.js`, `player-search.js`, `section-loader.js`, `simple-stats.js`, `item-stats.js`, `item-stats-refactored.js`, `deadlock-api-service.js`, `bigint-utils.js`, and the folders `services/`, `state/`, `components/`, `mobile/`
    - `public/sections/`, `public/styles/sections.css`, `public/config/api-config.js`, `public/hero_mapping/hero-mappings.js`, `src/`, `tailwind.config.js`, `tests/test-*.html`
    - Packages nothing else uses: `chart.js`, `node-fetch`, `@vercel/analytics`, `tailwindcss`, and the two `build-css` scripts
-3. **Name and domain.** `deadlock.chat` was registered by a domain reseller in December 2026 and no longer leads here. The app is called "Deadlock Stats", as on the live site.
-4. **Should the site pay for AI reviews?** If so: set a monthly spend limit in the Claude Console first, then `ANTHROPIC_API_KEY` in Vercel. The spend limit is the only hard cap; the limits in `api/analyze.mjs` are per server instance. The default model, Claude Opus 5.6, needs 30-day data retention, and declined requests fall back to another Claude model.
+3. **Name and domain.** The repository is named after `deadlock.chat`, but a domain reseller registered that domain in December 2026 and it no longer leads here.
+4. **Should the site pay for AI reviews?** If yes: first a monthly spend limit in the Claude Console, then `ANTHROPIC_API_KEY` in Vercel. The spend limit is the only hard cap, because the limits in `api/analyze.mjs` count per server instance. Claude Opus 5.6 needs 30-day data retention on the Anthropic account.
 5. **License.** `README.md` says MIT and links to a `LICENSE` file that does not exist. `package.json` says ISC.
-6. **Older branches.** `claude/focused-dirac-b29f22` (2026-11-28, another rebuild) and `claude/mobile-ui-improvements-YlIcT` (2026-02-28) are not merged. This branch replaces them. Nobody has decided whether to delete them.
+6. **Two older branches**, not merged and replaced by this one: [claude/focused-dirac-b29f22](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/focused-dirac-b29f22) (2026-11-28, another rebuild) and [claude/mobile-ui-improvements-YlIcT](https://github.com/BrandeisPatrick/deadlock.chat/tree/claude/mobile-ui-improvements-YlIcT) (2026-02-28). Keep or delete?
+
+## Do not
+
+- Do not open a pull request, merge, deploy, or delete the old code or branches until Pat says so.
+- Do not start new features while they are paused.
+- Do not ask Pat to paste a key into a chat, and do not commit keys or passwords.
+- Do not send a visitor's AI key to `api/`, into an address or into a log.
+- Do not write `innerHTML` outside `render()` in `public/js/core/ui.js`. Steam names and AI answers are untrusted text.
+- Do not show invented numbers. If data is missing, the app says so.
+- Do not commit a `public/sw.js` that the build has changed.
+- Do not rename `public/styles/base.css` back to `app.css`. The old site used that path, and its service worker would hand returning visitors the old file.
 
 ## Known problems
 
-- **The live site lets anyone route requests through its server** until this branch ships. That is the best reason not to wait long.
+- **The live site lets anyone route requests through its server** (`api/deadlock-proxy.mjs` on `main`) until this branch ships. That is the best reason not to wait long.
 - `package-lock.json` is in `.gitignore`, so every install and deploy can pick up newer package versions.
 - There is no CI: nothing runs the tests on a push.
-- The draft tool is weak evidence. It called 59.7% of 6,000 later matches right, against 59.1% for hero win rates alone. `DRAFT_ACCURACY` in `public/js/lib/stats.js` is that measurement from December 2026, typed in by hand and shown to users. The script and the data are not in the repository. To measure it again: take the hero, counter and synergy numbers of one period, predict matches that were played after it, and count how often the favourite won.
-- `public/data/` is a snapshot. The build refreshes it, so a hero released after the last deploy is looked up one by one at run time.
-- Everything depends on the community-run Deadlock API, which has changed fields before (`average_badge_team0/1` stopped on 2026-07-30). The facts that cost the most time are under "Things that are easy to get wrong" in `CLAUDE.md`.
+- The draft helper is weak evidence. It called 59.7% of 6,000 later matches right, against 59.1% for hero win rates alone. `DRAFT_ACCURACY` in `public/js/lib/stats.js` is that measurement from December 2026, typed in by hand and shown to users. The script and its data are not in the repository. To measure again: take the hero, counter and synergy numbers of one period, predict matches played after it, and count how often the favourite won.
+- `public/data/` is a snapshot of heroes, items and ranks. The build refreshes it. A hero released after the last deploy is looked up one by one while the app runs.
+- Everything depends on the Deadlock API, which has changed before (`average_badge_team0/1` stopped on 2026-07-30). The facts that cost the most time are under "Things that are easy to get wrong" in [CLAUDE.md](CLAUDE.md).
 - Small and rare: if a visitor undoes removing a player while Steam names are loading, that row has no picture until the next reload.
 
-## Future directions
+## Words used here
 
-Suggested order. Only the first group is needed to ship. The rest are suggestions that Pat has not agreed to, unless marked.
-
-**To ship**
-1. Test one review per AI provider with a real key. Pat has to enter the keys; never ask for them in a chat or commit them.
-2. Open the branch on a Vercel preview and on a real iPhone and Android phone.
-3. Settle the license, then open the pull request and merge.
-4. After the deploy, check that `https://batlock.vercel.app/js/core/router.js` answers (404 today) and that players saved on the old site are still in the list. Do this in a browser that opened the old site before, because its old service worker (`deadlock-analytics-v1`) is still installed there and has to make way for the new `sw.js`. That change has not been tested against the live site.
-
-**Upkeep**
-- Delete the old code once Pat agrees.
-- Commit `package-lock.json`.
-- Run `npm test` on every push with GitHub Actions, and add a linter.
-- Turn `tests/browser/` into a proper Playwright suite with recorded API answers, so it does not depend on live data.
-- Put the draft backtest in `scripts/` and run it after big game patches.
-
-**Features**
-- From the roadmap in `README.md`: user accounts, a database for statistics, and AI advice during a match.
-- An AI review of a player's last 20 matches, not only one match.
-- Skill order and build suggestions per hero. The API has `ability-order-stats` and `build-item-stats`, which the app does not use.
-- Preview pictures for shared match links. This needs real URLs instead of hash routes.
+| Word | Meaning |
+|---|---|
+| Hero, item | A character a player picks, and equipment bought during a match |
+| Souls | The game's money. The team with more souls is usually ahead |
+| Lane | One of the paths where the first minutes are fought, usually two against two |
+| Draft | Which heroes the two teams picked |
+| Matchup | How one hero does against, or together with, another. The app shows the difference from what both heroes' win rates predict |
+| Badge, rank | Skill level as a number: tier times 10 plus a step from 1 to 6, so 33 is "Acolyte 3" |
+| Standard, Street Brawl | The two game modes: six against six in lanes, and a short four against four in rounds |
+| Not scored | A match the game counts neither as a win nor as a loss for a player, usually because a teammate left |
+| Account ID | The number Deadlock uses for a player: the 17-digit Steam ID minus 76561197960265728 |
+| Dossier | Everything the app collects about one match (`public/js/lib/dossier.js`). The match page, the JSON export and the AI all use it |
+| Sync | Showing saved data at once and refreshing it in the background (`public/js/core/sync.js`) |
+| Service worker | A script the browser keeps so that the app opens offline (`public/sw.js`) |
+| CSP | The list in `vercel.json` of hosts the page may contact. A new host has to be added there |

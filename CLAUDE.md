@@ -27,13 +27,13 @@ Static app in `public/`, hash-routed, deployed on Vercel with three functions in
 - `js/core/gather.js` and `js/lib/dossier.js` collect everything about one match into a "dossier". The match page, the JSON export and the AI prompt all use it.
 - `js/lib/` is pure logic with no DOM, shared by the browser, `api/analyze.mjs` and the tests.
 - `js/ai/`: providers (called straight from the browser with the visitor's key), prompt, review panel.
-- `styles/app.css` has the tokens and shared classes; each view adds `styles/views/<name>.css` through `loadStyles()`.
+- `styles/base.css` has the tokens and shared classes; each view adds `styles/views/<name>.css` through `loadStyles()`.
 
 ### Rules that matter
 
 - **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Steam names and AI output are untrusted, and visitors' AI keys are in web storage.
 - A visitor's AI key goes only to the provider they chose. Never send it to `api/`, a URL or a log.
-- A new external host has to be added to the CSP in `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build writes a version into `sw.js`; do not commit that line.
+- A new external host has to be added to the CSP in `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build writes a version into `sw.js`; do not commit that line. Visitors of the old site still have its cache-first service worker (`deadlock-analytics-v1`) until their first visit to the new one, so no file the first page needs may use a path from the old site with other content (that is why the stylesheet is `base.css`, not `app.css`).
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.
 
