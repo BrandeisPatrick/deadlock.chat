@@ -1,36 +1,27 @@
-export default async function (req, res) {
-    const { url } = req.query; // The URL to proxy will be passed as a query parameter
+/**
+ * GET proxy for the public Deadlock API, for clients that cannot call it directly.
+ *   /api/deadlock-proxy?url=https://api.deadlock-api.com/v1/...
+ * Only that host is allowed: an open proxy would let anyone use this server to reach other sites.
+ */
+const ALLOWED_ORIGIN = 'https://api.deadlock-api.com';
 
-    // Set CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+export default async function handler(req, res) {
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
-    // Handle preflight requests
-    if (req.method === 'OPTIONS') {
-        res.status(200).end();
-        return;
-    }
-
-    if (!url) {
-        res.status(400).json({ error: 'Missing "url" query parameter.' });
-        return;
+    let target;
+    try { target = new URL(String(req.query.url ?? '')); } catch { return res.status(400).json({ error: 'Pass a full URL in the "url" parameter.' }); }
+    if (target.origin !== ALLOWED_ORIGIN || !target.pathname.startsWith('/v1/') || target.username || target.password) {
+        return res.status(403).json({ error: `Only ${ALLOWED_ORIGIN}/v1/ can be proxied.` });
     }
 
     try {
-        const targetUrl = decodeURIComponent(url);
-        const response = await fetch(targetUrl);
-
-        if (!response.ok) {
-            // Forward the status and message from the target API
-            res.status(response.status).json({ error: response.statusText });
-            return;
-        }
-
-        const data = await response.json();
-        res.status(200).json(data);
+        // No redirects: a redirect could lead off the allowed host.
+        const response = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(9000) });
+        if (!response.ok) return res.status(response.status).json({ error: response.statusText || 'Deadlock API error' });
+        return res.status(200).json(await response.json());
     } catch (error) {
         console.error('Deadlock proxy error:', error);
-        res.status(500).json({ error: 'Failed to proxy request to Deadlock API.' });
+        return res.status(502).json({ error: 'The Deadlock API did not answer.' });
     }
 }

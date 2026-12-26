@@ -1,0 +1,14 @@
+[
+{"tier":0,"name":"Obscurus","color":"#333333","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank00_lg.webp"},
+{"tier":1,"name":"Initiate","color":"#6A3E1E","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank01_lg.webp"},
+{"tier":2,"name":"Seeker","color":"#882355","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank02_lg.webp"},
+{"tier":3,"name":"Acolyte","color":"#5C6DAB","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank03_lg.webp"},
+{"tier":4,"name":"Sentinel","color":"#719C47","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank04_lg.webp"},
+{"tier":5,"name":"Mystic","color":"#DDA326","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank05_lg.webp"},
+{"tier":6,"name":"Ritualist","color":"#EE4F57","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank06_lg.webp"},
+{"tier":7,"name":"Emissary","color":"#B47FEB","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank07_lg.webp"},
+{"tier":8,"name":"Oracle","color":"#955138","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank08_lg.webp"},
+{"tier":9,"name":"Phantom","color":"#7C7C7C","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank09_lg.webp"},
+{"tier":10,"name":"Ascendant","color":"#C39751","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank10_lg.webp"},
+{"tier":11,"name":"Eternus","color":"#5CE9A9","image":"https://assets-bucket.deadlock-api.com/assets-api-res/images/ranks/rank11_lg.webp"}
+]

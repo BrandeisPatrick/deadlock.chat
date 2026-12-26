@@ -5,11 +5,32 @@
     },
     "api/deadlock-proxy.mjs": {
       "maxDuration": 10
+    },
+    "api/analyze.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "public/data/**"
     }
   },
   "headers": [
     {
-      "source": "/api/(.*)",
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://api.deadlock-api.com https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://openrouter.ai; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/api/((?!analyze).*)",
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",
@@ -17,18 +38,27 @@
         },
         {
           "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, PUT, DELETE, OPTIONS"
+          "value": "GET, OPTIONS"
         },
         {
           "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization"
+          "value": "Content-Type"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     }
   ],
   "rewrites": [
     {
-      "source": "/api/((?!steam-user|deadlock-proxy).*)",
+      "source": "/api/((?!steam-user|deadlock-proxy|steam-api|analyze).*)",
       "destination": "https://api.deadlock-api.com/v1/$1"
     }
   ]

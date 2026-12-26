@@ -1,0 +1,174 @@
+/**
+ * The match dossier: everything worth knowing about one match, in one plain object.
+ * The match page renders it, "Export JSON" saves it, and the AI analysis reads it.
+ */
+import { abilityOrder, builtItems, killMatrix, laneResults, soulCurve, swings, teamFights } from './match.js';
+import { GAME_MODES, MATCH_MODES } from './history.js';
+
+/** Games of experience that count as much as "an average player" when judging a small record. */
+const PRIOR_GAMES = 20;
+/** Days of history before the match that count as experience. */
+export const EXPERIENCE_DAYS = 90;
+
+/** A hero record pulled towards 50% while there are few games. */
+export function steadyRate(wins, games) {
+    return (wins + PRIOR_GAMES / 2) / (games + PRIOR_GAMES);
+}
+
+const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+
+/** Ranks as evenly spaced steps: badge 71 and 66 are neighbours. */
+export function rankSteps(badge) {
+    return badge ? Math.floor(badge / 10) * 6 + (badge % 10) : null;
+}
+
+/**
+ * @param {object} input
+ *   match        normalised match (lib/match.js)
+ *   profiles     [{ accountId, name, avatar }]             optional
+ *   ranks        [{ accountId, badge }]                    optional, current ranks
+ *   experience   rows of /players/hero-stats               optional
+ *   model        draft model (lib/stats.js)                optional
+ *   heroStats    rows of /analytics/hero-stats             optional
+ *   lookup       { hero(id), item(id), rank(badge) }
+ *   focusId      account id the user cares about, or null
+ */
+export function buildDossier({ match, profiles, ranks, experience, model, heroStats, lookup, focusId = null }) {
+    const minutes = Math.max(1, match.durationS / 60);
+    const kills = killMatrix(match);
+    const curve = soulCurve(match);
+    const averages = new Map((heroStats ?? []).map((r) => [r.hero_id, r]));
+
+    const players = match.players.map((p) => {
+        const hero = lookup.hero(p.heroId);
+        const profile = profiles?.find((row) => row.accountId === p.accountId);
+        const badge = ranks?.find((row) => row.accountId === p.accountId)?.badge || null;
+        const record = experience?.find((row) => row.account_id === p.accountId && row.hero_id === p.heroId);
+        const teamKills = match.players.filter((o) => o.team === p.team).reduce((sum, o) => sum + o.kills, 0);
+        const norm = averages.get(p.heroId);
+        return {
+            slot: p.slot,
+            accountId: p.accountId,
+            name: profile?.name ?? (p.accountId ? `Player ${p.accountId}` : 'Private player'),
+            avatar: profile?.avatar ?? '',
+            focus: Boolean(focusId) && p.accountId === focusId,
+            team: p.team,
+            won: p.team === match.winner,
+            hero: hero.name,
+            heroId: p.heroId,
+            lane: p.lane,
+            rank: badge ? { badge, name: lookup.rank(badge)?.name ?? null } : null,
+            // null = not loaded; matches: 0 = first games on this hero
+            experience: experience ? { matches: record?.matches_played ?? 0, wins: record?.wins ?? 0, winRate: record?.matches_played ? record.wins / record.matches_played : null, days: EXPERIENCE_DAYS } : null,
+            kills: p.kills,
+            deaths: p.deaths,
+            assists: p.assists,
+            killParticipation: teamKills ? (p.kills + p.assists) / teamKills : 0,
+            souls: p.souls,
+            soulsPerMin: Math.round(p.souls / minutes),
+            // Average of all players on this hero per match, last 30 days (matches of any length)
+            typical: norm?.matches ? {
+                kills: norm.total_kills / norm.matches, deaths: norm.total_deaths / norm.matches, assists: norm.total_assists / norm.matches,
+                souls: Math.round(norm.total_net_worth / norm.matches), heroDamage: Math.round(norm.total_player_damage / norm.matches),
+                objectiveDamage: Math.round(norm.total_boss_damage / norm.matches), lastHits: Math.round(norm.total_last_hits / norm.matches)
+            } : null,
+            lastHits: p.lastHits,
+            denies: p.denies,
+            level: p.level,
+            mvp: p.mvp,
+            abandonedAt: p.abandonedAt,
+            heroDamage: p.heroDamage,
+            damageTaken: p.damageTaken,
+            objectiveDamage: p.objectiveDamage,
+            healing: p.healing,
+            accuracy: p.accuracy === null ? null : Number(p.accuracy.toFixed(3)),
+            income: p.income,
+            items: builtItems(p, lookup.item).map((b) => ({ id: b.id, name: b.item.name, tier: b.item.tier, slot: b.item.slot, cost: b.item.cost, at: b.at, soldAt: b.soldAt })),
+            abilities: abilityOrder(p, hero).map((a) => ({ ...a, name: hero.abilities.find((x) => x.id === a.id).name })),
+            deathLog: p.deathLog,
+            killed: [...(kills.get(p.slot) ?? new Map())].map(([slot, count]) => ({ slot, count })).sort((a, b) => b.count - a.count),
+            samples: p.samples
+        };
+    });
+
+    const teams = [0, 1].map((team) => {
+        const side = players.filter((p) => p.team === team);
+        const total = (key) => side.reduce((sum, p) => sum + p[key], 0);
+        return {
+            team,
+            name: `Team ${team + 1}`,
+            won: match.winner === team,
+            kills: total('kills'),
+            souls: total('souls'),
+            heroDamage: total('heroDamage'),
+            objectiveDamage: total('objectiveDamage'),
+            healing: total('healing'),
+            averageBadge: match.badges[team],
+            objectives: match.objectives.filter((o) => o.team === team).length
+        };
+    });
+
+    return {
+        version: 1,
+        match: {
+            id: match.matchId,
+            startedAt: new Date(match.startMs).toISOString(),
+            durationS: match.durationS,
+            mode: MATCH_MODES[match.matchMode] ?? 'Other',
+            gameMode: GAME_MODES[match.gameMode] ?? 'Other',
+            winner: match.winner,
+            notScored: match.notScored,
+            bans: match.bans.map((id) => ({ heroId: id, hero: lookup.hero(id).name }))
+        },
+        focusId: players.some((p) => p.focus) ? focusId : null,
+        teams,
+        players,
+        before: beforeMatch(players, model),
+        lanes: laneResults(match).map((l) => ({
+            lane: l.lane, name: l.name, at: l.at, souls: l.souls, lead: l.lead, kills: l.kills, slots: l.players.map((side) => side.map((p) => p.slot))
+        })),
+        soulCurve: curve,
+        swings: swings(curve),
+        fights: teamFights(match),
+        objectives: match.objectives
+    };
+}
+
+/**
+ * How even the match looked before it started. Each part is null when its data is missing.
+ *   rank        average rank step per team (6 steps = one tier); current ranks, not ranks on the day
+ *   experience  average win rate on the picked hero (steadied) and median games on it
+ *   draft       chance the hero draft gave team 1
+ */
+function beforeMatch(players, model) {
+    const side = (team) => players.filter((p) => p.team === team);
+    const ranks = [0, 1].map((team) => side(team).map((p) => rankSteps(p.rank?.badge)).filter((v) => v !== null));
+    const rank = ranks.every((r) => r.length >= 3) ? { steps: ranks.map(mean), known: ranks.map((r) => r.length) } : null;
+
+    const hasExperience = players.every((p) => p.experience);
+    const experience = hasExperience ? {
+        rate: [0, 1].map((team) => mean(side(team).map((p) => steadyRate(p.experience.wins, p.experience.matches)))),
+        games: [0, 1].map((team) => {
+            const sorted = side(team).map((p) => p.experience.matches).sort((a, b) => a - b);
+            const middle = sorted.length / 2;
+            return sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2;
+        })
+    } : null;
+
+    const draft = model ? model.predict(side(0).map((p) => p.heroId), side(1).map((p) => p.heroId)).chance : null;
+    return { rank, experience, draft };
+}
+
+/** Short verdict on the pre-match picture: which side was favoured, if any. */
+export function favourite(before) {
+    let score = 0;
+    let parts = 0;
+    if (before.rank) { score += Math.max(-1, Math.min(1, (before.rank.steps[0] - before.rank.steps[1]) / 4)); parts += 1; }
+    if (before.experience) { score += Math.max(-1, Math.min(1, (before.experience.rate[0] - before.experience.rate[1]) / 0.08)); parts += 1; }
+    if (before.draft !== null) { score += Math.max(-1, Math.min(1, (before.draft - 0.5) / 0.12)); parts += 1; }
+    if (parts < 2) return { team: null, level: 'unknown' };
+    const average = score / parts;
+    if (Math.abs(average) < 0.25) return { team: null, level: 'even' };
+    return { team: average > 0 ? 0 : 1, level: Math.abs(average) < 0.6 ? 'slight' : 'clear' };
+}
+

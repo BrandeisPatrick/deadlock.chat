@@ -1,0 +1,67 @@
+/** App entry: shell, navigation, sync and routing. */
+import { loadAssets } from './core/assets.js';
+import { startRouter } from './core/router.js';
+import { errorBox, html, icon, render, toast, $ } from './core/ui.js';
+import { mountSyncPill } from './core/sync-panel.js';
+import { onPlayers, startBackgroundSync } from './core/players.js';
+import { store } from './core/store.js';
+import { plural } from './lib/format.js';
+
+const TABS = [
+    ['home', '#/', 'Players', 'heroes'],
+    ['matchups', '#/matchups', 'Matchups', 'swords'],
+    ['draft', '#/draft', 'Draft', 'draft'],
+    ['heroes', '#/heroes', 'Heroes', 'star'],
+    ['items', '#/items', 'Items', 'items']
+];
+
+const view = $('#view');
+const nav = $('#nav');
+
+render(nav, TABS.map(([id, href, label, glyph]) => html`<a href="${href}" data-tab="${id}">${icon(glyph, 22)}<span>${label}</span></a>`));
+render($('#settings-link'), icon('settings', 22));
+mountSyncPill($('#sync'));
+
+function showError(root, error, retry) {
+    render(root, errorBox(error));
+    $('[data-retry]', root)?.addEventListener('click', retry, { once: true });
+}
+
+async function start() {
+    try {
+        await loadAssets();
+    } catch (error) {
+        showError(view, error, start);
+        return;
+    }
+    let first = true;
+    startRouter(view, {
+        onRoute({ tab }) {
+            nav.querySelectorAll('a').forEach((link) => {
+                if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+            });
+            // Move focus to the new screen for keyboard and screen-reader users, but not on first load.
+            if (!first) view.focus({ preventScroll: true });
+            first = false;
+        },
+        onError: showError
+    });
+    onPlayers((event) => {
+        if (event.type !== 'matches') return;
+        const { player, fresh } = event;
+        toast(`${plural(fresh.length, 'new match', 'new matches')} for ${player.label}`, { href: `#/player/${player.accountId}`, label: 'Open' });
+    });
+    startBackgroundSync();
+    store.prune();
+}
+
+start();
+
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && !local) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+if (!local) {
+    const script = document.createElement('script');
+    script.src = '/_vercel/insights/script.js';
+    script.defer = true;
+    document.head.append(script);
+}

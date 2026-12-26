@@ -1,0 +1,219 @@
+/** Shared UI pieces. Functions return html`` fragments unless noted. */
+import { html, trusted, safeUrl, points, timeAgo, esc } from '../lib/format.js';
+import { hero, heroList, item, rank } from './assets.js';
+
+export { html };
+
+/** Renders a fragment into an element. The only place that writes innerHTML. */
+export function render(element, fragment) {
+    element.innerHTML = String(html`${fragment}`);
+    return element;
+}
+
+export const $ = (selector, root = document) => root.querySelector(selector);
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+/** Delegated listener: on(root, 'click', '[data-x]', (event, target) => ...). */
+export function on(root, type, selector, handler, options) {
+    root.addEventListener(type, (event) => {
+        const target = event.target.closest?.(selector);
+        if (target && root.contains(target)) handler(event, target);
+    }, options);
+}
+
+export function debounce(fn, ms) {
+    let timer;
+    const wrapped = (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
+    wrapped.cancel = () => clearTimeout(timer);
+    return wrapped;
+}
+
+const styles = new Map();
+/** Loads /styles/views/<name>.css once and resolves when it is applied. Call it first in mount(). */
+export function loadStyles(name) {
+    if (!styles.has(name)) {
+        styles.set(name, new Promise((resolve) => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = `/styles/views/${name}.css`;
+            link.onload = link.onerror = resolve;
+            document.head.append(link);
+        }));
+    }
+    return styles.get(name);
+}
+
+const ICONS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    match: '<path d="M5 4v7a7 7 0 0 0 14 0V4"/><path d="M9 21h6M12 18v3M5 6H2M22 6h-3"/>',
+    swords: '<path d="M4 4l10 10M4 4h4M4 4v4M20 4 10 14M20 4h-4M20 4v4M7 13l4 4M6 20l3-3M17 13l-4 4M18 20l-3-3"/>',
+    draft: '<rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/><rect x="3" y="14" width="7" height="6"/><path d="M14 17h7M17.500 13.500v7"/>',
+    heroes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.600-7 8-7s8 3 8 7"/>',
+    items: '<path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/>',
+    settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+    sync: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+    star: '<path d="m12 3 2.700 5.700 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    chevron: '<path d="m9 5 7 7-7 7"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+    share: '<path d="M12 15V4M8 7l4-4 4 4M5 13v7h14v-7"/>',
+    download: '<path d="M12 4v11M8 12l4 4 4-4M5 20h14"/>',
+    spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16l.8 2.200L22 19l-2.200.8L19 22l-.8-2.200L16 19l2.200-.8z"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    alert: '<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>'
+};
+
+export function icon(name, size = 20) {
+    return html`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">${trusted(ICONS[name] ?? '')}</svg>`;
+}
+
+/** Square hero portrait. size: 'xs' 24 | 'sm' 32 | 'md' 44 | 'lg' 72 px. Decorative unless label is true. */
+export function heroIcon(id, size = 'md', { label = false } = {}) {
+    const h = hero(id);
+    return html`<span class="hero-icon hero-icon-${size}" style="--hero:${/^#[0-9a-f]{3,8}$/i.test(h.color) ? h.color : '#777777'}">${h.icon
+        ? html`<img src="${safeUrl(h.icon)}" alt="${label ? h.name : ''}" loading="lazy" decoding="async">`
+        : html`<b aria-hidden="${!label}">${h.name.slice(0, 2)}</b>`}</span>`;
+}
+
+export function itemIcon(id, size = 'md') {
+    const i = item(id);
+    return html`<span class="item-icon item-icon-${size} slot-${i?.slot ?? 'none'}">${i?.icon ? html`<img src="${safeUrl(i.icon)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
+}
+
+export function avatar(url, name = '', size = 'md') {
+    const src = safeUrl(url);
+    return html`<span class="avatar avatar-${size}">${src
+        ? html`<img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+        : html`<b aria-hidden="true">${[...String(name)].slice(0, 1).join('').toUpperCase() || '?'}</b>`}</span>`;
+}
+
+/** Rank emblem with its name; renders "Unranked" when there is no badge. */
+export function rankTag(badge, { compact = false } = {}) {
+    const r = rank(badge);
+    if (!r) return compact ? '' : html`<span class="rank rank-none">Unranked</span>`;
+    return html`<span class="rank" title="${r.name}"><img src="${safeUrl(r.image)}" alt="${compact ? r.name : ''}" loading="lazy" decoding="async">${compact ? '' : html`<span>${r.name}</span>`}</span>`;
+}
+
+/**
+ * Bar growing left (bad) or right (good) from a centre line. value and max are
+ * ratios (0.012 = 1.2 points). Always pair it with the number, which edgeText gives.
+ */
+export function edgeBar(value, max = 0.02) {
+    const share = Math.min(1, Math.abs(value) / max) * 50;
+    return html`<span class="edge-bar" aria-hidden="true"><i class="${value >= 0 ? 'pos' : 'neg'}" style="width:${share.toFixed(1)}%"></i></span>`;
+}
+
+export function edgeText(value, digits = 1) {
+    return html`<span class="edge ${value > 0.0005 ? 'pos' : value < -0.0005 ? 'neg' : ''}">${points(value, digits)}</span>`;
+}
+
+export function stat(label, value, note = '') {
+    return html`<div class="stat"><dt>${label}</dt><dd>${value}</dd>${note ? html`<small>${note}</small>` : ''}</div>`;
+}
+
+export function skeleton(rows = 5, kind = 'row') {
+    return html`<div class="skeletons" role="status" aria-label="Loading">${Array.from({ length: rows }, () => html`<div class="skeleton skeleton-${kind}"></div>`)}</div>`;
+}
+
+export function emptyBox(title, text = '', action = '') {
+    return html`<div class="notice"><strong>${title}</strong>${text ? html`<p>${text}</p>` : ''}${action}</div>`;
+}
+
+/** Error notice. Give the retry button a handler with on(root, 'click', '[data-retry]', ...). */
+export function errorBox(error, { retry = true, title = 'That did not load' } = {}) {
+    return html`<div class="notice notice-error" role="alert">${icon('alert')}<strong>${title}</strong>
+        <p>${error?.name === 'ApiError' ? error.message : 'Something went wrong on this page.'}</p>
+        ${retry ? html`<button class="btn" type="button" data-retry>Try again</button>` : ''}</div>`;
+}
+
+/** Segmented control. options: [[value, label]]. Listen for clicks on [data-seg="name"]. */
+export function segmented(name, options, selected, label) {
+    return html`<div class="seg" role="group" aria-label="${label}">${options.map(([value, text]) => html`<button type="button" data-seg="${name}" data-value="${value}" aria-pressed="${String(String(value) === String(selected))}">${text}</button>`)}</div>`;
+}
+
+export function freshness(at, stale = false) {
+    return html`<span class="fresh" data-at="${at}">${stale ? 'Refreshing' : `Updated ${timeAgo(at)}`}</span>`;
+}
+
+let toastTimer;
+export function toast(message, { href, label } = {}) {
+    const box = $('#toast');
+    render(box, html`<span>${message}</span>${href ? html`<a href="${href}">${label ?? 'View'}</a>` : ''}`);
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), 5000);
+}
+
+/**
+ * Opens a modal: a bottom sheet on phones, a centred dialog on larger screens.
+ * Returns { body, close }. onClose runs however it is closed.
+ */
+export function openSheet(title, fragment, { onClose, wide = false } = {}) {
+    const dialog = document.createElement('dialog');
+    dialog.className = `sheet${wide ? ' sheet-wide' : ''}`;
+    render(dialog, html`<header><h2>${title}</h2><button class="icon-btn" type="button" data-close aria-label="Close">${icon('close')}</button></header><div class="sheet-body">${fragment}</div>`);
+    const close = () => dialog.open && dialog.close();
+    const leave = () => close();
+    dialog.addEventListener('click', (event) => { if (event.target === dialog || event.target.closest('[data-close]')) close(); });
+    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', leave); dialog.remove(); onClose?.(); });
+    window.addEventListener('hashchange', leave);
+    document.body.append(dialog);
+    dialog.showModal();
+    return { body: $('.sheet-body', dialog), close };
+}
+
+/**
+ * Hero picker sheet. Resolves with a hero id, or null when dismissed.
+ * exclude: hero ids shown as disabled.
+ */
+export function pickHero({ title = 'Choose a hero', exclude = [], allowNone = '' } = {}) {
+    return new Promise((resolve) => {
+        const taken = new Set(exclude);
+        let chosen = null;
+        const { body, close } = openSheet(title, html`
+            <label class="field"><span class="sr-only">Filter heroes</span><input type="search" class="input" placeholder="Filter heroes" autocomplete="off" data-filter></label>
+            <div class="hero-grid">
+                ${allowNone ? html`<button type="button" class="hero-pick" data-hero="0" data-name=""><span class="hero-icon hero-icon-lg"><b>–</b></span><span>${allowNone}</span></button>` : ''}
+                ${heroList().map((h) => html`<button type="button" class="hero-pick" data-hero="${h.id}" data-name="${h.name.toLowerCase()}" ${taken.has(h.id) ? trusted('disabled') : ''}>${heroIcon(h.id, 'lg')}<span>${h.name}</span></button>`)}
+            </div>`, { onClose: () => resolve(chosen) });
+        const filter = $('[data-filter]', body);
+        if (matchMedia('(hover: hover)').matches) filter.focus();
+        filter.addEventListener('input', () => {
+            const text = filter.value.trim().toLowerCase();
+            $$('.hero-pick', body).forEach((button) => { button.hidden = Boolean(text) && !button.dataset.name.includes(text); });
+        });
+        filter.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter') return;
+            const first = $$('.hero-pick:not([hidden]):not(:disabled)', body)[0];
+            if (first) first.click();
+        });
+        on(body, 'click', '[data-hero]', (event, target) => { chosen = Number(target.dataset.hero); close(); });
+    });
+}
+
+/** Saves text as a file on the user's device. */
+export function download(filename, text, type = 'application/json') {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
+/** Shares a link with the system share sheet, or copies it. */
+export async function shareLinkOrCopy(title, url) {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title, url }); return; } catch (error) { if (error?.name === 'AbortError') return; }
+    }
+    toast(await copyText(url) ? 'Link copied' : 'Could not copy the link');
+}
+
+export { esc };
