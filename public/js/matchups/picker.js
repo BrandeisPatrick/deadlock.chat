@@ -1,8 +1,10 @@
 /** Matchups without a hero: choose one. The grid is the page, so nothing has to be opened first. */
 import { $, $$, heroIcon, html, render } from '../core/ui.js';
+import { redraw } from './dom.js';
 import { hero, heroList } from '../core/assets.js';
 import { getHistory } from '../core/deadlock.js';
 import { savedPlayers } from '../core/players.js';
+import { store } from '../core/store.js';
 import { byHero } from '../lib/history.js';
 import { pct, plural } from '../lib/format.js';
 
@@ -20,18 +22,23 @@ function lastHero() {
 }
 
 const YOURS = 6;
-const shortcut = (id, note) => html`<li><a class="mu-shortcut" href="#/matchups/${id}">${heroIcon(id)}<span class="stack-tight"><strong>${hero(id).name}</strong><span class="meta">${note}</span></span></a></li>`;
+const shortcut = (id, note) => html`<li><a class="mu-shortcut" href="#/matchups/${id}" data-key="hero-${id}">${heroIcon(id)}<span class="stack-tight"><strong>${hero(id).name}</strong><span class="meta">${note}</span></span></a></li>`;
 
-/** Drawn before the matches are here, so the hero grid below stays where it is. */
+const topHeroes = (matches) => byHero(matches).filter((h) => hero(h.heroId).playable).slice(0, YOURS);
+const shortcuts = (rows) => html`<ul class="mu-shortcuts">${rows.map((h) => shortcut(h.heroId, `${plural(h.matches, 'match', 'matches')}, ${pct(h.winRate, 0)} won`))}</ul>`;
+const waiting = html`<ul class="mu-shortcuts" aria-hidden="true">${Array.from({ length: YOURS }, () => html`<li class="skeleton mu-wait"></li>`)}</ul>`;
 const yours = (player, list) => html`<div class="stack-tight"><h2>Your heroes</h2><p class="muted small">Played most by ${player.label}, your first saved player.</p></div>${list}`;
 
-export function mountPicker(root, { signal, unknown = false }) {
+export async function mountPicker(root, { signal, unknown = false }) {
     const last = lastHero();
     const player = savedPlayers()[0];
+    // The home page keeps these up to date, so they are usually here and the hero grid below never moves.
+    const saved = player && (await store.get(`history:${player.accountId}`))?.data;
+    if (signal.aborted) return;
     render(root, html`
         <div class="page-head"><h1>Matchups</h1><p>${unknown ? 'That link has no known hero in it. ' : ''}Choose the hero you play to see which opponents and partners go better or worse than expected.</p></div>
         ${last ? html`<section class="section"><h2>Last opened</h2><ul class="mu-shortcuts">${shortcut(last, 'Open matchups')}</ul></section>` : ''}
-        ${player ? html`<section class="section" data-yours>${yours(player, html`<ul class="mu-shortcuts" aria-hidden="true">${Array.from({ length: YOURS }, () => html`<li class="skeleton mu-wait"></li>`)}</ul>`)}</section>` : ''}
+        ${player ? html`<section class="section" data-yours ${saved && !topHeroes(saved).length ? html`hidden` : ''}>${yours(player, saved ? shortcuts(topHeroes(saved)) : waiting)}</section>` : ''}
         <section class="section">
             <div class="mu-tools"><h2>All heroes</h2><label><span class="sr-only">Filter heroes</span><input class="input" type="search" placeholder="Filter heroes" autocomplete="off" data-filter></label></div>
             <div class="hero-grid">${heroList().map((h) => html`<a class="hero-pick mu-pick" href="#/matchups/${h.id}" data-name="${h.name.toLowerCase()}">${heroIcon(h.id, 'lg')}<span>${h.name}</span></a>`)}</div>
@@ -50,13 +57,20 @@ export function mountPicker(root, { signal, unknown = false }) {
     });
 
     if (!player) return;
-    const drawYours = ({ data }) => {
-        if (signal.aborted) return;
-        const top = byHero(data).filter((h) => hero(h.heroId).playable).slice(0, YOURS);
-        const section = $('[data-yours]', root);
-        section.hidden = !top.length;
-        render(section, yours(player, html`<ul class="mu-shortcuts">${top.map((h) => shortcut(h.heroId, `${plural(h.matches, 'match', 'matches')}, ${pct(h.winRate, 0)} won`))}</ul>`));
+    const section = $('[data-yours]', root);
+    const draw = ({ data }) => {
+        const rows = topHeroes(data);
+        if (saved) section.hidden = !rows.length;
+        redraw(section, yours(player, rows.length ? shortcuts(rows) : html`<p class="muted">No matches on record.</p>`));
     };
-    // A shortcut only: when it fails, the full grid is still there.
-    getHistory(player.accountId, { signal, onUpdate: drawYours }).then(drawYours, () => drawYours({ data: [] }));
+    /** The first answer takes the place of the skeleton, and keeps its height if it is shorter. */
+    const drawFirst = (fill) => {
+        const { offsetHeight } = section;
+        fill();
+        section.style.minHeight = `${offsetHeight}px`;
+    };
+    getHistory(player.accountId, { signal, onUpdate: (next) => { if (!signal.aborted) draw(next); } }).then(
+        (result) => { if (!saved && !signal.aborted) drawFirst(() => draw(result)); },
+        () => { if (!saved && !signal.aborted) drawFirst(() => redraw(section, yours(player, html`<p class="muted">The matches did not load.</p>`))); }
+    );
 }

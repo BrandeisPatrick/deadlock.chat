@@ -2,6 +2,7 @@
 import { heroIcon, html, icon, segmented } from '../core/ui.js';
 import { rank } from '../core/assets.js';
 import { clock, num, pct, plural } from '../lib/format.js';
+import { badgeAt } from '../lib/dossier.js';
 import { DRAFT_ACCURACY } from '../lib/stats.js';
 import { versus } from './result.js';
 import { duels, EVEN_LANE, isBrawl, isPrivate, joinWords, laneVerdict, paperVerdict, teamName, timeline } from './words.js';
@@ -110,11 +111,10 @@ export function killsView(view) {
 
 /* ---------- Before the match ---------- */
 
-/** Inverse of rankSteps() in lib/dossier.js, for an average. */
-function rankName(steps) {
-    const step = Math.max(1, Math.round(steps));
-    const tier = Math.floor((step - 1) / 6);
-    return rank(tier * 10 + (step - tier * 6))?.name ?? 'Unranked';
+/** Which ranks were averaged, and of how many players when some have none. */
+function rankNote({ onDay, known }, players) {
+    const complete = !known || known.every((n, team) => n === players.filter((p) => p.team === team).length);
+    return `${onDay ? 'On match day' : 'Today'}${complete ? '' : `, ${known.join(' and ')} players ranked`}`;
 }
 
 const draftQuery = ({ players }) => [0, 1].map((team) => `${'ab'[team]}=${players.filter((p) => p.team === team).map((p) => p.heroId).join(',')}`).join('&');
@@ -129,16 +129,16 @@ export function beforeView({ dossier, steps }) {
         ? { label, values: texts(value), note: note(value) }
         : { label, values: ['–', '–'], note: missing(step) ?? reason });
     const rows = [
-        row('Average rank', before.rank, 'ranks', (r) => r.steps.map((steps) => html`<span class="versus-word">${rankName(steps)}</span>`), (r) => (r.onDay ? 'On match day' : `Today, ${r.known[0]} and ${r.known[1]} players ranked`), 'Unknown: too few ranked players'),
-        row('Win rate on hero', before.experience, 'experience', (e) => e.rate.map((v) => pct(v, 0)), (e) => `Median ${e.games.map((g) => num(g)).join(' and ')} ${brawl ? 'Street Brawl ' : ''}games${e.known.some((n, team) => n < dossier.players.filter((p) => p.team === team).length) ? `, ${e.known.join(' and ')} players known` : ''}`, 'Unknown: too many private accounts'),
+        row('Average rank', before.rank, 'ranks', (r) => r.steps.map((steps) => html`<span class="versus-word">${rank(badgeAt(steps))?.name ?? 'Unknown'}</span>`), (r) => rankNote(r, dossier.players), 'Unknown: too few ranked players'),
+        row('Win rate on hero', before.experience, 'experience', (e) => e.rate.map((v) => pct(v, 0)), (e) => `Median ${e.games.map((g) => num(g)).join(' and ')} ${brawl ? 'Street Brawl' : 'Standard'} games${e.known.some((n, team) => n < dossier.players.filter((p) => p.team === team).length) ? `, ${e.known.join(' and ')} players known` : ''}`, 'Unknown: too many private accounts'),
         row('Draft chance', before.draft === null ? null : { chance: before.draft }, 'meta', ({ chance }) => [pct(chance, 0), pct(1 - chance, 0)], () => (before.old ? 'Not counted: this match is too old' : 'From hero picks alone'), brawl ? 'Not available for Street Brawl' : 'Unknown')
     ];
     return html`<div class="section-head"><h2>Before the match</h2></div>
         <p>${loading ? 'Comparing the teams.' : paperVerdict(before, dossier.match.winner)}</p>
         ${versus(rows, { caption: 'How the teams compared before the match' })}
         <ul class="notes small muted">
-            ${before.rank && !before.rank.onDay ? html`<li>The game recorded no ranks for this match, so these are today's ranks${before.old ? ', and they do not count in the comparison above' : ''}.</li>` : ''}
-            <li>Win rates cover the 90 days up to the day before this match and are pulled towards 50% when there are few games.${secret && before.experience ? ` ${plural(secret, 'private account')} left out.` : ''}</li>
+            ${before.rank && !before.rank.onDay ? html`<li>The game recorded ${dossier.players.some((p) => p.rankOnDay) ? 'too few' : 'no'} ranks for this match, so these are today's ranks${before.old ? ', and they do not count in the comparison above' : ''}.</li>` : ''}
+            <li>Win rates cover the 90 days up to the day before this match and are pulled towards 50% when there are few games. Matches that the game did not score count as losses in them.${secret && before.experience ? ` ${plural(secret, 'private account')} left out.` : ''}</li>
             ${brawl ? '' : html`<li>${before.old ? 'The draft estimate uses hero win rates of the last 30 days. This match is older, so the estimate does not count in the comparison above.' : `The draft estimate calls ${pct(DRAFT_ACCURACY)} of matches right, so it is weak evidence.`}</li>`}
             ${dossier.match.bans.length ? html`<li>Banned: ${joinWords(dossier.match.bans.map((b) => b.hero))}.</li>` : ''}
         </ul>

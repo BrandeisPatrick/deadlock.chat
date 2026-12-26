@@ -99,7 +99,7 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
   
 - **GET /v1/players/{playerId}/match-history** - Player match history
   - Returns the full history. The only parameter is `force_refetch` (strictly rate limited).
-  - Answers are cached for five minutes by the browser and by the CDN. `getHistory()` skips both where it matters and reads the `age` and `called-steam` headers.
+  - Answers are cached for five minutes by the browser and by the CDN. `getHistory()` skips the browser's copy, changes the address every five minutes (`w=`) to get past the CDN's, and reads the `age` and `called-steam` headers.
 
 ### Player search and rank
 - **GET /v1/players/steam-search?search_query=&limit=&min_matches_played_last_30d=** - Search by Steam display name. Answers 404 when nobody matches.
@@ -115,6 +115,8 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
 - **Timestamps must be aligned to midnight UTC** (`daysAgo()`). Arbitrary ones miss the API's cache and time out with 504. The default window is 30 days.
 - `hero-counter-stats` and `hero-synergy-stats` default to `same_lane_filter=true`. Pass `false` for whole-match numbers.
 - A match was won when `match_result === player_team`. With `player_match_outcome === 5` it was not scored and counts as neither a win nor a loss.
+- Ranked matches carry the badge each player entered with in `player_rank_data.initial_display_rank` (0 while the rank is being placed; the object is missing in other modes). `average_badge_team0/1` stopped on 2026-07-30.
+- `player_match_outcome` is per player: when somebody leaves, only the rest of that team gets 5. The winners still get a win.
 - Protected accounts are missing from `/v1/players/rank`: their rank is unknown, not "Unranked".
 - `mate-stats`, `enemy-stats` and `hero-stats` count Standard matches only, unless `game_mode` says otherwise.
 - `force_refetch=true` on match history is strictly rate limited. Use it only when the user asks for a sync.

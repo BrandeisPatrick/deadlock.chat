@@ -20,6 +20,8 @@ const REFRESH_MS = minutes(5);
 
 // Shown to first-time visitors, as before. Vanity URLs are stored as resolved ids.
 // sample: nobody chose these, so they make room when a share link brings more players than fit.
+// The old site saved them under these ids in every visitor's browser.
+const OLD_SAMPLE_IDS = /^profile_(m_vestappen|anthony_bourdain|frog|garbage|pepto|bat)$/;
 const DEFAULTS = [
     ['76561198148166542', 'M Vestappen'],
     ['76561198116037140', 'Anthony Bourdain Swag'],
@@ -64,7 +66,9 @@ function oldPlayers() {
     return (Array.isArray(legacy) ? legacy : []).map((profile) => {
         const { accountId, vanity } = parseOldQuery(profile?.query);
         const known = LEGACY_VANITY[vanity?.toLowerCase()];
-        return { label: String(profile?.name ?? '').slice(0, 60), ...(known ? { accountId: toAccountId(known) } : { accountId, vanity }) };
+        const id = known ? toAccountId(known) : accountId;
+        const sample = OLD_SAMPLE_IDS.test(profile?.id) && DEFAULTS.some((p) => p.accountId === id);
+        return { label: String(profile?.name ?? '').slice(0, 60), accountId: id, vanity: known ? null : vanity, sample };
     }).filter((p) => p.accountId || p.vanity);
 }
 
@@ -73,20 +77,41 @@ function migrate() {
     const old = oldPlayers();
     if (!old.length) return DEFAULTS;
     const ids = new Set();
-    return old.filter((p) => p.accountId && !ids.has(p.accountId) && ids.add(p.accountId)).map(({ accountId, label }) => ({ accountId, label, avatar: '' }));
+    return old.filter((p) => p.accountId && !ids.has(p.accountId) && ids.add(p.accountId))
+        .map(({ accountId, label, sample }) => ({ accountId, label, avatar: '', ...(sample ? { sample } : {}) }));
 }
 
-/** Custom URLs in the old list need the server to look them up; done once, in the background. */
-async function migrateVanityUrls() {
-    if (localStorage.getItem(MIGRATED_KEY)) return;
-    const waiting = oldPlayers().filter((p) => p.vanity);
-    for (const { vanity, label } of waiting) {
-        const accountId = await resolveVanity(vanity);
-        if (accountId && !isSaved(accountId)) savePlayer({ accountId, label }, LIMIT);
-    }
-    // None of the old entries led to a player, so this is like a first visit.
-    if (waiting.length && !savedPlayers().length) { write(DEFAULTS); emit({ type: 'changed' }, true); }
-    localStorage.setItem(MIGRATED_KEY, '1');
+let missing = 0;
+let migrating = null;
+
+/** How many players of the old site could not be looked up yet. */
+export const missingOldPlayers = () => missing;
+
+/**
+ * Custom URLs in the old list need the server to look them up. Done in the background, and again until each
+ * of them had an answer. MIGRATED_KEY holds the finished ones, then 1.
+ */
+export function migrateVanityUrls() {
+    migrating ??= (async () => {
+        const state = read(MIGRATED_KEY);
+        if (state === 1) return;
+        const finished = new Set(Array.isArray(state) ? state : []);
+        const waiting = oldPlayers().filter((p) => p.vanity && !finished.has(p.vanity));
+        const before = missing;
+        missing = 0;
+        for (const { vanity, label } of waiting) {
+            try {
+                const accountId = await resolveVanity(vanity);
+                if (accountId && !isSaved(accountId)) savePlayer({ accountId, label }, LIMIT);
+                finished.add(vanity);
+            } catch { missing += 1; }
+        }
+        // None of the old entries led to a player, so this is like a first visit.
+        if (waiting.length && !missing && !savedPlayers().length) { write(DEFAULTS); emit({ type: 'changed' }, true); }
+        try { localStorage.setItem(MIGRATED_KEY, JSON.stringify(missing ? [...finished] : 1)); } catch { /* storage full or blocked */ }
+        if (missing !== before) emit({ type: 'changed' });
+    })().finally(() => { migrating = null; });
+    return migrating;
 }
 
 /** Saved players: [{ accountId, label, avatar }], most recently added first. */
@@ -130,8 +155,8 @@ export function shareLink() {
 
 /**
  * Reads a share link's code.
- * Returns { total, fresh: ids not saved here yet, room: how many of those fit }. Players the visitor
- * saved keep their places; only the sample players of a first visit make room.
+ * Returns { ids, fresh: ids not saved here yet, room: how many of those fit }. Players the visitor
+ * saved keep their places; only sample players that are not in the link make room.
  */
 export function playersInCode(code) {
     const ids = [...new Set(String(code ?? '').split('.').filter((part) => /^[0-9a-z]{1,7}$/.test(part)).map((part) => parseInt(part, 36)))]
@@ -139,8 +164,8 @@ export function playersInCode(code) {
         .slice(0, LIMIT);
     const saved = savedPlayers();
     const fresh = ids.filter((id) => !saved.some((p) => p.accountId === id));
-    const free = Math.max(0, LIMIT - saved.filter((p) => !p.sample).length);
-    return { total: ids.length, fresh, room: Math.min(fresh.length, free) };
+    const free = Math.max(0, LIMIT - saved.filter((p) => !p.sample || ids.includes(p.accountId)).length);
+    return { ids, fresh, room: Math.min(fresh.length, free) };
 }
 
 /** Adds the players in a share link, as many as fit. Returns { added, left }: how many were added and left out. */
@@ -148,12 +173,13 @@ export async function importPlayers(code) {
     let profiles = [];
     try { profiles = (await getProfiles(playersInCode(code).fresh)).data; } catch { /* names fill in later */ }
     // Read after the request, because the list can have changed in the meantime.
-    const { fresh, room } = playersInCode(code);
+    const { ids, fresh, room } = playersInCode(code);
     const added = fresh.slice(0, room).map((accountId) => {
         const profile = profiles.find((p) => p.accountId === accountId);
         return { accountId, label: profile?.name ?? `Player ${accountId}`, avatar: profile?.avatar ?? '' };
     });
-    const saved = savedPlayers();
+    // Somebody chose the players in the link, so they are not samples any more.
+    const saved = savedPlayers().map(({ sample, ...p }) => (sample && !ids.includes(p.accountId) ? { ...p, sample } : p));
     let excess = saved.length + added.length - LIMIT;
     const kept = saved.toReversed().filter((p) => !(p.sample && excess-- > 0)).toReversed();
     if (added.length) {
@@ -226,12 +252,13 @@ export function startBackgroundSync() {
         if (Date.now() - last < REFRESH_MS - 1000) return;
         last = Date.now();
         syncAll();
+        if (missing) migrateVanityUrls();
     };
     channel?.addEventListener('message', ({ data }) => { if (data?.type === 'changed') emit(data); });
     window.addEventListener('storage', (event) => { if (event.key === KEY && !channel) emit({ type: 'changed' }); });
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('online', () => { last = 0; tick(); });
     setInterval(tick, 60_000);
-    migrateVanityUrls().catch(() => { /* tried again on the next visit */ }).then(() => refreshProfiles()).catch(() => {});
+    migrateVanityUrls().then(() => refreshProfiles()).catch(() => { /* names and pictures stay as they are */ });
     tick();
 }

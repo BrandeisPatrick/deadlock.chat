@@ -179,6 +179,10 @@ test('provider failures become plain sentences without the key or the provider t
         ['OpenRouter', 401, { code: 401, message: `Invalid API key: ${KEY}` }, 'key'],
         ['Google Gemini', 401, { code: 401, status: 'UNAUTHENTICATED', message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'ACCESS_TOKEN_TYPE_UNSUPPORTED' }] }, 'key', 'wait a minute'],
         ['Google Gemini', 400, { code: 400, message: 'API key not valid. Please pass a valid API key.' }, 'key'],
+        // Google's wording for these three is not from a live answer.
+        ['Google Gemini', 400, { code: 400, message: 'API key expired. Please renew the API key.' }, 'expired', 'Create a new one'],
+        ['Google Gemini', 403, { code: 403, message: 'Your API key was reported as leaked. Please use another API key.' }, 'expired'],
+        ['Google Gemini', 400, { code: 400, status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use.' }, 'denied', 'your country'],
         ['Anthropic', 402, { type: 'billing_error' }, 'credit'],
         ['Anthropic', 400, { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' }, 'credit'],
         ['OpenAI', 429, { type: 'insufficient_quota', code: 'insufficient_quota', message: 'You exceeded your current quota' }, 'credit'],

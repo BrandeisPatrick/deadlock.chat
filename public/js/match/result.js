@@ -1,6 +1,6 @@
 /** The answer first: who won, the score, and how the focus player did. */
 import { heroIcon, html, icon, stat } from '../core/ui.js';
-import { clock, compact, fixed, num, pct } from '../lib/format.js';
+import { clock, compact, fixed, num, pct, plural } from '../lib/format.js';
 import { headline, isBrawl, modeText, teamName } from './words.js';
 
 /** Two teams facing each other. rows: [{ label, values: [team 1, team 2], note }]; words: heading per team. */
@@ -37,9 +37,12 @@ function focusStats(p, { dossier, steps }) {
     </div>`;
 }
 
-function warnings(dossier) {
+function warnings(dossier, focus) {
     const left = dossier.players.filter((p) => p.abandonedAt).map((p) => `${p.name} (${p.hero}) left at ${clock(p.abandonedAt)}.`);
+    const unscored = dossier.players.filter((p) => p.notScored);
     if (dossier.match.notScored) left.unshift('This match was not scored.');
+    else if (focus?.notScored) left.push(`The game does not count this match for ${focus.name}, neither as a win nor as a loss.`);
+    else if (unscored.length) left.push(`The game does not count this match for ${plural(unscored.length, 'player')} of ${teamName(unscored[0].team)}, neither as a win nor as a loss.`);
     return left.length ? html`<p class="match-warning">${icon('alert')}<span>${left.join(' ')}</span></p>` : '';
 }
 
@@ -65,7 +68,7 @@ export function resultView(view) {
             <p>${focus ? `${teamName(match.winner)} won in ` : 'Length '}<span class="mono">${clock(match.durationS)}</span>. ${modeText(match)}. ${date}. Match <span class="mono">${match.id}</span>.</p>
             <button class="btn" type="button" data-share>${icon('share', 18)}Share</button>
         </div>
-        ${warnings(dossier)}
+        ${warnings(dossier, focus)}
         <div class="match-score ${focus ? 'has-focus' : ''}">
             ${versus(score, { words: teams.map((t) => `${t.name} ${t.won ? 'won' : 'lost'}`), caption: 'Final score' })}
             ${focus ? focusStats(focus, view) : ''}

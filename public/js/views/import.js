@@ -8,9 +8,9 @@ export const title = 'Add players';
 
 export function mount(root, { query }) {
     const code = query.get('p');
-    const { total, fresh, room } = playersInCode(code);
+    const { ids, fresh, room } = playersInCode(code);
     if (!fresh.length) {
-        render(root, emptyBox(total ? 'You already have these players' : 'This link has no players in it', '', html`<a class="btn" href="#/">Go to players</a>`));
+        render(root, emptyBox(ids.length ? 'You already have these players' : 'This link has no players in it', '', html`<a class="btn" href="#/">Go to players</a>`));
         return;
     }
     if (!room) {

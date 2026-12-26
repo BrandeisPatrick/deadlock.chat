@@ -9,7 +9,7 @@ const saved = new Map();
 globalThis.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key) };
 // An open channel would keep the test process alive.
 delete globalThis.BroadcastChannel;
-const { importPlayers, LIMIT, playersInCode, savedPlayers } = await import('../../public/js/core/players.js');
+const { importPlayers, LIMIT, migrateVanityUrls, missingOldPlayers, playersInCode, removePlayer, savedPlayers } = await import('../../public/js/core/players.js');
 
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { headers });
 const code = (from, count) => Array.from({ length: count }, (_, i) => (from + i).toString(36)).join('.');
@@ -40,6 +40,43 @@ test('the sample players of a first visit make room for a share link, but only a
     saved.clear();
     assert.deepEqual(await importPlayers(code(5000, 24)), { added: 24, left: 0 });
     assert.equal(savedPlayers().filter((p) => p.sample).length, 0);
+});
+
+test('samples that are in the link stay, and are no longer samples', async () => {
+    const sample = savedPlayers().at(-1).accountId;
+    const link = `${code(5000, 23)}.${sample.toString(36)}`;
+    assert.equal(playersInCode(link).room, 23);
+    assert.deepEqual(await importPlayers(link), { added: 23, left: 0 });
+    assert.deepEqual(savedPlayers().filter((p) => p.accountId < 5000 || p.accountId > 5022).map((p) => [p.accountId, p.sample]), [[sample, undefined]]);
+});
+
+test('the default players of the old site count as samples, unless somebody saved them', () => {
+    const entry = (id) => ({ id, name: 'M Vestappen', query: 'https://steamcommunity.com/profiles/76561198148166542/' });
+    for (const [id, sample] of [['profile_m_vestappen', true], ['profile_1766730000000', undefined]]) {
+        saved.clear();
+        saved.set('deadlock_saved_profiles', JSON.stringify([entry(id)]));
+        assert.deepEqual(savedPlayers().map((p) => [p.accountId, p.sample]), [[187900814, sample]]);
+    }
+});
+
+test('a failed lookup of an old custom name does not stop the others, and is tried again', async () => {
+    saved.set('deadlock_saved_profiles', JSON.stringify(['down', 'works'].map((name) => ({ id: name, name, query: `https://steamcommunity.com/id/${name}` }))));
+    let up = false;
+    const asked = [];
+    globalThis.fetch = async (url) => {
+        asked.push(url.split('=')[1]);
+        return url.includes('works') || up ? json({ deadlockAccountId: url.includes('works') ? 71 : 72 }) : new Response('', { status: 502 });
+    };
+    assert.deepEqual(savedPlayers(), []);
+    await migrateVanityUrls();
+    assert.deepEqual([savedPlayers().map((p) => p.accountId), missingOldPlayers()], [[71], 1]);
+    removePlayer(71);
+    up = true;
+    await migrateVanityUrls();
+    assert.deepEqual([savedPlayers().map((p) => p.accountId), missingOldPlayers()], [[72], 0], 'a removed player does not come back');
+    asked.length = 0;
+    await migrateVanityUrls();
+    assert.deepEqual(asked, []);
 });
 
 test('players of the old site move over, and only an empty old list shows the samples', () => {
@@ -78,18 +115,30 @@ test('at most six requests run at once, and slow statistics leave room for other
 test('a forced sync waits for a running one, asks again, and says whether Steam was asked', async () => {
     const seen = [];
     globalThis.fetch = async (url, options) => {
-        seen.push([new URL(url).search.replace(/t=\d+/, 't=N'), options.cache]);
+        seen.push([new URL(url).search.replace(/\b([tw])=\d+/, '$1=N'), options.cache]);
         await new Promise((resolve) => setTimeout(resolve, 5));
         return json([], { age: '120', 'called-steam': String(url.includes('force_refetch')) });
     };
     const [first, forced] = await Promise.all([getHistory(7), getHistory(7, { force: true })]);
-    assert.deepEqual(seen, [['', 'no-store'], ['?force_refetch=true&t=N', 'no-store']]);
+    assert.deepEqual(seen, [['?w=N', 'no-store'], ['?force_refetch=true&t=N', 'no-store']]);
     assert.equal(first.refetched, undefined);
     assert.equal(forced.refetched, true);
     assert.ok(Math.abs(Date.now() - 120_000 - forced.at) < 2000, 'the age of the copy counts');
 
     globalThis.fetch = async (url) => (url.includes('force_refetch') ? new Response('', { status: 429 }) : json([]));
     assert.equal((await getHistory(7, { force: true })).refetched, false);
+});
+
+test('an older copy from the CDN never replaces newer data', async () => {
+    const row = (id) => ({ match_id: id, start_time: id });
+    globalThis.fetch = async (url) => (url.includes('force_refetch') ? json([row(2), row(1)]) : json([row(1)], { age: '290' }));
+    await getHistory(8, { force: true });
+    const { at } = await store.get('history:8');
+    const later = await getHistory(8, { ttl: 0, onUpdate: () => {} });
+    assert.equal(later.data.length, 2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const kept = await store.get('history:8');
+    assert.deepEqual([kept.data.length, kept.at], [2, at]);
 });
 
 test('old data that cannot be trusted is fetched again before it is shown', async () => {

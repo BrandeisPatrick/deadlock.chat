@@ -4,7 +4,7 @@ import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { gatherMatch, GATHER_STEPS } from '../core/gather.js';
 import { savedPlayers } from '../core/players.js';
-import { go, replaceQuery, updateState } from '../core/router.js';
+import { go, keptHeight, replaceQuery, updateState } from '../core/router.js';
 import { headline, isBrawl, withFocus } from '../match/words.js';
 import { patch } from '../match/patch.js';
 import { mountLeadChart } from '../match/lead-chart.js';
@@ -121,7 +121,9 @@ function showMatch(root, matchId, query, signal) {
         const container = document.createElement('div');
         // Space for the panel is kept free while it is built, so what is below does not jump.
         container.className = 'match-review is-loading';
-        if (old.offsetHeight) container.style.minHeight = `${old.offsetHeight}px`;
+        container.dataset.keepHeight = 'review';
+        const height = old.offsetHeight || keptHeight('review');
+        if (height) container.style.minHeight = `${height}px`;
         old.replaceWith(container);
         const accountId = view().dossier.focusId;
         try {

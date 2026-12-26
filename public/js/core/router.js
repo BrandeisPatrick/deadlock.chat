@@ -42,27 +42,40 @@ const PLACES_KEY = 'deadlock_places';
 const PLACES = 50;
 const RESTORE_MS = 4000;
 let entry = null;
+/** Until the view of the entry is drawn, the page still shows what was there before. */
+let drawn = false;
+let place = {};
 
 function places() {
     try { return new Map(JSON.parse(sessionStorage.getItem(PLACES_KEY))); } catch { return new Map(); }
 }
 
 function leavePlace() {
-    if (!entry) return;
+    if (!entry || !drawn) return;
     const kept = places();
+    const heights = Object.fromEntries([...document.querySelectorAll('[data-keep-height]')].map((e) => [e.dataset.keepHeight, e.offsetHeight]));
     kept.delete(entry);
-    kept.set(entry, Math.round(window.scrollY));
+    kept.set(entry, { top: Math.round(window.scrollY), heights });
     try { sessionStorage.setItem(PLACES_KEY, JSON.stringify([...kept].slice(-PLACES))); } catch { /* storage blocked: Back goes to the top */ }
 }
 
-/** Makes the entry on screen the current one. Returns where the user left it; 0 for a new one. */
+/** Makes the entry on screen the current one. Returns how far down the user left it; 0 for a new one. */
 function enterPlace() {
+    drawn = false;
     entry = history.state?.entry ?? null;
-    if (entry) return places().get(entry) ?? 0;
-    entry = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    updateState({ entry });
-    return 0;
+    place = places().get(entry) ?? {};
+    if (!entry) {
+        entry = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        updateState({ entry });
+    }
+    return place.top ?? 0;
 }
+
+/**
+ * Height that the element with data-keep-height="name" had when the user left this place, or 0. A part that
+ * is drawn late reserves it, or it would push down what the user came back to.
+ */
+export const keptHeight = (name) => place.heights?.[name] ?? 0;
 
 /** Scrolls to top as soon as the page is long enough, unless the user starts to scroll. */
 function returnTo(top, signal) {
@@ -147,6 +160,7 @@ export function startRouter(root, { onRoute, onError }) {
             outlet.className = 'view';
             root.replaceChildren(outlet);
             window.scrollTo(0, 0);
+            drawn = true;
             if (top) returnTo(top, controller.signal);
             const cleanup = await view.mount(outlet, ctx);
             if (controller.signal.aborted) cleanup?.(); else mine.cleanup = cleanup;

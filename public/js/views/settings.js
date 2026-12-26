@@ -163,7 +163,7 @@ export async function mount(root, { query, signal }) {
         if (signal.aborted) return;
         button.disabled = false;
         button.textContent = 'Save and check';
-        if (problem?.kind === 'key') return refuse(problem.message);
+        if (['key', 'expired'].includes(problem?.kind)) return refuse(problem.message);
 
         const before = aiConfig();
         const model = before?.provider === provider ? before.model : defaultModel(provider, found);

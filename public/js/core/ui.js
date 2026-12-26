@@ -151,6 +151,7 @@ export function toast(message, { href, label } = {}) {
     if (box.parentElement !== host) host.append(box);
     render(box, html`<span>${message}</span>${href ? html`<a href="${href}">${label ?? 'View'}</a>` : ''}`);
     box.classList.add('show');
+    $('a', box)?.addEventListener('click', () => { clearTimeout(toastTimer); box.classList.remove('show'); });
     const inUse = () => box.contains(document.activeElement) || (matchMedia('(hover: hover)').matches && box.matches(':hover'));
     const wait = () => {
         clearTimeout(toastTimer);

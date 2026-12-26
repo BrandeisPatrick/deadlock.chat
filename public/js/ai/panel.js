@@ -310,8 +310,9 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
             return;
         }
         const turns = review.turns.filter(isAnswered);
-        const theirs = other?.finishedAt === review.finishedAt ? other.turns.filter((t) => !turns.some((mine) => mine.question === t.question && mine.answer === t.answer)) : [];
-        await store.set(key, { ...review, turns: [...theirs, ...turns] });
+        const saved = other?.finishedAt === review.finishedAt ? other.turns : [];
+        const added = turns.filter((mine) => !saved.some((t) => t.question === mine.question && t.answer === mine.answer));
+        await store.set(key, { ...review, turns: [...saved, ...added] });
         await store.set(latestKey, { key });
     }
 
@@ -329,7 +330,8 @@ export async function mountAiPanel(container, { matchId, accountId = null, brawl
 
     const listen = (type, selector, handler) => on(container, type, selector, handler, { signal: life.signal });
     listen('click', '[data-run]', () => write());
-    listen('click', '[data-stop]', () => run?.controller.abort());
+    // Stopping turns the button back into Ask, and the same click would then send what is in the question box.
+    listen('click', '[data-stop]', (event) => { event.preventDefault(); run?.controller.abort(); });
     listen('click', '[data-earlier]', () => drawDone());
     listen('click', '[data-copy]', async () => toast(await copyText(review.text) ? 'Review copied' : 'Could not copy the review'));
     listen('click', '[data-question]', (event, button) => ask(button.dataset.question));

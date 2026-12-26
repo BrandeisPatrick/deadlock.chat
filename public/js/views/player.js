@@ -233,8 +233,8 @@ function matchTable(days, accountId, fresh) {
             <tr class="day-row"><th colspan="9" scope="rowgroup"><span>${dayName(matches[0].startMs)}</span><small>${dayScore(matches)}</small></th></tr>
             ${matches.map((m) => html`<tr class="match-link" data-place="${m.matchId}">
                 <td><a href="${matchHref(m, accountId)}" data-key="m${m.matchId}">${heroIcon(m.heroId, 'sm')}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}</a></td>
-                <td class="words">${resultWord(m)}</td><td>${kdaText(m)}</td><td>${num(m.souls)}</td><td>${num(soulsPerMin(m))}</td><td>${num(m.lastHits)}</td><td>${clock(m.durationS)}</td>
-                <td class="words muted">${MODES[modeOf(m)]}${m.abandoned ? ', left early' : ''}</td><td class="words muted">${timeOfDay(m.startMs)}</td>
+                <td class="words wrap">${resultWord(m)}</td><td>${kdaText(m)}</td><td>${num(m.souls)}</td><td>${num(soulsPerMin(m))}</td><td>${num(m.lastHits)}</td><td>${clock(m.durationS)}</td>
+                <td class="words wrap muted">${MODES[modeOf(m)]}${m.abandoned ? ', left early' : ''}</td><td class="words muted">${timeOfDay(m.startMs)}</td>
             </tr>`)}
         </tbody>`)}
     </table></div>`;
@@ -289,11 +289,12 @@ export async function mount(root, { params, query, signal }) {
     let old = false;
     let syncing = false;
     let outcome = '';
-    // Kept for the way back from a match, which needs the same number of rows.
-    let limit = history.state?.limit ?? PAGE;
-    let allHeroes = false;
+    // Kept for the way back from a match or a player, which needs the same rows.
+    const { state: left } = history;
+    let limit = left?.limit ?? PAGE;
+    let allHeroes = Boolean(left?.allHeroes);
     const fresh = new Set();
-    const people = { mate: { all: false }, enemy: { all: false } };
+    const people = { mate: { all: Boolean(left?.allMate) }, enemy: { all: Boolean(left?.allEnemy) } };
     const profiles = new Map();
 
     render(root, html`<header class="player-head" data-head></header><p class="sr-only" role="status" data-live></p><div class="player-body" data-body></div>`);
@@ -393,13 +394,14 @@ export async function mount(root, { params, query, signal }) {
         const past = filters.last !== 'all' && before.length === count ? summarize(before) : null;
         const against = (key, format, unit = '') => (past && Number.isFinite(now[key] - past[key]) ? html`<span class="stat-change">${changeText(now[key] - past[key], format, unit)} ${count}</span>` : '');
         const run = streak(list);
-        const runText = !run ? 'No scored matches' : Math.abs(run) === 1 ? (run > 0 ? 'Won the last match' : 'Lost the last match') : `${plural(Math.abs(run), run > 0 ? 'win' : 'loss', run > 0 ? 'wins' : 'losses')} in a row`;
+        const runText = !run ? 'No scored matches' : Math.abs(run) === 1 ? `${run > 0 ? 'Won' : 'Lost'} the last ${list[0].notScored ? 'scored ' : ''}match` : `${plural(Math.abs(run), run > 0 ? 'win' : 'loss', run > 0 ? 'wins' : 'losses')} in a row`;
         const decimals = (value) => fixed(value, 1);
         const left = now.matches - now.scored;
-        const sure = now.scored < THIN
-            ? `Only ${plural(now.scored, 'match', 'matches')} here, so these numbers are thin. One more match can move them a lot.`
+        const kind = left ? 'scored match' : 'match';
+        const sure = !now.scored ? '' : now.scored < THIN
+            ? `Only ${plural(now.scored, kind, `${kind}es`)} here, so these numbers are thin. One more match can move them a lot.`
             // Two extra wins and losses: without them, a record without a loss would seem to leave nothing to luck.
-            : `Over ${num(now.scored)} matches, luck alone can move a win rate by about ${Math.round(margin((now.wins + 2) / (now.scored + 4), now.scored + 4) * 100)} points either way.`;
+            : `Over ${num(now.scored)} ${kind}es, luck alone can move a win rate by about ${Math.round(margin((now.wins + 2) / (now.scored + 4), now.scored + 4) * 100)} points either way.`;
         const unscored = left ? ` The game did not score ${left === 1 ? 'one match' : `${num(left)} matches`} here, so ${left === 1 ? 'it is' : 'they are'} neither a win nor a loss.` : '';
         redraw(section, html`<dl class="stats player-stats">
                 ${stat('Win rate', pct(now.winRate), html`${winLoss(now)}${against('winRate', (rate) => decimals(rate * 100), ' points')}`)}
@@ -461,7 +463,8 @@ export async function mount(root, { params, query, signal }) {
         redraw(section, html`${heading}
             ${rows.length ? html`<ul class="list">${shown.map((person) => personRow(person, profiles.get(person.accountId), against))}</ul>`
                 : html`<p class="muted">${against ? 'Nobody met three times or more as an opponent.' : 'Nobody played five matches or more on the same team.'}</p>`}
-            ${rows.length > TOP_PEOPLE ? html`<button class="btn" type="button" data-all-people="${kind}" data-key="all-${kind}" aria-expanded="${String(all)}">${all ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
+            ${rows.length > TOP_PEOPLE ? html`<button class="btn" type="button" data-all-people="${kind}" data-key="all-${kind}" aria-expanded="${String(all)}">${all ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}
+            ${rows.length && matches?.some((m) => m.notScored) ? html`<p class="small muted">The losses can include matches that the game did not score.</p>` : ''}`);
     }
 
     async function loadPeople(kind) {
@@ -597,10 +600,11 @@ export async function mount(root, { params, query, signal }) {
     });
     on(root, 'change', '[data-filter]', (event, select) => setFilter({ [select.dataset.filter]: select.dataset.filter === 'hero' ? Number(select.value) : select.value }));
     on(root, 'click', '[data-clear-filters]', () => setFilter({ mode: '', hero: 0 }));
-    on(root, 'click', '[data-all-heroes]', () => { allHeroes = !allHeroes; drawBody(); });
+    on(root, 'click', '[data-all-heroes]', () => { allHeroes = !allHeroes; updateState({ allHeroes }); drawBody(); });
     on(root, 'click', '[data-all-people]', (event, button) => {
         const kind = button.dataset.allPeople;
         people[kind].all = !people[kind].all;
+        updateState({ [kind === 'mate' ? 'allMate' : 'allEnemy']: people[kind].all });
         drawPeople(kind);
         loadNames(kind);
     });

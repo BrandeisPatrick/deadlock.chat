@@ -94,9 +94,10 @@ export function getRanks(accountIds, options = {}) {
  * Full match history, newest first, normalised (see lib/history.js).
  *
  * The browser and the API's CDN both keep an answer for five minutes. The browser's copy is always
- * skipped, and `at` is the time the CDN got its copy. A forced sync also changes the address every
- * minute, which gets past the CDN, and asks the API to look at Steam again. The API does that for few
- * accounts and not often; the result carries refetched: true only when it did.
+ * skipped, and `at` is the time the CDN got its copy. w changes every five minutes, so that a sync does
+ * not get the copy of the one before it; visitors still share one copy per window. A forced sync changes
+ * the address every minute and asks the API to look at Steam again. The API does that for few accounts
+ * and not often; the result carries refetched: true only when it did.
  */
 export async function getHistory(accountId, options = {}) {
     const url = (params) => apiUrl(`/players/${accountId}/match-history`, params);
@@ -107,7 +108,7 @@ export async function getHistory(accountId, options = {}) {
             answer.ageMs = (Number(headers.get('age')) || 0) * 1000;
             return { matches: normalizeHistory(data), asked: headers.get('called-steam') === 'true' };
         };
-        if (!options.force) return (await read()).matches;
+        if (!options.force) return (await read({ w: Math.floor(Date.now() / minutes(5)) })).matches;
         const t = Math.floor(Date.now() / 60_000);
         try {
             const { matches, asked } = await read({ force_refetch: true, t }, 1);

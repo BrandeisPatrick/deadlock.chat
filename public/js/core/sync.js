@@ -54,7 +54,10 @@ function refresh(key, fetcher) {
         try {
             const answer = { ageMs: 0 };
             const data = await fetcher(answer);
-            const record = await store.set(key, data, Date.now() - answer.ageMs);
+            const at = Date.now() - answer.ageMs;
+            // A copy from the API's CDN can be older than what a forced sync has saved in the meantime.
+            const kept = answer.ageMs ? await store.get(key) : null;
+            const record = kept?.at > at ? kept : await store.set(key, data, at);
             lastSync = Math.max(lastSync ?? 0, record.at);
             problem = '';
             return record;

@@ -45,6 +45,10 @@ function normalizePlayer(p) {
         level: p.level ?? 0,
         mvp: p.mvp_rank ?? null,
         abandonedAt: p.abandon_match_time_s || null,
+        // Badge the player entered a ranked match with. Missing in other modes and while the rank is being placed.
+        rankOnDay: p.player_rank_data?.initial_display_rank || null,
+        // The team lost, but the game does not count it for this player, usually because a teammate left.
+        notScored: p.player_match_outcome === 5,
         heroDamage: last.player_damage ?? 0,
         damageTaken: last.player_damage_taken ?? 0,
         objectiveDamage: last.boss_damage ?? 0,
@@ -75,6 +79,7 @@ export function normalizeMeta(raw) {
         notScored: Boolean(m.not_scored),
         // Street Brawl only: rounds in order, [{ winner, durationS }]
         rounds: m.game_mode === STREET_BRAWL && m.street_brawl_rounds?.length ? m.street_brawl_rounds.map((r) => ({ winner: r.winning_team, durationS: r.round_duration_s })) : null,
+        // Team averages; the game stopped sending them on 2026-07-30
         badges: [m.average_badge_team0 || null, m.average_badge_team1 || null],
         bans: raw.banned_hero_ids ?? [],
         players: m.players.map(normalizePlayer).sort((a, b) => a.team - b.team || a.lane - b.lane || a.slot - b.slot),

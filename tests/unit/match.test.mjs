@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { killMatrix, laneResults, normalizeMeta, soulCurve, soulsAt, swings, teamFights } from '../../public/js/lib/match.js';
-import { buildDossier, favourite, steadyRate } from '../../public/js/lib/dossier.js';
+import { badgeAt, buildDossier, favourite, rankSteps, steadyRate } from '../../public/js/lib/dossier.js';
 import { buildAnalysisPrompt } from '../../public/js/ai/prompt.js';
 import { duels, laneVerdict, objectiveEvents, paperVerdict, timeline, withFocus } from '../../public/js/match/words.js';
 
@@ -195,8 +195,51 @@ test('ranks on match day count, and numbers of today do not count for old matche
     assert.match(user, /Average rank on match day: Team 1 Rank 63, Team 2 Rank 91\./);
     assert.match(user, /more than 30 days old/);
     assert.match(user, /played on 2026-12-2\d/);
-    assert.match(user, /Rank today, not on match day: Rank 91\./);
-    assert.doesNotMatch(user, /Before the match: rank/);
+    assert.match(user, /Current rank: Rank 91\./);
+    assert.match(user, /"Current rank" below is the rank 60 days after the match\./);
+    assert.match(user, /What the average ranks on match day, hero experience and the draft said/);
+});
+
+test('ranks recorded per player come before the ranks of today', () => {
+    const raw = rawMatch();
+    const badges = [36, 45, 46, 45, 46, 45, 44, 0, 45, 44, 0, 46];
+    raw.match_info.players.forEach((p, i) => { p.player_rank_data = { initial_display_rank: badges[i] }; });
+    const ranks = raw.match_info.players.map((p, i) => ({ accountId: p.account_id, badge: i < 6 ? 56 : 46 }));
+    const now = raw.match_info.start_time * 1000 + 60 * 86_400_000;
+    const dossier = buildDossier({ match: normalizeMeta(raw), ranks, lookup, now });
+    assert.deepEqual(dossier.before.rank, { steps: [28.5, 28.75], known: [6, 4], onDay: true });
+    assert.deepEqual(dossier.teams.map((t) => t.averageRank), ['Rank 45', 'Rank 45']);
+    const { user } = buildAnalysisPrompt(dossier);
+    assert.match(user, /Rank on match day: Rank 36\./);
+    assert.equal(user.match(/Current rank: Rank 46\./g).length, 2, 'two players had no rank yet');
+
+    raw.match_info.players.slice(1, 6).forEach((p) => { p.player_rank_data = null; });
+    const few = buildDossier({ match: normalizeMeta(raw), ranks, lookup, now });
+    assert.deepEqual([few.before.rank.onDay, few.teams[0].averageRank], [false, null]);
+    assert.match(buildAnalysisPrompt(few).user, /Average rank on match day: not recorded\./);
+});
+
+test('badges and steps convert both ways', () => {
+    for (const badge of [11, 16, 21, 45, 71, 116]) assert.equal(badgeAt(rankSteps(badge)), badge);
+    assert.equal(badgeAt(28.5), 45);
+    assert.equal(rankSteps(0), null);
+});
+
+test('the review asks only for what the record holds', () => {
+    const raw = rawMatch();
+    const task = (options) => buildAnalysisPrompt(buildDossier({ match: normalizeMeta(raw), lookup, ...options })).user.split('## Was it fair?\n')[1];
+    assert.match(task(), /^One sentence: the record does not show/);
+    assert.match(task({ model: { predict: () => ({ chance: 0.5 }) } }), /^What the draft said before the match\./);
+    const ranks = raw.match_info.players.map((p) => ({ accountId: p.account_id, badge: 45 }));
+    assert.match(task({ ranks }), /^What the current ranks of the players \(weaker evidence/);
+});
+
+test('a match can be left out of the count for some players only', () => {
+    const raw = rawMatch();
+    raw.match_info.players.forEach((p, i) => { p.player_match_outcome = i < 6 ? 1 : i === 6 ? 3 : 5; });
+    const dossier = buildDossier({ match: normalizeMeta(raw), lookup });
+    assert.equal(dossier.players.filter((p) => p.notScored).length, 5);
+    assert.match(buildAnalysisPrompt(dossier).user, /does not count this match as a loss for these players, usually because a teammate left: /);
 });
 
 test('a rank the API leaves out is unknown, not unranked', () => {
@@ -204,8 +247,8 @@ test('a rank the API leaves out is unknown, not unranked', () => {
     const dossier = buildDossier({ match, ranks: [{ accountId: 1000, badge: 0 }], lookup });
     assert.deepEqual(dossier.players.slice(0, 2).map((p) => [p.rank, p.rankKnown]), [[null, true], [null, false]]);
     const { user } = buildAnalysisPrompt(dossier);
-    assert.equal(user.match(/not on match day: unranked/g).length, 1);
-    assert.equal(user.match(/not on match day: unknown/g).length, 11);
+    assert.equal(user.match(/Current rank: unranked/g).length, 1);
+    assert.equal(user.match(/Current rank: unknown/g).length, 11);
 });
 
 test('used-up items and Soul Urn souls are kept apart', () => {

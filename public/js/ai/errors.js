@@ -16,7 +16,8 @@ function waitText(seconds) {
 
 const MESSAGES = {
     // Google says that a new key can take up to a minute to work.
-    key: (p) => `${p} did not accept this key. Check that you copied all of it${p === 'Google Gemini' ? '. A key created in the last minute may not work yet, so wait a minute and try again.' : ', or create a new one.'}`,
+    key: (p) => `${p} did not accept this key. Check that you copied all of it, or create a new one.${p === 'Google Gemini' ? ' If you created it just now, wait a minute and try again.' : ''}`,
+    expired: (p) => `This ${p} key has expired or was blocked. Create a new one.`,
     credit: (p) => `This ${p} account has no credit or quota left. Add credit there, or use another provider.`,
     limited: (p, wait) => `${p} is limiting requests on this key. Try again ${waitText(wait)}.`,
     model: () => 'This key cannot use the chosen model. Pick another one in settings.',
@@ -42,7 +43,7 @@ export class AiError extends Error {
 }
 
 /** Failures that settings can fix. */
-export const FIX_IN_SETTINGS = new Set(['key', 'credit', 'model', 'denied', 'bad', 'refused', 'cut', 'empty', 'unclear']);
+export const FIX_IN_SETTINGS = new Set(['key', 'expired', 'credit', 'model', 'denied', 'bad', 'refused', 'cut', 'empty', 'unclear']);
 
 // Errors inside a stream carry a type or code instead of an HTTP status.
 const STATUS_OF_TYPE = {
@@ -81,7 +82,9 @@ export function toAiError(provider, status, error, headers) {
         return !wait && /quota|billing|spend/i.test(text) ? fail('credit') : fail('limited', wait);
     }
     // Google answers 400 or 403 for a wrong key.
-    if (known === 401 || ((known === 400 || known === 403) && /\b(valid|invalid|expired|leaked)\b.{0,40}api key|api key.{0,40}\b(valid|invalid|expired|leaked)\b/i.test(text))) return fail('key');
+    if (known === 401 || ((known === 400 || known === 403) && /\b(valid|invalid|expired|leaked)\b.{0,40}api key|api key.{0,40}\b(valid|invalid|expired|leaked)\b/i.test(text))) return fail(/\b(expired|leaked)\b/i.test(text) ? 'expired' : 'key');
+    // Google's answer in countries it does not serve. Another model would not help.
+    if (known === 400 && /location is not supported/i.test(text)) return fail('denied');
     if (known === 404 || (known === 400 && /model\b.{0,60}\b(not|invalid|unsupported)\b|\bnot a valid model\b/i.test(text))) return fail('model');
     if (known === 403) return fail(/moderation|flagged/i.test(text) ? 'refused' : 'denied');
     return fail(known >= 400 && known < 500 && known !== 408 && known !== 409 ? 'bad' : 'busy');

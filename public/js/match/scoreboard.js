@@ -7,9 +7,12 @@ import { isBrawl, isPrivate } from './words.js';
 /** Awards shown after the match. Phones have room for the first one only. */
 const award = (p, wide) => (p.mvp === 1 ? 'MVP' : p.mvp && wide ? 'Key player' : '');
 
+/** The rank on match day where the game recorded it, else today's. */
+const rankOf = (p) => p.rankOnDay ?? p.rank;
+
 /** Columns of the wide table: [key, label, value, format]. */
 const COLUMNS = [
-    ['rank', 'Rank', (p) => p.rank?.badge ?? 0],
+    ['rank', 'Rank', (p) => rankOf(p)?.badge ?? 0],
     ['kills', 'Kills', (p) => p.kills, num],
     ['deaths', 'Deaths', (p) => p.deaths, num],
     ['assists', 'Assists', (p) => p.assists, num],
@@ -32,7 +35,7 @@ function tags(p, wide) {
 }
 
 function rankCell(p, steps) {
-    if (p.rank) return rankTag(p.rank.badge);
+    if (rankOf(p)) return rankTag(rankOf(p).badge);
     if (isPrivate(p)) return html`<span class="rank">Private</span>`;
     return p.rankKnown ? rankTag(null) : html`<span class="rank">${steps.ranks === 'pending' ? 'Loading' : 'Unknown'}</span>`;
 }
@@ -45,7 +48,7 @@ function phoneRow(p, view) {
             ${heroIcon(p.heroId, 'md')}
             <span class="stack-tight grow">
                 <strong class="truncate">${p.name}</strong>
-                <span class="player-meta">${p.hero}${p.rank ? rankTag(p.rank.badge, { compact: true }) : ''}${tags(p, false)}</span>
+                <span class="player-meta">${p.hero}${rankOf(p) ? rankTag(rankOf(p).badge, { compact: true }) : ''}${tags(p, false)}</span>
             </span>
             <span class="mono player-kda">${p.kills}/${p.deaths}/${p.assists}</span>
             <span class="mono player-souls">${compact(brawl ? p.heroDamage : p.souls)}</span>
@@ -101,6 +104,7 @@ export function teamOrder({ dossier, focus }) {
 
 export function scoreboardView(view) {
     return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select a player for items, abilities and deaths.' : 'Tap a player for details.'}</p></div>
-        ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}`;
+        ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}
+        ${view.dossier.players.some(rankOf) ? html`<p class="small muted">${view.dossier.players.some((p) => p.rankOnDay) ? 'Ranks are from match day where the game recorded them.' : 'Ranks are today\'s ranks.'}</p>` : ''}`;
 }
 

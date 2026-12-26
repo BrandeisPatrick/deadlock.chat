@@ -12,9 +12,9 @@ function experienceText(p, { dossier, steps }) {
     if (!p.experience) return steps.experience === 'pending' ? `Loading earlier games on ${p.hero}.` : `Earlier games on ${p.hero} are unknown, because they did not load.`;
     const { matches, winRate, days } = p.experience;
     const scope = ` in the ${days} days up to the day before this match`;
-    const kind = isBrawl(dossier) ? 'Street Brawl ' : '';
-    if (!matches) return `No ${kind}games on ${p.hero}${scope}.`;
-    return `${num(matches)} ${kind}${matches === 1 ? 'game' : 'games'} on ${p.hero}${scope}, ${pct(winRate, 0)} won.`;
+    const kind = isBrawl(dossier) ? 'Street Brawl' : 'Standard';
+    if (!matches) return `No ${kind} games on ${p.hero}${scope}.`;
+    return `${num(matches)} ${kind} ${matches === 1 ? 'game' : 'games'} on ${p.hero}${scope}, ${pct(winRate, 0)} won.`;
 }
 
 function numbers(p, { wide, dossier }) {

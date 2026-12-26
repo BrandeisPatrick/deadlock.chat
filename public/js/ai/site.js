@@ -1,7 +1,7 @@
 /** Reviews written with the key this site provides, when there is one (api/analyze.mjs). */
 import { AiError } from './errors.js';
 
-const NAME = 'This site';
+const NAME = 'Deadlock Stats';
 let status;
 
 /** { available, model }. Never rejects: without an answer the site simply offers no key. */

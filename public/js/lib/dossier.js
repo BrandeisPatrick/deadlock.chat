@@ -24,6 +24,13 @@ export function rankSteps(badge) {
     return badge ? Math.floor(badge / 10) * 6 + (badge % 10) : null;
 }
 
+/** The other way round, for an average of steps: 43.4 -> 71 */
+export function badgeAt(steps) {
+    const step = Math.max(1, Math.round(steps));
+    const tier = Math.floor((step - 1) / 6);
+    return tier * 10 + (step - tier * 6);
+}
+
 /**
  * @param {object} input
  *   match        normalised match (lib/match.js)
@@ -67,6 +74,8 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             // The current rank. null with rankKnown = unranked; without it the API has no answer, as for protected accounts.
             rank: badge ? { badge, name: lookup.rank(badge)?.name ?? null } : null,
             rankKnown: Boolean(ranked),
+            // The rank the player entered this match with; recorded for ranked matches only
+            rankOnDay: p.rankOnDay ? { badge: p.rankOnDay, name: lookup.rank(p.rankOnDay)?.name ?? null } : null,
             // null = not loaded or a private account; matches: 0 = first games on this hero
             experience: experience && p.accountId ? { matches: record?.matches_played ?? 0, wins: record?.wins ?? 0, winRate: record?.matches_played ? record.wins / record.matches_played : null, days: EXPERIENCE_DAYS } : null,
             kills: p.kills,
@@ -86,6 +95,7 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             level: p.level,
             mvp: p.mvp,
             abandonedAt: p.abandonedAt,
+            notScored: p.notScored,
             heroDamage: p.heroDamage,
             damageTaken: p.damageTaken,
             objectiveDamage: p.objectiveDamage,
@@ -102,6 +112,9 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
         };
     });
 
+    const before = beforeMatch(players, brawl ? null : model, match, now);
+    const averageBadges = before.rank?.onDay ? before.rank.steps.map(badgeAt) : [null, null];
+
     const teams = [0, 1].map((team) => {
         const side = players.filter((p) => p.team === team);
         const total = (key) => side.reduce((sum, p) => sum + p[key], 0);
@@ -114,9 +127,9 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
             heroDamage: total('heroDamage'),
             objectiveDamage: total('objectiveDamage'),
             healing: total('healing'),
-            // On match day, by the game's own count
-            averageBadge: match.badges[team],
-            averageRank: match.badges[team] ? lookup.rank(match.badges[team])?.name ?? null : null,
+            // On match day; null when the game recorded too few ranks
+            averageBadge: averageBadges[team],
+            averageRank: averageBadges[team] ? lookup.rank(averageBadges[team])?.name ?? null : null,
             objectives: brawl ? null : match.objectives.filter((o) => o.team === team).length,
             rounds: match.rounds?.filter((r) => r.winner === team).length ?? null
         };
@@ -124,6 +137,7 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
 
     return {
         version: 1,
+        gatheredAt: new Date(now).toISOString(),
         match: {
             id: match.matchId,
             startedAt: new Date(match.startMs).toISOString(),
@@ -138,7 +152,7 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
         focusId: players.some((p) => p.focus) ? focusId : null,
         teams,
         players,
-        before: beforeMatch(players, brawl ? null : model, match, now),
+        before,
         lanes: brawl ? [] : laneResults(match).map((l) => ({
             lane: l.lane, name: l.name, at: l.at, souls: l.souls, lead: l.lead, kills: l.kills, slots: l.players.map((side) => side.map((p) => p.slot))
         })),
@@ -152,17 +166,20 @@ export function buildDossier({ match, profiles, ranks, experience, model, heroSt
 /**
  * How even the match looked before it started. Each part is null when its data is missing.
  *   old         the match is older than the period the hero statistics cover
- *   rank        average rank step per team (6 steps = one tier). onDay: the game's own averages on match day;
- *               otherwise averages of today's ranks, with the number of ranked players in known
+ *   rank        average rank step per team (6 steps = one tier), with the number of ranked players in known.
+ *               onDay: the ranks at the time of the match; otherwise today's ranks
  *   experience  average win rate on the picked hero (steadied) and median games on it;
  *               needs three public accounts per team, and leaves the private ones out
  *   draft       chance the hero draft gave team 1, by the hero statistics of today
  */
 function beforeMatch(players, model, match, now) {
     const side = (team) => players.filter((p) => p.team === team);
-    const today = [0, 1].map((team) => side(team).map((p) => rankSteps(p.rank?.badge)).filter((v) => v !== null));
+    const averages = (key, onDay) => {
+        const steps = [0, 1].map((team) => side(team).map((p) => rankSteps(p[key]?.badge)).filter((v) => v !== null));
+        return steps.every((r) => r.length >= 3) ? { steps: steps.map(mean), known: steps.map((r) => r.length), onDay } : null;
+    };
     const rank = match.badges.every(Boolean) ? { steps: match.badges.map(rankSteps), onDay: true }
-        : today.every((r) => r.length >= 3) ? { steps: today.map(mean), known: today.map((r) => r.length), onDay: false } : null;
+        : averages('rankOnDay', true) ?? averages('rank', false);
 
     const known = [0, 1].map((team) => side(team).filter((p) => p.experience));
     const experience = known.every((group) => group.length >= 3) ? {

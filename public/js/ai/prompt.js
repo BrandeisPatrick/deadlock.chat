@@ -8,6 +8,7 @@
 import { clock, compact, pct } from '../lib/format.js';
 import { OBJECTIVE_NAMES } from '../lib/match.js';
 import { DRAFT_ACCURACY } from '../lib/stats.js';
+import { joinWords } from '../match/words.js';
 
 export const SYSTEM_PROMPT = `You are an experienced Deadlock coach. Deadlock is Valve's 6v6 hero shooter and lane-based strategy game: souls are the currency, teams of six fight over three lanes (York, Broadway, Greenwich), and the map falls in the order Guardian, Walker, Base Guardians, Shrines, Patron.
 
@@ -25,11 +26,13 @@ Write for a player reading on a phone:
 const cleanName = (name) => String(name ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 32) || 'unnamed';
 const signedSouls = (value) => `${value >= 0 ? '+' : '-'}${compact(Math.abs(value))}`;
 const teamName = (team) => `Team ${team + 1}`;
+/** After this many days a current rank says little about the match. */
+const RANK_DAYS = 3;
 
 function playerLines(p, dossier) {
     const bySlot = new Map(dossier.players.map((o) => [o.slot, o]));
     const kda = `${p.kills}/${p.deaths}/${p.assists}`;
-    const games = dossier.match.gameMode === 'Street Brawl' ? 'Street Brawl games' : 'games';
+    const games = dossier.match.gameMode === 'Street Brawl' ? 'Street Brawl games' : 'Standard games';
     const record = p.experience?.matches ? `, ${pct(p.experience.winRate, 0)} won` : '';
     const facts = [
         `KDA ${kda}`, `kill participation ${pct(p.killParticipation, 0)}`, `souls ${compact(p.souls)} (${p.soulsPerMin}/min)`,
@@ -42,7 +45,7 @@ function playerLines(p, dossier) {
     const lines = [
         `### ${p.hero}: ${cleanName(p.name)}${p.focus ? ' (THE PLAYER YOU ARE COACHING)' : ''}`,
         `${facts.join(', ')}.`,
-        `Rank today, not on match day: ${p.rank?.name ?? (p.rankKnown ? 'unranked' : 'unknown')}. ${p.experience ? `${p.experience.matches} ${games} on this hero in the ${p.experience.days} days up to the day before this match${record}` : 'Hero experience unknown'}.`,
+        `${p.rankOnDay ? `Rank on match day: ${p.rankOnDay.name}` : `Current rank: ${p.rank?.name ?? (p.rankKnown ? 'unranked' : 'unknown')}`}. ${p.experience ? `${p.experience.matches} ${games} on this hero in the ${p.experience.days} days up to the day before this match${record}` : 'Hero experience unknown'}.`,
         `Items: ${p.items.map((i) => `${clock(i.at)} ${i.name} (T${i.tier})${i.soldAt ? ` sold ${clock(i.soldAt)}` : ''}`).join('; ') || 'none'}.`
     ];
     if (p.typical) lines.push(`Average ${p.hero} per match in the last 30 days, any length: KDA ${p.typical.kills.toFixed(1)}/${p.typical.deaths.toFixed(1)}/${p.typical.assists.toFixed(1)}, souls ${compact(p.typical.souls)}, hero damage ${compact(p.typical.heroDamage)}.`);
@@ -64,18 +67,22 @@ export function matchRecord(dossier, abilities) {
     const { match, teams, players, before, lanes, soulCurve, swings, fights, objectives } = dossier;
     const heroAt = new Map(players.map((p) => [p.slot, p.hero]));
     const brawl = match.gameMode === 'Street Brawl';
+    const daysAgo = Math.floor((Date.parse(dossier.gatheredAt) - Date.parse(match.startedAt)) / 86_400_000);
+    const unscored = players.filter((p) => p.notScored);
     const lines = [
         `Match ${match.id}: ${match.gameMode}, ${match.mode}, played on ${match.startedAt.slice(0, 10)}, ${clock(match.durationS)} long. Winner: ${teamName(match.winner)}.${match.notScored ? ' The match was not scored.' : ''}`,
         brawl ? 'Street Brawl is a 4v4 mode played in rounds: no lanes, no Guardians or Walkers to take in order, and every player gets the same souls. Judge fights, items and hero picks, and do not mention laning, farming or soul leads.' : '',
         match.rounds ? `Rounds: ${match.rounds.map((r, i) => `${i + 1}. ${teamName(r.winner)} in ${clock(r.durationS)}`).join('; ')}.` : '',
+        unscored.length ? `The game does not count this match as a loss for these players, usually because a teammate left: ${unscored.map((p) => p.hero).join(', ')}.` : '',
         match.bans.length ? `Banned heroes: ${match.bans.map((b) => b.hero).join(', ')}.` : '',
         `Final score: ${teams.map((t) => `${t.name} ${t.kills} kills, ${compact(t.souls)} souls, ${compact(t.objectiveDamage)} objective damage`).join('; ')}.`,
         '',
         '## Before the match',
-        teams.every((t) => t.averageRank) ? `Average rank on match day: ${teams.map((t) => `${t.name} ${t.averageRank}`).join(', ')}.` : '',
+        teams.every((t) => t.averageRank) ? `Average rank on match day: ${teams.map((t) => `${t.name} ${t.averageRank}`).join(', ')}.` : 'Average rank on match day: not recorded.',
+        daysAgo >= RANK_DAYS && players.some((p) => p.rank && !p.rankOnDay) ? `"Current rank" below is the rank ${daysAgo} days after the match.` : '',
         before.old && !brawl ? 'This match is more than 30 days old. The draft model and the hero averages describe the last 30 days, so they may not fit it.' : '',
         before.draft === null ? '' : `Draft model (calls ${pct(DRAFT_ACCURACY, 0)} of winners, so weak evidence): ${teamName(0)} ${pct(before.draft, 0)}, ${teamName(1)} ${pct(1 - before.draft, 0)}.`,
-        before.experience ? `Average record on the picked hero${brawl ? ' in Street Brawl' : ''}, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games, ${before.experience.known[i]} players known)`).join(', ')}.` : '',
+        before.experience ? `Average record on the picked hero in ${brawl ? 'Street Brawl' : 'Standard'} matches, steadied for few games: ${before.experience.rate.map((r, i) => `${teamName(i)} ${pct(r, 0)} (median ${before.experience.games[i]} games, ${before.experience.known[i]} players known)`).join(', ')}.` : '',
         '',
         ...(brawl ? [] : [
             `## Lanes at ${clock(lanes[0]?.at ?? 540)}`,
@@ -126,7 +133,17 @@ Whether the order and timing suited these enemies. Name purchases to move, drop 
 Three concrete things to do differently, each one sentence.
 Keep it under 450 words.`;
 
-const TEAM_TASK = (brawl) => `Explain this match to someone who played in it. Use exactly these headings:
+/** Asks only for what the record holds. */
+function fairness({ teams, players, before }) {
+    const known = [
+        teams.every((t) => t.averageRank) ? 'the average ranks on match day' : players.some((p) => p.rank) ? 'the current ranks of the players (weaker evidence, because they may have changed since)' : '',
+        before.experience ? 'hero experience' : '',
+        before.draft === null ? '' : 'the draft'
+    ].filter(Boolean);
+    return known.length ? `What ${joinWords(known)} said before the match. Say so when the evidence is weak.` : 'One sentence: the record does not show how the teams compared before the match.';
+}
+
+const TEAM_TASK = (dossier, brawl) => `Explain this match to someone who played in it. Use exactly these headings:
 ## Verdict
 Two or three sentences: why the winning team won.
 ## Turning point
@@ -136,7 +153,7 @@ The two or three players who shaped the result, on either team, with numbers.
 ## What the losing team could change
 Three concrete points about ${brawl ? 'items, hero picks or fights' : 'lanes, items, objectives or fights'}.
 ## Was it fair?
-What the average ranks on match day, hero experience and the draft said before the match. Ranks of single players are from today, so they are weak evidence. Say so when the evidence is weak.
+${fairness(dossier)}
 Keep it under 450 words.`;
 
 /** Returns { system, user } for a first analysis of the match. */
@@ -145,6 +162,6 @@ export function buildAnalysisPrompt(dossier, { abilities } = {}) {
     const brawl = dossier.match.gameMode === 'Street Brawl';
     return {
         system: SYSTEM_PROMPT,
-        user: `<match_record>\n${matchRecord(dossier, abilities)}\n</match_record>\n\n${focus ? PLAYER_TASK(focus, brawl) : TEAM_TASK(brawl)}`
+        user: `<match_record>\n${matchRecord(dossier, abilities)}\n</match_record>\n\n${focus ? PLAYER_TASK(focus, brawl) : TEAM_TASK(dossier, brawl)}`
     };
 }

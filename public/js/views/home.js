@@ -1,7 +1,7 @@
 /** Home: find a player, see how saved players are doing, and which heroes win this week. */
-import { getHeroStats, getHistory } from '../core/deadlock.js';
+import { getHeroStats } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
-import { onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
+import { migrateVanityUrls, missingOldPlayers, onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
 import { mountSearch, shownName } from '../core/search.js';
 import { store } from '../core/store.js';
 import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, $, $$ } from '../core/ui.js';
@@ -94,15 +94,17 @@ function mountSaved(section, { signal, search }) {
         edit.hidden = !all.length;
         edit.textContent = editing ? 'Done' : 'Edit';
         edit.setAttribute('aria-pressed', String(editing));
+        const missing = missingOldPlayers();
+        const missingLine = missing ? html`<div class="row saved-failed"><p class="small muted">${plural(missing, 'player')} saved on the old version of this site could not be looked up yet.</p><button class="btn" type="button" data-migrate>Try again</button></div>` : '';
         if (!all.length) {
-            render(list, html`<div class="notice"><strong>No saved players</strong><p>Search for a Steam name, open the profile and save it. Their latest matches then show up here.</p><button class="btn" type="button" data-find>${icon('search')}Search</button></div>`);
+            render(list, missing ? missingLine : html`<div class="notice"><strong>No saved players</strong><p>Search for a Steam name, open the profile and save it. Their latest matches then show up here.</p><button class="btn" type="button" data-find>${icon('search')}Search</button></div>`);
             return;
         }
         const failed = [...histories.values()].some((history) => history.error);
         keepFocus(list, () => render(list, html`<ul class="list">${all.map(({ player, gone }) => html`<li class="saved-row" data-id="${player.accountId}">${gone
             ? html`<span class="grow truncate muted">${shownName(player.label, player.accountId)} removed</span><button class="btn" type="button" data-undo="${player.accountId}" data-key="undo-${player.accountId}" aria-label="Undo removing ${shownName(player.label, player.accountId)}">Undo</button>`
             : savedRow(player, histories.get(player.accountId), editing)}</li>`)}</ul>
-            ${failed ? html`<div class="row saved-failed"><p class="small muted">Some matches did not load.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}`));
+            ${failed ? html`<div class="row saved-failed"><p class="small muted">Some matches did not load.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}${missingLine}`));
     }
 
     // Several changes can arrive together; one redraw covers them all.
@@ -167,6 +169,11 @@ function mountSaved(section, { signal, search }) {
         draw();
         fill();
     });
+    on(section, 'click', '[data-migrate]', async (event, button) => {
+        button.disabled = true;
+        await migrateVanityUrls();
+        if (!signal.aborted) draw();
+    });
     on(section, 'click', '[data-remove]', (event, button) => {
         const accountId = Number(button.dataset.remove);
         const all = entries();
@@ -191,10 +198,8 @@ function mountSaved(section, { signal, search }) {
 
     const stop = onPlayers((event) => {
         if (event.type === 'changed') { drawSoon(); fill(); return; }
-        // The new matches are already stored, so this does not send a request.
-        getHistory(event.player.accountId, { signal })
-            .then(({ data }) => { if (!signal.aborted) setHistory(event.player.accountId, data); })
-            .catch(() => { /* the row keeps its last known matches */ });
+        const { accountId } = event.player;
+        store.get(`history:${accountId}`).then((record) => { if (record && !signal.aborted) setHistory(accountId, record.data); });
     });
     const clock = setInterval(() => $$('[data-ago]', list).forEach((element) => { element.textContent = timeAgo(Number(element.dataset.ago)); }), 60_000);
 

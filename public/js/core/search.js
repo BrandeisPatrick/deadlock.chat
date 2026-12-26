@@ -188,13 +188,34 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         fill(await getRanks(ids, { signal, onUpdate: fill }));
     }
 
+    /**
+     * Brings names on screen up to date. Rows keep their places and their elements, because a finger may be
+     * on its way to one; players who were not in the list yet go to the end while there is room.
+     */
+    function updateNames(data, fixed) {
+        const offered = new Set(fixed.map((option) => option.player?.accountId));
+        for (const player of data) {
+            if (offered.has(player.accountId)) continue;
+            const option = playerOption(player);
+            const index = shown.options.findIndex((o) => o.player?.accountId === player.accountId);
+            if (index >= 0) {
+                shown.options[index] = option;
+                const row = list.children[index];
+                $('.search-name strong', row).textContent = shownName(player.name, player.accountId);
+                const meta = $('.search-meta', row);
+                if (meta) meta.textContent = option.meta;
+            } else if (shown.options.length - fixed.length < RESULTS) {
+                const holder = document.createElement('div');
+                render(holder, optionRow(option, optionId(shown.options.length)));
+                shown.options.push(option);
+                list.append(holder.firstElementChild);
+            }
+        }
+    }
+
     async function findNames(name, fixed, current) {
-        let drawn = '';
         const draw = ({ data }) => {
-            // A refresh in the background usually brings the same players, and then nothing should move.
-            const next = JSON.stringify(data);
-            if (!current() || next === drawn) return;
-            drawn = next;
+            if (!current()) return;
             const offered = new Set(fixed.map((option) => option.player?.accountId));
             const options = [...fixed, ...data.filter((player) => !offered.has(player.accountId)).map((player) => playerOption(player))];
             const found = options.length - fixed.length;
@@ -203,7 +224,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
             else show({ note: noteBox(html`No player found for <bdi>${name}</bdi>`, 'Check the spelling, or paste a link to the Steam profile instead.') });
             fillRanks(options, current).catch(() => { /* the stand-in ranks stay */ });
         };
-        draw(await searchPlayers(name, { limit: RESULTS, signal, onUpdate: draw }));
+        draw(await searchPlayers(name, { limit: RESULTS, signal, onUpdate: ({ data }) => { if (current() && shown.kind === 'names') updateNames(data, fixed); } }));
     }
 
     /** Offers one account at once and adds its name and picture when they arrive. */

@@ -16,17 +16,18 @@ const TABS = {
         source: 'counters', rows: counterRows,
         preposition: 'against', all: 'All opponents',
         small: 'matchups move the win chance by less than one point: how you play the lane matters more',
-        none: { good: 'No opponent is clearly better than expected', bad: 'No opponent is clearly worse than expected', both: 'No matchup stands out' }
+        none: 'No matchup stands out'
     },
     partners: {
         source: 'synergy', rows: synergyRows,
         preposition: 'with', all: 'All partners',
         small: 'pairs move the win chance by less than one point: how you play together matters more',
-        none: { good: 'No partner is clearly better than expected', bad: 'No partner is clearly worse than expected', both: 'No partner stands out' }
+        none: 'No partner stands out'
     }
 };
 /** Not "easiest" and "hardest": a strong hero that wins less against you than usual can still win most of the time. */
-const TITLES = { bad: 'Worse than expected', good: 'Better than expected' };
+const SIDES = { bad: 'worse than expected', good: 'better than expected' };
+const sideTitle = (side, { preposition }) => `${side === 'bad' ? 'Worse' : 'Better'} than expected ${preposition}`;
 const SORTS = {
     edge: ['Edge', (row) => row.edge],
     rate: ['Win rate', (row) => row.rate],
@@ -95,7 +96,7 @@ export function mountHeroPage(root, { heroId, query, signal }) {
         part('[data-all]').hidden = Boolean(error) || rows?.length === 0;
         part('[data-all-title]').textContent = tab.all;
         if (error) redraw(part('[data-top]'), errorBox(error, { title: `The ${state.tab} did not load` }));
-        else if (!rows) redraw(part('[data-top]'), html`<div class="cols-2">${[TITLES.bad, TITLES.good].map((title) => html`<div class="stack"><h2>${title}</h2>${skeleton(5)}</div>`)}</div>`);
+        else if (!rows) redraw(part('[data-top]'), html`<div class="cols-2">${Object.keys(SIDES).map((side) => html`<div class="stack"><h2>${sideTitle(side, tab)}</h2>${skeleton(5)}</div>`)}</div>`);
         else if (!rows.length) redraw(part('[data-top]'), emptyBox(`Too few matches for ${name}`, 'Try a longer time window or a wider rank range.'));
         else redraw(part('[data-top]'), topLists(rows, tab));
         drawTable(rows);
@@ -112,13 +113,13 @@ export function mountHeroPage(root, { heroId, query, signal }) {
 
     function topLists(rows, tab) {
         const [bad, good] = [standouts(rows, -1), standouts(rows, 1)];
-        const list = (side, picks) => html`<div class="stack"><h2>${TITLES[side]}</h2>${picks.length
+        const list = (side, picks) => html`<div class="stack"><h2>${sideTitle(side, tab)}</h2>${picks.length
             ? html`<ol class="list">${picks.map((row) => html`<li>${topRow(row)}</li>`)}</ol>`
-            : html`<p class="muted">${tab.none[side]}.</p>`}</div>`;
+            : html`<p class="muted">${name} does not do clearly ${SIDES[side]} ${tab.preposition} anyone.</p>`}</div>`;
         return html`<p class="mu-explain"><b>Edge</b> is how many points more or less ${name} wins ${tab.preposition} a hero than both heroes' overall win rates predict, so nobody is listed just for being strong. Most ${tab.small}. For who wins most often outright, sort the full list by win rate.</p>
             ${bad.length || good.length
                 ? html`<div class="cols-2">${list('bad', bad)}${list('good', good)}</div>`
-                : emptyBox(tab.none.both, 'With these filters every difference is small enough to be chance. More days or all ranks give a clearer answer.')}`;
+                : emptyBox(tab.none, 'With these filters every difference is small enough to be chance. More days or all ranks give a clearer answer.')}`;
     }
 
     function topRow(row) {
