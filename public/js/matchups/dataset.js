@@ -5,7 +5,7 @@
  * change, the previous numbers stay (busy is true) until every part of the new
  * set has arrived or failed, so nothing on screen mixes two sets of filters.
  */
-import { onStatus, status } from '../core/sync.js';
+import { onReconnect, onStatus, status } from '../core/sync.js';
 import { freshness, html } from '../core/ui.js';
 import { redraw } from './dom.js';
 import { describeFilters } from './filters.js';
@@ -40,7 +40,7 @@ export function createDataSet(sources, { signal, onChange }) {
         }
         onChange();
     }
-    window.addEventListener('online', retry, { signal });
+    onReconnect(retry, { signal });
 
     return {
         /** wanted: names of the sources this screen needs now. Pass the same filters object to add to the current set. */

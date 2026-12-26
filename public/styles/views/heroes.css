@@ -42,13 +42,13 @@
 /* ---------- Table ---------- */
 
 .stats-table .table th, .stats-table .table td { padding: 8px 9px; }
-.stats-table .table thead th { padding: 4px 9px; vertical-align: bottom; line-height: 1.2; white-space: normal; }
+.stats-table .table thead th { padding: 4px 0; vertical-align: bottom; line-height: 1.2; white-space: normal; }
 /* The arrow sits left of right-aligned headings, so they stay lined up with their numbers. */
-.stats-table thead button { display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; min-height: var(--tap); padding: 0; color: inherit; text-align: inherit; line-height: 1.25; }
-.stats-table thead th:first-child button { flex-direction: row; padding-left: 34px; }
+.stats-table thead button { display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; padding: 0 9px; color: inherit; text-align: inherit; line-height: 1.25; }
+.stats-table thead th:first-child button { flex-direction: row; padding-left: 43px; }
 /* Above the lines and bars, which are positioned, when the table is scrolled sideways. */
 .stats-table .table th:first-child { z-index: 1; }
-.stats-table tbody th { padding-block: 0; font-weight: 400; }
+.stats-table .table tbody th { padding-block: 0; font-weight: 400; }
 .stats-table tbody tr:not(.stats-few) { cursor: pointer; }
 .stats-table tbody b { font-weight: 700; }
 .stats-table .give { display: block; }

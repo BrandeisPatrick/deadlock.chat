@@ -1,6 +1,9 @@
-const { chromium } = require('playwright');
+const { browser, viewport, out } = require('./engine.cjs');
 const base = 'http://localhost:5173/';
-const ok = (name, v, x = '') => console.log(v ? 'ok  ' : 'FAIL', name, x);
+const ok = (name, v, x = '') => {
+  console.log(v ? 'ok  ' : 'FAIL', name, x);
+  if (!v) process.exitCode = 1;
+};
 const only = process.argv.slice(2);
 const sse = (events) => events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 const claude = (text) => sse([
@@ -10,6 +13,47 @@ const claude = (text) => sse([
   { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 50 } }, { type: 'message_stop' }]);
 
 const tests = {
+  async lanes(p) {
+    await p.goto(base + '#/match/159225071');
+    await p.locator('.view:has(.lane-sides) .ai [data-settings]').waitFor({ timeout: 30000 });
+    await p.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 1280]) {
+      await p.setViewportSize({ width, height: 844 });
+      const fits = await p.locator('.lane-side').evaluateAll((sides) => sides.length === 6 && sides.every((side) => {
+        const box = side.getBoundingClientRect();
+        const heroes = side.querySelector('.lane-heroes').getBoundingClientRect();
+        // Measure the actual digits. Their grid cell can fit while the text runs into the other team.
+        const range = document.createRange();
+        range.selectNodeContents(side.querySelector('b'));
+        const text = range.getBoundingClientRect();
+        return text.left >= box.left - 1 && text.right <= box.right + 1 &&
+          (text.left >= heroes.right || text.right <= heroes.left);
+      }));
+      ok(`lane totals fit beside the heroes at ${width}px`, fits);
+    }
+  },
+  async undo(p) {
+    // Let the profiles arrive while the first player is off the list.
+    const { promise, resolve } = Promise.withResolvers();
+    await p.route('**/players/steam?*', async (route) => {
+      const ids = new URL(route.request().url()).searchParams.get('account_ids').split(',');
+      await promise;
+      await route.fulfill({ json: ids.map((id) => ({ account_id: Number(id), avatarmedium: '/icon.svg' })) });
+    });
+    const request = p.waitForRequest('**/players/steam?*');
+    await p.goto(base);
+    await request;
+    const row = p.locator('.saved-row').first();
+    const id = await row.getAttribute('data-id');
+    await p.click('[data-edit]');
+    await row.locator('[data-remove]').click();
+    resolve();
+    await p.locator('.saved-row').nth(1).locator('.avatar img').waitFor();
+    await row.locator('[data-undo]').click();
+    ok('Undo preserves the player position', await row.getAttribute('data-id') === id);
+    await row.locator('.avatar img[src="/icon.svg"]').waitFor({ timeout: 3000 });
+    ok('Undo recovers the avatar without a reload', true);
+  },
   async scroll(p) {
     await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row', { timeout: 40000 }); await p.waitForTimeout(2500);
     await p.click('[data-more]'); await p.waitForTimeout(300); await p.click('[data-more]'); await p.waitForTimeout(300);
@@ -41,7 +85,7 @@ const tests = {
     await p.focus('[data-sync]'); await p.keyboard.press('Enter'); await p.waitForSelector('#toast.show', { timeout: 90000 });
     const t = await p.evaluate(() => { const box = document.querySelector('#toast'); const r = box.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { text: box.innerText, inside: Boolean(box.closest('dialog')), hit: box.contains(top), y: r.top, active: document.activeElement.outerHTML.slice(0, 80), h: innerHeight }; });
     ok('toast is on top of the sheet', t.inside && t.hit && t.y > 0 && t.y < t.h, JSON.stringify(t)); await p.waitForTimeout(600); ok('focus stays on Sync now', await p.evaluate(() => document.activeElement?.dataset.key === 'sync'));
-    await p.screenshot({ path: __dirname + '/out/v-panel.png' });
+    await p.screenshot({ path: out + '/v-panel.png' });
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); ok('toast back in the body', await p.evaluate(() => document.querySelector('#toast')?.parentElement === document.body)); ok('dialog has a name', true);
     await c.setOffline(true); await p.waitForTimeout(300); ok('pill offline', /Offline/.test(await p.innerText('#sync'))); await p.click('#sync'); await p.waitForSelector('dialog[open]'); await p.click('[data-sync]'); await p.waitForTimeout(400); ok('offline toast', /You are offline/.test(await p.innerText('#toast')), await p.innerText('#toast')); ok('aria-label', (await p.getAttribute('dialog', 'aria-label')) === 'Sync'); await p.keyboard.press('Escape'); await c.setOffline(false);
     // rate limited
@@ -59,7 +103,7 @@ const tests = {
   async narrow(p) {
     await p.setViewportSize({ width: 320, height: 640 }); await p.goto(base + '#/'); await p.waitForTimeout(3000);
     for (const text of ['Synced 10m ago', 'Not synced yet', 'Sync paused']) { await p.evaluate((t) => { document.querySelector('#sync span').textContent = t; }, text); ok(`320px "${text}"`, await p.evaluate(() => document.documentElement.scrollWidth <= 320 && document.querySelector('#settings-link').getBoundingClientRect().right <= 320), await p.evaluate(() => `${Math.round(document.querySelector('.brand').getBoundingClientRect().right)} ${JSON.stringify(document.querySelector('#sync').getBoundingClientRect())}`)); }
-    await p.screenshot({ path: __dirname + '/out/v-320.png' });
+    await p.screenshot({ path: out + '/v-320.png' });
   },
   async draft(p) {
     await p.goto(base + '#/draft?a=1,2,3,4,6,7'); await p.waitForSelector('[data-add]', { timeout: 60000 }); const side = () => p.getAttribute('[data-seg="side"][aria-pressed="true"]', 'data-value');
@@ -80,7 +124,7 @@ const tests = {
     let body; const bodies = []; await c.route('https://api.anthropic.com/**', (r) => { bodies.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'text/event-stream' }, body: claude(`Answer ${bodies.length}`) }); });
     await p.goto(base + '#/'); await p.evaluate(() => sessionStorage.setItem('deadlock_ai', JSON.stringify({ provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' })));
     const id = process.env.BRAWL ?? '159794531'; await p.goto(base + `#/match/${id}`); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(4000); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 });
-    ok('brawl questions', !/lane|objectives/i.test(await p.innerText('.ai-suggest')), (await p.innerText('.ai-suggest')).replace(/\n/g, ' | ')); const user = bodies[0].messages[0].content; ok('brawl prompt', /Street Brawl games on this hero/.test(user) && !/Standard/.test(user), user.slice(0, 900)); require('fs').writeFileSync(__dirname + '/out/brawl-prompt.txt', user);
+    ok('brawl questions', !/lane|objectives/i.test(await p.innerText('.ai-suggest')), (await p.innerText('.ai-suggest')).replace(/\n/g, ' | ')); const user = bodies[0].messages[0].content; ok('brawl prompt', /Street Brawl games on this hero/.test(user) && !/Standard/.test(user), user.slice(0, 900)); require('fs').writeFileSync(out + '/brawl-prompt.txt', user);
     await p.focus('.ai-suggest button'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /Answer 2/.test(document.querySelector('[data-thread]').innerText)); await p.waitForTimeout(300); ok('focus goes to Ask', await p.evaluate(() => document.activeElement.matches('[data-form] button')), await p.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
     // a second tab with a newer review
     const q = await c.newPage(); await q.goto(base + '#/'); await q.evaluate(() => sessionStorage.setItem('deadlock_ai', JSON.stringify({ provider: 'anthropic', key: 'sk-ant-fake-000000', model: 'claude-opus-5-6' }))); await q.goto(base + `#/match/${id}`); await q.waitForSelector('.ai-suggest button', { timeout: 60000 }); ok('second tab shows the saved review and answer', /Answer 2/.test(await q.innerText('.ai'))); await q.click('.ai [data-run]'); await q.waitForFunction(() => /Answer 3/.test(document.querySelector('.ai-review')?.innerText ?? '')); await q.waitForTimeout(300);
@@ -95,7 +139,7 @@ const tests = {
       return r.fulfill({ status: 200, headers: h, contentType: 'text/event-stream', body: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'secret', thought: true }] } }] })}\n\ndata: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: '## Verdict\nGemini answer' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5000, candidatesTokenCount: 40, thoughtsTokenCount: 60 } })}\n\n` }); });
     await p.goto(base + '#/settings?back=%23%2Fmatch%2F159225071'); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefake'); await p.click('[data-save]'); await p.waitForSelector('[data-model]'); await p.waitForTimeout(300); ok('gemini key saved', /accepted the key. 2 models/.test(await p.innerText('[data-status]')), await p.innerText('[data-status]')); ok('default model', await p.inputValue('[data-model]') === 'gemini-4-hydrogen');
     await p.goto(base + '#/match/159225071'); await p.waitForSelector('[data-run]', { timeout: 60000 }); await p.waitForTimeout(1500); await p.click('[data-run]'); await p.waitForSelector('.ai-suggest button', { timeout: 60000 }); const t = await p.innerText('.ai-review'); ok('gemini review', /Gemini answer/.test(t) && !/secret/.test(t), t.replace(/\n/g, ' | ')); ok('key only in the header', seen.every(([, u, k]) => !u.includes('AQ.') && k === 'AQ.Ab8RN6fakefakefake'), seen.map((s) => s.slice(0, 2).join(' ')).join('\n     '));
-    await c.unroute('https://generativelanguage.googleapis.com/**'); await p.fill('#ai-key', '').catch(() => {});
+    await c.unroute('https://generativelanguage.googleapis.com/**');
     await p.evaluate(() => { sessionStorage.clear(); }); await p.goto(base + '#/settings'); await p.reload(); await p.waitForSelector('[name=provider][value=gemini]', { state: 'attached' }); await p.check('[name=provider][value=gemini]', { force: true }); await p.fill('#ai-key', 'AQ.Ab8RN6fakefakefakefakefakefake'); await p.click('[data-save]'); await p.waitForFunction(() => document.querySelector('#ai-key-error')?.textContent, null, { timeout: 20000 }); ok('real endpoint refuses a fake key with our text', /wait a minute/.test(await p.innerText('#ai-key-error')), await p.innerText('#ai-key-error'));
   },
   async before(p) {
@@ -103,12 +147,12 @@ const tests = {
   }
 };
 (async () => {
-  const b = await chromium.launch();
+  const b = await browser.launch();
   for (const [name, test] of Object.entries(tests)) {
     if (only.length && !only.includes(name)) continue;
-    const c = await b.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }); const p = await c.newPage(); const errs = [];
-    p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); console.log(`--- ${name}`);
-    try { if (name === 'import') await p.goto(base); await test(p, c); } catch (e) { ok(`${name} threw`, false, e.message.split('\n').slice(0, 4).join(' / ')); await p.screenshot({ path: `${__dirname}/out/fail-${name}.png` }).catch(() => {}); }
+    const c = await b.newContext(viewport(390, 780)); const p = await c.newPage(); const errs = [];
+    p.on('pageerror', (e) => ok(`${name} page error`, false, e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); console.log(`--- ${name}`);
+    try { if (name === 'import') await p.goto(base); await test(p, c); } catch (e) { ok(`${name} threw`, false, e.message.split('\n').slice(0, 4).join(' / ')); await p.screenshot({ path: `${out}/fail-${name}.png` }).catch(() => {}); }
     if (errs.length) console.log('  console:', [...new Set(errs)].join(' ;; ').slice(0, 500)); await c.close();
   }
   await b.close();

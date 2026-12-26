@@ -1,7 +1,7 @@
 /** Home: find a player, see how saved players are doing, and which heroes win this week. */
 import { getHeroStats } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
-import { LIMIT, missingOldPlayers, moveOldPlayers, onPlayers, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
+import { LIMIT, missingOldPlayers, moveOldPlayers, onPlayers, refreshProfiles, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
 import { mountSearch, shownName } from '../core/search.js';
 import { store } from '../core/store.js';
 import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, toast, $, $$ } from '../core/ui.js';
@@ -193,10 +193,14 @@ function mountSaved(section, { signal, search }) {
         const accountId = Number(button.dataset.undo);
         const all = entries();
         const index = all.findIndex(({ player }) => player.accountId === accountId);
-        savePlayer(all[index].player, all.slice(0, index).filter(({ gone }) => !gone).length);
+        if (index < 0) return;
+        const { player } = all[index];
+        savePlayer(player, all.slice(0, index).filter(({ gone }) => !gone).length);
+        // Steam may have answered while this player was off the list. Reuse the cached profiles.
+        if (!player.avatar) refreshProfiles().catch(() => { /* keep the initials */ });
         draw();
         $('[data-remove]', rowOf(accountId))?.focus({ preventScroll: true });
-        say(`${shownName(all[index].player.label, accountId)} is back on the list`);
+        say(`${shownName(player.label, accountId)} is back on the list`);
     });
 
     const stop = onPlayers((event) => {

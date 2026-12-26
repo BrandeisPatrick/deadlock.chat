@@ -1,14 +1,12 @@
 // A visitor of the old site (main) comes back after the new one is deployed: the old service worker is still active.
 // Usage: node tests/browser/upgrade.cjs [git ref of the old site, default 2793baa]   Needs no running server.
-const { chromium } = require('playwright');
+const { browser: engine } = require('./engine.cjs');
 const { spawn, execFileSync } = require('node:child_process');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '../..');
-const PORT = 5197;
-const BASE = `http://localhost:${PORT}/`;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const ok = (name, value, more = '') => { console.log(value ? 'ok  ' : 'FAIL', name, more); if (!value) process.exitCode = 1; };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -16,7 +14,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Serves the old files with the cache header that Vercel sends. Without it the browser reuses its own copy of the page. */
 function serveOld(folder) {
     const server = http.createServer((req, res) => {
-        const name = decodeURIComponent(new URL(req.url, BASE).pathname);
+        const name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
         const file = path.join(folder, name === '/' ? 'index.html' : name);
         try {
             if (!file.startsWith(folder)) throw new Error('outside');
@@ -24,20 +22,22 @@ function serveOld(folder) {
             res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=0, must-revalidate' }).end(body);
         } catch { res.writeHead(404).end(); }
     });
-    return new Promise((resolve) => { server.listen(PORT, () => resolve(server)); });
+    return new Promise((resolve) => { server.listen(0, () => resolve(server)); });
 }
 
 (async () => {
     const folder = mkdtempSync(path.join(require('node:os').tmpdir(), 'old-site-'));
     const tar = execFileSync('git', ['archive', process.argv[2] ?? '2793baa', 'public'], { cwd: ROOT, maxBuffer: 1e9 });
     execFileSync('tar', ['-x', '-C', folder], { input: tar });
-    const browser = await chromium.launch();
+    const browser = await engine.launch();
     let dev;
     try {
         const context = await browser.newContext({ viewport: { width: 390, height: 800 } });
         const old = await serveOld(path.join(folder, 'public'));
+        const port = old.address().port;
+        const base = `http://localhost:${port}/`;
         let page = await context.newPage();
-        await page.goto(BASE);
+        await page.goto(base);
         await wait(2000);
         await page.evaluate(async () => {
             // The old site leaves its service worker out on localhost.
@@ -55,11 +55,11 @@ function serveOld(folder) {
         old.closeAllConnections();
         await new Promise((resolve) => { old.close(resolve); });
 
-        dev = spawn(process.execPath, ['scripts/dev-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });
+        dev = spawn(process.execPath, ['scripts/dev-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
         await wait(1500);
         page = await context.newPage();
         for (const load of ['first', 'second']) {
-            if (load === 'first') await page.goto(BASE); else await page.reload();
+            if (load === 'first') await page.goto(base); else await page.reload();
             await page.waitForSelector('.saved-row', { timeout: 10000 }).catch(() => {});
             const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('.saved-row').length, friend: document.body.innerText.includes('My Friend'), tabs: getComputedStyle(document.querySelector('#nav')).position }));
             ok(`${load} load: new page, new styles, saved player moved over`, seen.rows > 0 && seen.friend && seen.tabs === 'fixed', JSON.stringify(seen));

@@ -23,7 +23,7 @@
 .settings-provider small { color: var(--muted); }
 .settings-secret { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 8px; }
 .settings-secret .btn { min-height: 48px; padding: 0; }
-.settings-form .field small a { display: inline-flex; align-items: center; min-height: 32px; }
+.settings-form .field small a { display: inline-flex; align-items: center; min-height: var(--tap); margin-block: -6px; }
 
 .settings-key { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .settings-key .btn { flex: none; }

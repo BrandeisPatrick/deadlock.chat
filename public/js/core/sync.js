@@ -41,9 +41,28 @@ export function onStatus(listener) {
     return () => events.removeEventListener('status', handler);
 }
 
+export function onReconnect(listener, options) {
+    events.addEventListener('reconnect', listener, options);
+}
+
 if (typeof window !== 'undefined') {
-    window.addEventListener('online', announce);
-    window.addEventListener('offline', announce);
+    let wasOffline = false;
+    let timer;
+    function checkConnection() {
+        clearTimeout(timer);
+        const offline = navigator.onLine === false;
+        // After an offline reload Firefox can change onLine without firing "online".
+        // Check the browser flag only while visible and offline. This makes no network requests.
+        if (offline && !document.hidden) timer = setTimeout(checkConnection, 3000);
+        if (offline === wasOffline) return;
+        wasOffline = offline;
+        announce();
+        if (!offline) events.dispatchEvent(new Event('reconnect'));
+    }
+    window.addEventListener('online', checkConnection);
+    window.addEventListener('offline', checkConnection);
+    document.addEventListener('visibilitychange', checkConnection);
+    checkConnection();
 }
 
 function refresh(key, fetcher) {

@@ -62,9 +62,9 @@
 .list > .is-focus::before { content: ''; position: absolute; inset: 0 auto 0 -8px; width: 4px; background: var(--text); }
 
 .score-table { font-size: 13px; }
-.score-table th, .score-table td { padding: 6px 8px; }
-.score-table thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
-.score-table thead button { text-align: inherit; }
+.score-table th, .score-table td { padding: 6px 7px; }
+.score-table thead th { padding: 0; white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.score-table thead button { width: 100%; padding-inline: 7px; text-align: inherit; }
 .score-table .words { text-align: left; }
 .score-table .team-row th { padding: 12px 8px 8px; color: var(--text); font-size: 15px; font-weight: 700; }
 .score-table tr[data-open] { cursor: pointer; }
@@ -105,14 +105,15 @@
 /* ---------- Lanes ---------- */
 
 .lanes { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
-.lane { display: grid; gap: 4px 12px; grid-template-columns: minmax(0, 1fr); padding: 14px 0; border-bottom: 1px solid var(--line); }
+/* Nested grids here can stall WebKit for seconds each time the match updates. */
+.lane { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .lane h3 { display: flex; align-items: center; gap: 8px; }
 .lane-verdict { font-size: 14px; }
-.lane-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
-.lane-side { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
-.lane-side + .lane-side { grid-template-columns: minmax(0, 1fr) auto; text-align: right; }
+.lane-sides { display: flex; gap: 12px; margin-top: 6px; }
+.lane-side { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) 1fr; column-gap: 10px; align-items: center; }
+.lane-side + .lane-side { grid-template-columns: 1fr minmax(0, max-content); text-align: right; }
 .lane-heroes { display: flex; gap: 2px; grid-row: 1 / span 2; }
-.lane-heroes .hero-icon { border-bottom: 3px solid var(--team); }
+.lane-heroes .hero-icon { flex-shrink: 1; height: auto; aspect-ratio: 1; border-bottom: 3px solid var(--team); }
 .lane-side + .lane-side .lane-heroes { grid-column: 2; }
 .lane-side b, .lane-side .muted { white-space: nowrap; }
 .lane-side b { grid-row: 1; align-self: end; font-size: 15px; }
@@ -199,7 +200,7 @@
     .detail-numbers .pairs { grid-template-columns: minmax(0, 1fr); }
     .build { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .lanes { grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 32px; border-top: 0; }
-    .lane { border-top: 1px solid var(--line); align-content: start; }
+    .lane { border-top: 1px solid var(--line); }
     .lead-plot { min-height: 324px; }
     .lead-readout { min-height: 48px; }
     .kill-grid thead td { width: 140px; }

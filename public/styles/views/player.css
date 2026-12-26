@@ -107,8 +107,8 @@
 
 .match-table th, .match-table td { padding: 8px 7px; }
 .match-table td.wrap { white-space: normal; line-height: 1.25; }
-.match-table td:first-child { max-width: 200px; }
-.match-table td a { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; text-decoration: none; }
+.match-table td:first-child { max-width: 200px; padding-block: 0; }
+.match-table td a { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 48px; font-weight: 600; text-decoration: none; }
 .match-table .day-row th { padding: 14px 7px 8px; background: var(--bg); text-align: left; font-size: 14px; }
 .match-table .day-row span { margin-right: 12px; }
 .match-table .day-row small { color: var(--muted); font-weight: 400; }

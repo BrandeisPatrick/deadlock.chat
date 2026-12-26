@@ -9,7 +9,7 @@ const saved = new Map();
 globalThis.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key) };
 // An open channel would keep the test process alive.
 delete globalThis.BroadcastChannel;
-const { importPlayers, LIMIT, moveOldPlayers, missingOldPlayers, playersInCode, removePlayer, savedPlayers } = await import('../../public/js/core/players.js');
+const { importPlayers, LIMIT, moveOldPlayers, missingOldPlayers, playersInCode, removePlayer, savedPlayers, savePlayer } = await import('../../public/js/core/players.js');
 
 const json = (body, headers = {}) => new Response(JSON.stringify(body), { headers });
 const code = (from, count) => Array.from({ length: count }, (_, i) => (from + i).toString(36)).join('.');
@@ -40,6 +40,14 @@ test('the sample players of a first visit make room for a share link, but only a
     saved.clear();
     assert.deepEqual(await importPlayers(code(5000, 24)), { added: 24, left: 0 });
     assert.equal(savedPlayers().filter((p) => p.sample).length, 0);
+});
+
+test('undoing a sample removal still leaves room to import a full list', async () => {
+    const before = savedPlayers();
+    removePlayer(before[2].accountId);
+    savePlayer(before[2], 2);
+    assert.deepEqual(savedPlayers(), before);
+    assert.deepEqual(await importPlayers(code(5000, LIMIT)), { added: LIMIT, left: 0 });
 });
 
 test('samples that are in the link stay, and are no longer samples', async () => {

@@ -9,7 +9,7 @@
 import { getHistory, getProfiles } from './deadlock.js';
 import { store } from './store.js';
 import { ApiError } from './http.js';
-import { load, minutes, noteSync } from './sync.js';
+import { load, minutes, noteSync, onReconnect } from './sync.js';
 import { parseOldQuery, toAccountId } from '../lib/steam-id.js';
 
 const KEY = 'deadlock_players_v2';
@@ -142,10 +142,10 @@ export const isSaved = (accountId) => savedPlayers().some((p) => p.accountId ===
  * Adds a player, at the top unless index says otherwise.
  * Returns the player who fell off the end of a full list, or null.
  */
-export function savePlayer({ accountId, label, avatar = '' }, index = 0) {
+export function savePlayer({ accountId, label, avatar = '', sample }, index = 0) {
     const id = Number(accountId);
     const next = savedPlayers().filter((p) => p.accountId !== id);
-    next.splice(index, 0, { accountId: id, label: String(label || `Player ${id}`).slice(0, 60), avatar });
+    next.splice(index, 0, { accountId: id, label: String(label || `Player ${id}`).slice(0, 60), avatar, ...(sample ? { sample } : {}) });
     write(next);
     emit({ type: 'changed' }, true);
     return next[LIMIT] ?? null;
@@ -266,7 +266,7 @@ export function startBackgroundSync() {
     channel?.addEventListener('message', ({ data }) => { if (data?.type === 'changed') emit(data); });
     window.addEventListener('storage', (event) => { if (event.key === KEY && !channel) emit({ type: 'changed' }); });
     document.addEventListener('visibilitychange', tick);
-    window.addEventListener('online', () => { last = 0; tick(); });
+    onReconnect(() => { last = 0; tick(); });
     setInterval(tick, 60_000);
     moveOldPlayers().then(() => refreshProfiles()).catch(() => { /* names and pictures stay as they are */ });
     tick();
