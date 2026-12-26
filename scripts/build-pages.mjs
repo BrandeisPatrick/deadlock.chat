@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const source = fileURLToPath(new URL('../public/', import.meta.url));
 const output = fileURLToPath(new URL('../_site/', import.meta.url));
 const files = new Set([
+    'LICENSE.txt', 'fonts/OFL.txt',
     'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
     'fonts/inter-latin.woff2', 'fonts/space-mono-400.woff2', 'fonts/space-mono-700.woff2',
     'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',
@@ -30,7 +31,7 @@ for (const file of files) {
 
 await rm(output, { recursive: true, force: true });
 for (const file of files) {
-    const from = join(source, file);
+    const from = file === 'LICENSE.txt' ? join(source, '..', 'LICENSE') : join(source, file);
     const to = join(output, file);
     if (!(await lstat(from)).isFile()) throw new Error('Expected a regular file: ' + file);
     await mkdir(dirname(to), { recursive: true });

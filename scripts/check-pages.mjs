@@ -18,7 +18,7 @@ let count = 0;
 for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const file = relative(root, join(entry.parentPath, entry.name));
-    if (!entry.isFile() || !/^(?:index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|data\/[a-z]+\.json)$/.test(file)) {
+    if (!entry.isFile() || !/^(?:LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|data\/[a-z]+\.json)$/.test(file)) {
         throw new Error('Unexpected public file: ' + file);
     }
     if (file === 'js/ai/site.js') throw new Error('A server review client was included');
@@ -26,6 +26,10 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
     if (credentials.some((pattern) => pattern.test(content))) throw new Error('Possible credential in ' + file);
     if (content.includes('/_vercel/') || content.includes('/api/analyze')) throw new Error('Unexpected server dependency in ' + file);
     count++;
+}
+const fonts = await read('fonts/OFL.txt');
+if (!(await read('LICENSE.txt')).includes('MIT License') || !['Inter Project Authors', 'Space Mono Project Authors', 'SIL OPEN FONT LICENSE Version 1.1'].every((notice) => fonts.includes(notice))) {
+    throw new Error('Missing code or font license notice');
 }
 const index = await read('index.html');
 if (!index.includes('http-equiv="Content-Security-Policy"') || !index.includes("script-src 'self'") || !index.includes("form-action 'none'")) {
