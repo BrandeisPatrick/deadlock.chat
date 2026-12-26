@@ -65,7 +65,10 @@ public/
   styles/                 app.css and one file per view
 scripts/                  Dev server, data gathering and version stamp
 tests/unit/               node --test
+tests/browser/            Browser checks (unfinished, see its README)
 ```
+
+Current status and next steps are in [HANDOFF.md](HANDOFF.md).
 
 Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve.
 

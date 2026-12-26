@@ -11,6 +11,8 @@ npm run gather   # refresh public/data/*.json from the Deadlock API
 npm run build    # gather, then scripts/stamp-version.mjs; runs on every Vercel deploy and keeps the old snapshot if the API is down
 ```
 
+Status, open decisions and next steps: `HANDOFF.md`. Browser checks: `tests/browser/README.md`.
+
 There is no bundler and no framework. The browser runs the ES modules in `public/js` as they are.
 
 ## Architecture
