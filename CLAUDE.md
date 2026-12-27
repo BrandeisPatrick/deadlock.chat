@@ -12,7 +12,7 @@ npm run build    # create and check _site/ without any credentials
 npm run preview:pages  # serve the built files at http://localhost:4173/deadlock.chat/
 ```
 
-See `README.md` for GitHub Pages setup and `tests/browser/README.md` for checks. `HANDOFF.md` records the earlier Vercel project.
+Start with the [maintainer handoff](HANDOFF.md) for the current scope and release gates. See [setup](README.md) and [browser checks](tests/browser/README.md) for details.
 
 There is no bundler and no framework. The browser runs the ES modules in `public/js` as they are.
 
@@ -36,7 +36,7 @@ The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old fu
 
 - **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Treat Steam names and AI output as untrusted text.
 - Never request a visitor key or put an operator key in a URL, browser, build, log or Git. Only the Worker may contact Claude. Fail closed if the budget or required operator checks are unavailable. Test with simulated answers unless a real call has separate approval.
-- Keep browser paths relative to the project folder. The CSP for Pages lives in `public/index.html`. The local development server also reads `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. The service worker does not run on localhost, so test it by registering it by hand. The build stamps only `_site/sw.js`. Keep the source version at `dev`. Visitors of the old site still have its cache-first service worker (`deadlock-analytics-v1`) until their first visit to the new one, so no file the first page needs may use a path from the old site with other content (that is why the stylesheet is `base.css`, not `app.css`).
+- Keep browser paths relative to the project folder. The CSP for Pages lives in `public/index.html`. The local development server also reads `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. Localhost needs [manual registration](HANDOFF.md#check-a-real-match). The build stamps only `_site/sw.js`. Keep the source version at `dev`. A same-origin upgrade may still encounter the old cache-first service worker (`deadlock-analytics-v1`), so preserve distinct paths such as `base.css`. Pages and Vercel have separate origins and do not share workers or saved data.
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.
 

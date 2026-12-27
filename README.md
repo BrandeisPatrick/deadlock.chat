@@ -4,6 +4,8 @@
 
 The release target is a static GitHub Pages project at `/deadlock.chat/`. Only the contents of `_site/` belong on the public host.
 
+Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local QA, owner decisions and outstanding release approvals.
+
 ## Features
 
 - **Player search** by Steam name, with live suggestions. Also accepts numeric profile links, SteamID64, SteamID3, Steam account IDs and match IDs. A short number may identify a match or a player. Pick the Steam profile to open the player's history. For namesakes, compare SteamID64 or use the numeric profile link. For custom Steam links such as `/id/name`, search by display name instead.
@@ -90,8 +92,6 @@ scripts/                  Local servers, static export, snapshot gathering and c
 tests/unit/               node --test
 tests/browser/            Cross-browser checks, including the static build
 ```
-
-The [original handoff](HANDOFF.md) describes the earlier Vercel project and historical decisions.
 
 Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve.
 

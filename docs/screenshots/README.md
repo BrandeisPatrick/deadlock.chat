@@ -1,5 +1,7 @@
 # Before and after
 
+These historical comparisons predate the final mobile layout and the removal of visitor keys. See the [current handoff](../../HANDOFF.md) for the tested screen, scope and remaining checks.
+
 Real screenshots at phone size, taken on 2026-12-26. "Old" is the live site https://batlock.vercel.app (the `main` branch). "New" is the branch `bp/gallant-brown-lewc1e` running locally.
 
 | Screen | Old | New |
