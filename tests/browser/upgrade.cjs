@@ -44,7 +44,8 @@ function serveOld(folder) {
             await navigator.serviceWorker.register('/sw.js');
             await navigator.serviceWorker.ready;
             const players = JSON.parse(localStorage.getItem('deadlock_saved_profiles') || '[]');
-            players.unshift({ id: 'profile_1', name: 'My Friend', query: 'https://steamcommunity.com/profiles/76561198116037141' });
+            players.unshift({ id: 'profile_1', name: 'My Friend', query: 'https://steamcommunity.com/profiles/76561198116037141' },
+                { id: 'profile_2', name: 'Custom Link Friend', query: 'https://steamcommunity.com/id/somecustomname' });
             localStorage.setItem('deadlock_saved_profiles', JSON.stringify(players));
         });
         await wait(1000);
@@ -61,7 +62,8 @@ function serveOld(folder) {
         for (const load of ['first', 'second']) {
             if (load === 'first') await page.goto(base); else await page.reload();
             await page.waitForSelector('.saved-row', { timeout: 10000 }).catch(() => {});
-            const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('.saved-row').length, friend: document.body.innerText.includes('My Friend'), tabs: getComputedStyle(document.querySelector('#nav')).position }));
+            const seen = await page.evaluate(() => ({ rows: document.querySelectorAll('.saved-row').length, friend: document.body.innerText.includes('My Friend'), stranded: document.querySelector('[data-stranded]')?.innerText.includes('Custom Link Friend') ?? false, tabs: getComputedStyle(document.querySelector('#nav')).position }));
+            ok(`${load} load: names the player whose custom link cannot be looked up`, seen.stranded);
             ok(`${load} load: new page, new styles, saved player moved over`, seen.rows > 0 && seen.friend && seen.tabs === 'fixed', JSON.stringify(seen));
             await wait(3000);
         }

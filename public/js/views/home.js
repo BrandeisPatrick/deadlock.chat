@@ -1,7 +1,7 @@
 /** Home: find a player, see how saved players are doing, and which heroes win this week. */
 import { getHeroStats } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
-import { LIMIT, missingOldPlayers, moveOldPlayers, onPlayers, refreshProfiles, removePlayer, savedPlayers, savePlayer, syncPlayer } from '../core/players.js';
+import { dismissStranded, LIMIT, missingOldPlayers, moveOldPlayers, onPlayers, refreshProfiles, removePlayer, savedPlayers, savePlayer, strandedOldPlayers, syncPlayer } from '../core/players.js';
 import { mountSearch, shownName } from '../core/search.js';
 import { store } from '../core/store.js';
 import { avatar, heroIcon, html, icon, loadStyles, on, render, resultWord, skeleton, toast, $, $$ } from '../core/ui.js';
@@ -100,15 +100,17 @@ function mountSaved(section, { signal, search }) {
         edit.setAttribute('aria-pressed', String(editing));
         const missing = missingOldPlayers();
         const missingLine = missing ? html`<div class="row saved-failed"><p class="small muted">${plural(missing, 'player')} saved on the old version of this site ${missing === 1 ? 'is' : 'are'} not in this list yet.</p><button class="btn" type="button" data-migrate>Add</button></div>` : '';
+        const stranded = strandedOldPlayers();
+        const strandedLine = stranded.length ? html`<div class="notice" data-stranded><strong>${plural(stranded.length, 'player')} could not be moved</strong><p>${stranded.length === 1 ? 'This player was' : 'These players were'} saved on the old site with a custom Steam link, which this version cannot look up: ${stranded.join(', ')}. Search for the Steam name to save them again.</p><div class="row"><button class="btn" type="button" data-find>${icon('search')}Search</button><button class="btn btn-quiet" type="button" data-dismiss>Dismiss</button></div></div>` : '';
         if (!all.length) {
-            render(list, missing ? missingLine : html`<div class="notice"><strong>No saved players</strong><p>Search for a Steam name, open the profile and save it. Their latest matches then show up here.</p><button class="btn" type="button" data-find>${icon('search')}Search</button></div>`);
+            render(list, missing ? missingLine : stranded.length ? strandedLine : html`<div class="notice"><strong>No saved players</strong><p>Search for a Steam name, open the profile and save it. Their latest matches then show up here.</p><button class="btn" type="button" data-find>${icon('search')}Search</button></div>`);
             return;
         }
         const failed = [...histories.values()].some((history) => history.error);
         keepFocus(list, () => render(list, html`<ul class="list">${all.map(({ player, gone }) => html`<li class="saved-row" data-id="${player.accountId}">${gone
             ? html`<span class="grow truncate muted">${shownName(player.label, player.accountId)} removed</span><button class="btn" type="button" data-undo="${player.accountId}" data-key="undo-${player.accountId}" aria-label="Undo removing ${shownName(player.label, player.accountId)}">Undo</button>`
             : savedRow(player, histories.get(player.accountId), editing)}</li>`)}</ul>
-            ${failed ? html`<div class="row saved-failed"><p class="small muted">Some matches did not load.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}${missingLine}`));
+            ${failed ? html`<div class="row saved-failed"><p class="small muted">Some matches did not load.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}${missingLine}${strandedLine}`));
     }
 
     // Several changes can arrive together; one redraw covers them all.
@@ -173,6 +175,7 @@ function mountSaved(section, { signal, search }) {
         draw();
         fill();
     });
+    on(section, 'click', '[data-dismiss]', () => { dismissStranded(); draw(); edit.focus({ preventScroll: true }); });
     on(section, 'click', '[data-migrate]', async (event, button) => {
         button.disabled = true;
         await moveOldPlayers();

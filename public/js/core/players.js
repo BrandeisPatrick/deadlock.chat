@@ -90,6 +90,22 @@ function oldNames() {
     return state === 1 ? [] : oldPlayers().filter((p) => p.vanity && !(Array.isArray(state) && state.includes(p.vanity)));
 }
 
+/**
+ * Static hosts cannot look up custom Steam links, so these players of the old site stay behind.
+ * Their names, for the home page to say so. The old site's own samples are nobody's loss.
+ */
+export function strandedOldPlayers() {
+    if (canResolveVanity) return [];
+    const legacy = read(LEGACY_KEY);
+    const samples = new Set((Array.isArray(legacy) ? legacy : []).filter((p) => OLD_SAMPLE_IDS.test(p?.id)).map((p) => parseOldQuery(p.query).vanity));
+    return oldNames().filter((p) => !samples.has(p.vanity)).map((p) => p.label || p.vanity);
+}
+
+/** The visitor has read which players stayed behind. */
+export function dismissStranded() {
+    try { localStorage.setItem(MIGRATED_KEY, '1'); } catch { /* storage full or blocked */ }
+}
+
 let moving = null;
 /** The first try is quiet; only what is left after it is worth a line on the home page. */
 let tried = false;
