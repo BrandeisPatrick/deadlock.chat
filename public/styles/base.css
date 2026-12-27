@@ -149,7 +149,7 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 18px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
 /* The red button of the card game. The border is part of the picture, so the corners stay cut at any width. */
-.btn-primary { padding: 0 8px; border: 10px solid transparent; border-image: url('../art/button-red.webp') 30 fill / 10px; color: var(--on-accent); }
+.btn-primary { padding: 0 8px; background: none; border: 10px solid transparent; border-image: url('../art/button-red.webp') 30 fill / 10px; color: var(--on-accent); }
 .btn-block { width: 100%; }
 .btn-quiet { border-color: transparent; background: none; padding: 0 10px; color: var(--muted); }
 .icon-btn { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); flex: none; color: var(--muted); }

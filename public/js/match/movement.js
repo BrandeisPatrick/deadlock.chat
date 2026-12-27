@@ -33,7 +33,7 @@ function plot(hero, { samples, interval }, deaths) {
             <input type="range" aria-label="Position sample" data-movement-sample min="0" max="${last}" step="1">
             <button class="icon-btn" type="button" aria-label="Next sample" data-movement-step="1">${icon('chevron')}</button>
         </div>
-        <figcaption class="small muted">Pink dots show recent positions. Samples are about ${interval} s apart and can drift from the match clock.</figcaption>
+        <figcaption class="small muted">Red dots show recent positions. Samples are about ${interval} s apart and can drift from the match clock.</figcaption>
     </figure>`;
 
     function inspect(root, index, death) {
@@ -67,7 +67,7 @@ function deathInfo(death, player, chart) {
         if (!player.trajectory?.deaths?.length) return player.deaths === 0 ? 'No deaths this match.' : 'No death details available.';
         return 'Choose a death to check where it happened.';
     }
-    const location = located(death) ? chart ? 'The orange × marks the death.' : `Death in world units · ${coordinates(death)}` : 'Death location unavailable.';
+    const location = located(death) ? chart ? 'The black × marks the death.' : `Death in world units · ${coordinates(death)}` : 'Death location unavailable.';
     if (!chart) return `${location} Nearby allies and enemies are unknown.`;
     if (!Number.isInteger(death.sample)) return `${location} No reliable match to a live sample. Nearby allies and enemies are unknown. Move the slider to explore other positions.`;
     const nearby = (side, label) => html`<span>${label} · ${side

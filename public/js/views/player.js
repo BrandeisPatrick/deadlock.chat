@@ -444,7 +444,7 @@ export async function mount(root, { params, query, signal }) {
         const grades = typicalGrades(inWindow);
         const dealt = (metric) => {
             const found = damageOf(inWindow, metric);
-            return gradeTile(metric === 'damage' ? 'Damage a minute' : 'Objectives a minute', found ? num(found.value) : damage.pending ? '…' : '–', found || damage.pending ? '' : 'Not on record', found?.grade);
+            return gradeTile(metric === 'damage' ? 'Damage' : 'Objectives', found ? num(found.value) : damage.pending ? '…' : '–', !found && !damage.pending ? 'Not on record' : metric === 'damage' ? 'a minute' : 'damage a minute', found?.grade);
         };
         const marks = inWindow.filter((m) => !m.notScored).slice(0, MARKS).reverse();
         const band = bandOf(badge);
@@ -457,7 +457,7 @@ export async function mount(root, { params, query, signal }) {
             </div>
             <dl class="grades">
                 ${gradeTile('KDA', fixed(now.kda, 2), [now.kills, now.deaths, now.assists].map((v) => fixed(v, 1)).join(' / '), grades.kda)}
-                ${gradeTile('Souls a minute', num(now.soulsPerMin), '', grades.souls)}
+                ${gradeTile('Souls', num(now.soulsPerMin), 'a minute', grades.souls)}
                 ${inWindow.some(isStandard) ? [dealt('damage'), dealt('objective')] : ''}
             </dl>
             ${tiers ? tierRule(`Each Standard match is compared with other matches on the same hero over the last 30 days, ${band.min ? `at a similar rank (${bandName(band)}, or the rank of that match)` : 'at all ranks, because the rank of this player is unknown'}. The big letters show the middle one of these matches and need at least ${ENOUGH}. Street Brawl gets no letters.`) : ''}`);

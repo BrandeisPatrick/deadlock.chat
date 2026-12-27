@@ -49,7 +49,7 @@
 .record p { color: var(--on-plate-muted); font-size: 14px; }
 .record .record-score { color: var(--on-plate); font: 400 38px/1 var(--display); }
 .record-score small { margin: 0 8px 0 5px; color: var(--on-plate-muted); font: 600 14px/1 var(--font); }
-.record > img { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; }
+.record > img { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24%); }
 .record .form-marks { height: 20px; background: linear-gradient(#6f8a7a, #6f8a7a) center / 100% 1px no-repeat; }
 .record .form-marks i { height: 9px; }
 .record .form-marks .win { background: #a7cf6d; }

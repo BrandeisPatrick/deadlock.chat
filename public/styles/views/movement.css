@@ -10,7 +10,7 @@
 .movement-track { stroke: var(--muted); stroke-width: 2.6; opacity: .6; }
 .movement-trail { stroke: var(--accent); stroke-width: 6; }
 .movement-point { fill: var(--accent); stroke: var(--text); stroke-width: 3; }
-.movement-cross { stroke: var(--neg); stroke-width: 4; filter: drop-shadow(0 0 2px var(--bg)); }
+.movement-cross { stroke: var(--text); stroke-width: 4; filter: drop-shadow(0 0 2px var(--bg)); }
 .movement-value { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-family: var(--mono); }
 /* Keep the slider still while crossing gaps where no activity was recorded. */
 [data-movement-activity] { min-height: 1.4em; }

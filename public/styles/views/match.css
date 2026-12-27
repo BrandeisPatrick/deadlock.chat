@@ -15,7 +15,7 @@
 .match-outcome { padding: 4px 10px 3px; font-size: 17px; line-height: 1; }
 .is-won { background: var(--on-plate); color: var(--plate); }
 .is-lost { background: var(--accent); color: var(--on-accent); }
-.match-card { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; }
+.match-card { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24%); }
 .match-share { position: absolute; z-index: 1; top: -6px; right: -6px; color: var(--on-plate); }
 .has-card .match-share { filter: drop-shadow(0 0 3px var(--plate)) drop-shadow(0 0 3px var(--plate)); }
 @media (hover: hover) { .match-share:hover { color: #fff; } }
