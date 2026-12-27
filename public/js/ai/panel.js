@@ -5,6 +5,14 @@ import { timeAgo } from '../lib/format.js';
 import { markdown } from './markdown.js';
 import { coachOrigin, siteReview } from './site.js';
 
+/** The verdict first; the rest of the review opens below it. */
+function reviewText(text) {
+    const next = text.search(/\n#{1,3}\s/);
+    const [lead, rest] = next > 0 ? [text.slice(0, next), text.slice(next)] : [text, ''];
+    return html`<div class="ai-text">${markdown(lead)}</div>
+        ${rest ? html`<details class="ai-more"><summary>Read the full review${icon('chevron', 16)}</summary><div class="ai-text">${markdown(rest)}</div></details>` : ''}`;
+}
+
 export async function mountAiPanel(container, { matchId, accountId, players, expanded, signal }) {
     const player = players.find((p) => accountId && p.accountId === accountId);
     const slot = player?.slot ?? null;
@@ -15,7 +23,7 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
     const title = player ? `Coach ${player.hero}` : 'Review both teams';
     const availability = saved ? 'Saved review' : live ? 'Site funded' : 'Not enabled';
     render(container, html`<details class="ai" ${expanded ? html`open` : ''}>
-        <summary>${icon('spark', 18)}<strong>AI coach</strong><span data-state>${availability}</span>${icon('chevron', 16)}</summary>
+        <summary>${icon('spark', 18)}<strong>AI review</strong><span data-state>${availability}</span>${icon('chevron', 16)}</summary>
         <div class="ai-main">
             ${live || saved ? html`<label class="field">Choose your hero for personal coaching
                 <select class="select" data-review-focus>
@@ -34,8 +42,8 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
         status.textContent = 'Saved review';
         render(main, html`<div class="ai-review stack">
             <p class="muted small">Claude · ${player?.hero ?? 'Both teams'} · ${timeAgo(record.at)}</p>
-            <div class="ai-text">${markdown(record.data.text)}</div>
-            <p class="muted small">AI can make mistakes. Review the event log and estimates below.</p>
+            ${reviewText(record.data.text)}
+            <p class="muted small">AI can make mistakes. Check it against the match below.</p>
         </div>`);
     }
 

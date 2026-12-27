@@ -12,8 +12,9 @@ const output = fileURLToPath(new URL('../_site/', import.meta.url));
 const files = new Set([
     'LICENSE.txt', 'fonts/OFL.txt',
     'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
-    'fonts/inter-latin.woff2', 'fonts/space-mono-400.woff2', 'fonts/space-mono-700.woff2',
-    'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',
+    'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
+    'art/paper.webp', 'art/seal.webp', 'art/plate-dark.webp', 'art/button-red.webp',
+    'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json', 'data/tiers.json',
     'styles/base.css', 'js/app.js'
 ]);
 

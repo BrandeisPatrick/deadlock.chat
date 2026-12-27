@@ -39,7 +39,7 @@ PW_BROWSER=firefox node tests/browser/screens.cjs lanes undo
 | `trajectory.cjs` | Compares original and compact downloads with the API response, uses the movement controls at phone and desktop widths, reloads offline and checks ambiguous times and missing paths. Local project path only |
 | `hosted.cjs` | Compares the installed service worker to the built version, checks CSP and the project path, searches by Steam name and match ID, opens stats, checks export and offline access. Also checks coaching availability without requesting a review |
 | `sweep.cjs` | Waits for each route's content at 360, 390 and 1280px. Checks for sideways overflow, small tap targets, small inputs and page errors. Prints console warnings and errors |
-| `screens.cjs` | Lane totals at 320, 390 and 1280px, Undo during profile loading, scroll position on Back and reload, skip link, sync panel, share links, draft, failed module loads, narrow-screen jumps, player details, chart table and disabled coaching |
+| `screens.cjs` | Lane totals at 320, 390 and 1280px, Undo during profile loading, scroll position on Back and reload, skip link, sync panel, share links, draft, failed module loads, closed sections on a narrow screen, tier letters, player details, chart table and disabled coaching |
 | `regressions.cjs` | Player position on reload and Back with a saved review, toasts, table width and matchup picker |
 | `flows.cjs` | Hero picker, stored reviews, undo, full list, refresh, draft link |
 | `lists.cjs` | "Show all" lists and Back on the player page |

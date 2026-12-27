@@ -28,15 +28,13 @@
 .stats-row { min-height: 64px; }
 .stats-row strong { line-height: 1.25; }
 .stats-few { padding: 18px 0 8px; color: var(--muted); font-size: 13px; }
-.place { flex: none; width: 2ch; color: var(--muted); font: 400 14px/1 var(--mono); letter-spacing: -.04em; text-align: right; font-variant-numeric: tabular-nums; }
+.place { flex: none; width: 2ch; color: var(--muted); font: 400 14px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
 .row-value { flex: none; min-width: 62px; display: grid; gap: 2px; justify-items: end; text-align: right; }
-.row-value b { font: 700 17px/1.2 var(--mono); letter-spacing: -.05em; }
-.row-value small, .give { color: var(--muted); font: 400 13px/1.2 var(--mono); letter-spacing: -.04em; }
-.row-trend { flex: none; width: 52px; display: grid; gap: 4px; justify-items: end; text-align: right; }
-.row-trend small { line-height: 1; }
-.stats-legend .row-trend, .stats-legend .row-value { display: block; }
-.stats-legend .row-trend + .row-value { width: 62px; }
-.change { font: 700 13px/1 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.row-value b { font: 700 17px/1.2 var(--mono); }
+.row-value small, .give { color: var(--muted); font: 400 13px/1.2 var(--mono); }
+.row-tier { flex: none; display: grid; justify-items: center; width: 40px; }
+.stats-legend .row-value { display: block; }
+.change { font: 700 13px/1 var(--mono); font-variant-numeric: tabular-nums; }
 .change.muted { font-weight: 400; }
 
 /* ---------- Table ---------- */
@@ -53,6 +51,7 @@
 .stats-table tbody b { font-weight: 700; }
 .stats-table .give { display: block; }
 .stats-table .stats-few td { position: static; padding: 14px 12px 6px; text-align: left; }
+.stats-name .tier { margin-left: auto; }
 .stats-name { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; font-weight: 700; text-align: left; white-space: nowrap; }
 .change-cell { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .change-cell .spark { width: 60px; }
@@ -89,7 +88,7 @@
 .trend-plot { position: relative; height: 150px; margin: 8px 6px 8px 48px; }
 .trend-area { position: absolute; inset: 0; touch-action: pan-y; }
 .trend-area .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.trend-tick { position: absolute; left: -48px; width: 40px; color: var(--muted); font: 400 13px/1 var(--mono); letter-spacing: -.04em; text-align: right; transform: translateY(-50%); }
+.trend-tick { position: absolute; left: -48px; width: 40px; color: var(--muted); font: 400 13px/1 var(--mono); text-align: right; transform: translateY(-50%); }
 .trend-dot { position: absolute; width: 8px; height: 8px; margin: -4px; background: var(--text); border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
 .trend-cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
 .trend-dates { display: flex; justify-content: space-between; margin: 0 6px 0 48px; color: var(--muted); }

@@ -1,6 +1,8 @@
 /** The answer first: who won, the score, and how the focus player did. */
-import { heroIcon, html, icon, stat } from '../core/ui.js';
-import { clock, compact, fixed, num, pct, plural } from '../lib/format.js';
+import { bandName, gradeTile, heroIcon, html, icon, tierRule } from '../core/ui.js';
+import { hero } from '../core/assets.js';
+import { clock, compact, num, pct, plural, safeUrl } from '../lib/format.js';
+import { gradesOf, matchBand } from './grades.js';
 import { headline, isBrawl, modeText, teamName } from './words.js';
 
 /** Two teams facing each other. rows: [{ label, values: [team 1, team 2], note }]; words: heading per team. */
@@ -17,23 +19,23 @@ export function versus(rows, { words = [teamName(0), teamName(1)], caption }) {
     </table>`;
 }
 
-/** Averages come from Standard matches, so Street Brawl shows the player's numbers alone. */
-function focusStats(p, { dossier, steps }) {
+/** The four numbers people ask about. Everything else about a player opens from the scoreboard. */
+function reportCard(p, view) {
+    const { dossier } = view;
     const brawl = isBrawl(dossier);
-    const loading = !p.typical && steps.meta === 'pending';
-    const average = (value) => {
-        if (brawl) return '';
-        if (p.typical) return `Average ${value(p.typical)}`;
-        return loading ? 'Average …' : 'No average';
-    };
+    const grades = gradesOf(p, view);
+    const minutes = dossier.match.durationS / 60;
+    const perMinute = (value) => (Number.isFinite(value) && minutes > 0 ? `${num(value / minutes)} a minute` : '');
+    const graded = Object.values(grades).some(Boolean);
     return html`<div class="match-focus">
-        <dl class="stats">
-            ${stat('K/D/A', [p.kills, p.deaths, p.assists].map(num).join('/'), average((t) => [t.kills, t.deaths, t.assists].map((v) => fixed(v)).join('/')))}
-            ${brawl ? stat('Healing', num(p.healing)) : stat('Souls per minute', num(p.soulsPerMin), `${num(p.souls)} total, ${average((t) => compact(t.souls)).toLowerCase()}`)}
-            ${stat('Hero damage', num(p.heroDamage), average((t) => compact(t.heroDamage)))}
-            ${stat('Kill participation', pct(p.killParticipation, 0), 'Of the team\'s kills')}
+        <dl class="grades">
+            ${gradeTile('K/D/A', [p.kills, p.deaths, p.assists].map(num).join('/'), Number.isFinite(p.killParticipation) ? `${pct(p.killParticipation, 0)} of kills` : '', grades.kda)}
+            ${brawl ? gradeTile('Healing', num(p.healing), perMinute(p.healing)) : gradeTile('Souls a minute', num(p.soulsPerMin), `${num(p.souls)} total`, grades.souls)}
+            ${gradeTile('Damage', num(p.heroDamage), perMinute(p.heroDamage), grades.damage)}
+            ${gradeTile('Objectives', num(p.objectiveDamage), 'damage dealt', grades.objective)}
         </dl>
-        ${brawl || !(p.typical || loading) ? '' : html`<p class="small muted">Average: all ${p.hero} players over the last 30 days, per match of any length.</p>`}
+        ${graded ? tierRule(`Compared with other ${p.hero} players in single Standard matches over the last 30 days, ${matchBand(dossier).min ? `at a similar rank (${bandName(matchBand(dossier))})` : 'at all ranks, because the rank of this match is unknown'}. Souls and damage are compared per minute, so long and short matches count the same.`)
+            : brawl ? html`<p class="small muted">No tiers: they are based on Standard matches, and this was a Street Brawl.</p>` : ''}
     </div>`;
 }
 
@@ -57,24 +59,22 @@ export function resultView(view) {
         { label: 'Kills', values: teams.map((t) => num(t.kills)) },
         ...(brawl
             ? [...(match.rounds ? [{ label: 'Rounds', values: teams.map((t) => num(t.rounds)) }] : []), { label: 'Hero damage', values: teams.map((t) => compact(t.heroDamage)) }]
-            : [{ label: 'Souls', values: teams.map((t) => compact(t.souls)) }, { label: 'Objectives', values: teams.map((t) => num(t.objectives)) }])
+            : [{ label: 'Souls', values: teams.map((t) => compact(t.souls)) }])
     ];
-    return html`<div class="match-head">
-            ${focus ? heroIcon(focus.heroId, 'lg') : ''}
+    const card = focus && safeUrl(hero(focus.heroId).card);
+    const outcome = focus?.won == null ? '' : focus.won ? 'Won' : 'Lost';
+    return html`<header class="match-head${card ? ' has-card' : ''}">
             <div class="match-title">
-                ${focus ? html`<span class="small muted truncate">${teamName(focus.team)}${nameless ? '' : html` · <bdi>${focus.name}</bdi>`}</span>` : ''}
-                <h1 tabindex="-1">${focus?.won != null ? `${focus.won ? 'Won' : 'Lost'} as ${focus.hero}` : headline(dossier, focus)}</h1>
+                <h1 tabindex="-1">${outcome ? html`<span class="match-outcome is-${outcome.toLowerCase()}">${outcome}</span><span class="sr-only"> as </span><span class="match-hero">${focus.hero}</span>` : headline(dossier, focus)}</h1>
+                <p>${focus ? html`${teamName(focus.team)}${nameless ? '' : html` · <bdi>${focus.name}</bdi>`}<br>` : ''}${clock(match.durationS)} · ${modeText(match)}<br><span class="match-date">${date}</span></p>
             </div>
-            <button class="btn" type="button" data-share aria-label="Share match">${icon('share', 18)}<span>Share</span></button>
-        </div>
-        <div class="match-meta">
-            <p><span class="mono">${clock(match.durationS)}</span> · ${modeText(match)}<span class="match-date">${date}</span></p>
-            <span class="mono small muted">#${match.id}</span>
-        </div>
+            ${card ? html`<img class="match-card" src="${card}" alt="" width="280" height="380" decoding="async">` : ''}
+            <button class="icon-btn match-share" type="button" data-share aria-label="Share match">${icon('share')}</button>
+        </header>
         ${warnings(dossier, focus)}
         <div class="match-score ${focus ? 'has-focus' : ''}">
             ${versus(score, { words: teams.map((t) => t.won == null ? t.name : `${t.name} ${t.won ? 'won' : 'lost'}`), caption: 'Final score' })}
-            ${focus ? focusStats(focus, view) : ''}
+            ${focus ? reportCard(focus, view) : ''}
         </div>
         ${suggestions.length ? html`<div class="row row-wrap"><span class="muted">See it from one side:</span>${suggestions.map((p) => html`<button class="btn" type="button" data-focus="${p.accountId}">${heroIcon(p.heroId, 'xs')}${p.name}</button>`)}</div>` : ''}`;
 }

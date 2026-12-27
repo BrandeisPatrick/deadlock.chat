@@ -35,7 +35,7 @@ if (!['localhost', '127.0.0.1'].includes(base.hostname) || path === '/' || !path
     }
     assert.match(await (await context.request.get(app('LICENSE.txt'))).text(), /MIT License/);
     const fonts = await (await context.request.get(app('fonts/OFL.txt'))).text();
-    for (const copyright of ['Inter Project Authors', 'Space Mono Project Authors']) assert(fonts.includes(copyright));
+    for (const copyright of ['Saira Project Authors', 'Saira Stencil Project Authors']) assert(fonts.includes(copyright));
     console.log('ok   static-only entry, page security policy and license notices');
 
     const box = page.getByRole('combobox');

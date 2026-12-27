@@ -10,7 +10,7 @@ import { duels, EVEN_LANE, isBrawl, isPrivate, joinWords, laneVerdict, paperVerd
 /* ---------- Lanes ---------- */
 
 export function lanesView({ dossier, focus }) {
-    if (!dossier.lanes.length) return html`<h2>Lanes</h2><p class="muted">Lane comparisons need soul checkpoints for every player.</p>`;
+    if (!dossier.lanes.length) return html`<p class="muted">Lane comparisons need soul checkpoints for every player.</p>`;
     const bySlot = new Map(dossier.players.map((p) => [p.slot, p]));
     const own = (lane) => Boolean(focus) && lane.slots.flat().includes(focus.slot);
     const lanes = [...dossier.lanes].sort((a, b) => own(b) - own(a));
@@ -23,8 +23,7 @@ export function lanesView({ dossier, focus }) {
         <span class="small muted">${lane.kills[team] === null ? 'Kills unknown' : plural(lane.kills[team], 'kill')}</span>
         <span class="lane-names small">${joinWords(lane.slots[team].map((slot) => bySlot.get(slot).hero))}</span>
     </div>`;
-    return html`<div class="section-head"><h2>Lanes</h2></div>
-        <p class="small muted">Souls at <span class="mono">${clock(at)}</span>${at >= dossier.match.durationS ? ', when the match ended' : ''}. Leads under ${EVEN_LANE} count as even.${uneven ? ' Uneven lanes are compared per player.' : ''}</p>
+    return html`<p class="small muted">Souls at <span class="mono">${clock(at)}</span>${at >= dossier.match.durationS ? ', when the match ended' : ''}. Leads under ${EVEN_LANE} count as even.${uneven ? ' Uneven lanes are compared per player.' : ''}</p>
         <ul class="lanes">${lanes.map((lane) => {
             const { team, text } = laneVerdict(lane);
             return html`<li class="lane ${own(lane) ? 'is-focus' : ''}">
@@ -41,8 +40,7 @@ export function lanesView({ dossier, focus }) {
 export function timelineView({ dossier }) {
     const events = timeline(dossier);
     const brawl = isBrawl(dossier);
-    return html`<div class="section-head"><h2>Timeline</h2></div>
-        <p class="small muted">${brawl
+    return html`<p class="small muted">${brawl
             ? 'The bigger fights. The record of a Street Brawl does not say reliably who took which objective.'
             : 'Objectives, the bigger fights and the largest changes in the soul lead.'}</p>
         ${dossier.match.deathLogComplete === false ? html`<p class="muted">Fight results are unavailable because the death log is incomplete.</p>` : ''}
@@ -103,13 +101,12 @@ function killGrid({ dossier, wide }, team, strongest) {
 export function killsView(view) {
     const { dossier, focus, wide, killers } = view;
     if (dossier.match.deathLogComplete === false) {
-        return html`<h2>Who killed whom</h2><p class="muted">The death log is incomplete. Open a player on the scoreboard to see the deaths on record.</p>`;
+        return html`<p class="muted">The death log is incomplete. Open a player on the scoreboard to see the deaths on record.</p>`;
     }
     const strongest = Math.max(1, ...dossier.players.flatMap((p) => p.killed.map((k) => k.count)));
     const first = killers ?? (focus ? 1 - focus.team : dossier.match.winner === 1 ? 1 : 0);
     const unclaimed = dossier.players.reduce((sum, p) => sum + p.deathLog.filter((d) => d.by === p.slot || !dossier.players.some((o) => o.slot === d.by)).length, 0);
-    return html`<div class="section-head"><h2>Who killed whom</h2></div>
-        ${focus ? focusDuels(dossier, focus) : ''}
+    return html`${focus ? focusDuels(dossier, focus) : ''}
         ${wide ? '' : html`<div class="match-seg">${segmented('killers', [[first, `${teamName(first)} kills`], [1 - first, `${teamName(1 - first)} kills`]].sort((a, b) => a[0] - b[0]), first, 'Kills by team')}</div>`}
         <div class="kill-grids">${wide ? [0, 1].map((team) => killGrid(view, team, strongest)) : killGrid(view, first, strongest)}</div>
         <p class="small muted">Read a row from left to right: how often that hero killed each enemy.${unclaimed ? ` The record names no enemy killer for ${plural(unclaimed, 'death')}, so ${unclaimed === 1 ? 'it is' : 'they are'} left out.` : ''}</p>`;
@@ -139,8 +136,7 @@ export function beforeView({ dossier, steps }) {
         row('Win rate on hero', before.experience, 'experience', (e) => e.rate.map((v) => pct(v, 0)), (e) => `Median ${e.games.map((g) => num(g)).join(' and ')} ${brawl ? 'Street Brawl' : 'Standard'} games${e.known.some((n, team) => n < dossier.players.filter((p) => p.team === team).length) ? `, ${e.known.join(' and ')} players known` : ''}`, 'Unknown: too many private accounts'),
         row('Draft chance', before.draft === null ? null : { chance: before.draft }, 'meta', ({ chance }) => [pct(chance, 0), pct(1 - chance, 0)], () => (before.old ? 'Not counted: this match is too old' : 'From hero picks alone'), brawl ? 'Not available for Street Brawl' : 'Unknown')
     ];
-    return html`<div class="section-head"><h2>Before the match</h2></div>
-        <p>${loading ? 'Comparing the teams.' : paperVerdict(before, dossier.match.winner)}</p>
+    return html`<p>${loading ? 'Comparing the teams.' : paperVerdict(before, dossier.match.winner)}</p>
         ${versus(rows, { caption: 'How the teams compared before the match' })}
         <ul class="notes small muted">
             ${before.rank && !before.rank.onDay ? html`<li>The game recorded ${dossier.players.some((p) => p.rankOnDay) ? 'too few' : 'no'} ranks for this match, so these are today's ranks${before.old ? ', and they do not count in the comparison above' : ''}.</li>` : ''}
@@ -153,15 +149,20 @@ export function beforeView({ dossier, steps }) {
 
 /* ---------- Data ---------- */
 
+const sentence = (words) => { const text = joinWords(words); return `${text[0].toUpperCase()}${text.slice(1)}`; };
 const STEP_WORDS = { match: 'match record', profiles: 'player names', ranks: 'player ranks', experience: 'hero experience', meta: 'hero statistics', items: 'item and ability details' };
+
+/** Outside the folds, because a problem must not wait behind a tap. */
+export function failedView({ steps }) {
+    const failed = Object.keys(STEP_WORDS).filter((step) => steps[step] === 'failed').map((step) => STEP_WORDS[step]);
+    if (!failed.length) return '';
+    return html`<div class="notice notice-error" role="alert"><strong>${sentence(failed)} did not load</strong><p>Everything else on this page still works.</p><button class="btn" type="button" data-retry>Try again</button></div>`;
+}
 
 export function dataView({ steps, metadata }) {
     const named = (state) => Object.keys(STEP_WORDS).filter((step) => steps[step] === state).map((step) => STEP_WORDS[step]);
-    const [done, pending, failed] = [named('done'), named('pending'), named('failed')];
-    const sentence = (words) => { const text = joinWords(words); return `${text[0].toUpperCase()}${text.slice(1)}`; };
-    return html`<div class="section-head"><h2>Data</h2></div>
-        <p>${sentence(done)} gathered.${pending.length ? ` Still loading: ${joinWords(pending)}.` : ''}</p>
-        ${failed.length ? html`<div class="notice notice-error" role="alert"><strong>${sentence(failed)} did not load</strong><p>Everything else on this page still works.</p><button class="btn" type="button" data-retry>Try again</button></div>` : ''}
+    const [done, pending] = [named('done'), named('pending')];
+    return html`<p>${sentence(done)} gathered.${pending.length ? ` Still loading: ${joinWords(pending)}.` : ''}</p>
         <div class="row row-wrap">
             <button class="btn" type="button" data-export ${pending.length ? html`disabled` : ''}>${icon('download', 18)}Export JSON</button>
             <p class="small muted grow">Both teams, items, deaths, checkpoint changes, movement estimates and the pre-match comparison.</p>

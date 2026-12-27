@@ -1,11 +1,12 @@
 /** Hero statistics: how often each hero wins and is picked, at a chosen rank and period. */
-import { heroIcon, html, loadStyles, on, openSheet, errorBox, emptyBox, debounce, render, skeleton, stat, $ } from '../core/ui.js';
+import { heroIcon, html, loadStyles, on, openSheet, errorBox, emptyBox, debounce, render, skeleton, stat, tierMark, $ } from '../core/ui.js';
 import { ensureHeroes, hero, heroList } from '../core/assets.js';
 import { daysAgo, getHeroStats, getHeroTrend } from '../core/deadlock.js';
 import { replaceQuery } from '../core/router.js';
 import { onStatus } from '../core/sync.js';
 import { compact, fixed, num, pct, points, safeUrl } from '../lib/format.js';
 import { LOW_SAMPLE } from '../lib/stats.js';
+import { rankTiers, RULE } from '../lib/tiers.js';
 import { apiFilters, countText, describe, filterQuery, RANK_MEANING, readFilters, searchField, select, timeAndRank } from '../stats/filters.js';
 import { averageHero, dailyResults, heroNumbers, matchCount, trendOf } from '../stats/hero-numbers.js';
 import { announce, BUSY_TEXT, createLoader, freshText } from '../stats/loader.js';
@@ -24,16 +25,12 @@ function changeText({ change, certain }) {
 
 // The no-break spaces keep short headings on one line; long ones may wrap.
 const COLUMNS = [
-    { key: 'name', label: 'Hero', first: 'asc', value: (r) => r.name, cell: (r) => html`<span class="place">${r.place ?? '–'}</span>${heroIcon(r.id, 'sm')}<span>${r.name}</span>` },
+    { key: 'name', label: 'Hero', first: 'asc', value: (r) => r.name, cell: (r) => html`<span class="place">${r.place ?? '–'}</span>${heroIcon(r.id, 'sm')}<span>${r.name}</span>${tierMark(r.grade, 'sm')}` },
     { key: 'rate', label: 'Win\u00a0rate', rate: true, value: (r) => r.rate, cell: (r) => html`<b>${pct(r.rate)}</b>${plusMinus(r)}` },
     { key: 'change', label: '7-day change', value: (r) => r.trend?.change ?? null, cell: (r) => (r.trend ? html`<span class="change-cell">${sparkline(r.trend.line, r.span)}${changeText(r.trend)}</span>` : '') },
     { key: 'pick', label: 'Pick\u00a0rate', value: (r) => r.pick, cell: (r) => pct(r.pick) },
     { key: 'kda', label: 'KDA', value: (r) => r.kda, cell: (r) => fixed(r.kda, 2) },
-    { key: 'kills', label: 'Kills', value: (r) => r.kills, cell: (r) => fixed(r.kills) },
-    { key: 'deaths', label: 'Deaths', value: (r) => r.deaths, cell: (r) => fixed(r.deaths) },
-    { key: 'assists', label: 'Assists', value: (r) => r.assists, cell: (r) => fixed(r.assists) },
     { key: 'souls', label: 'Souls', value: (r) => r.souls, cell: (r) => num(r.souls) },
-    { key: 'lastHits', label: 'Last\u00a0hits', value: (r) => r.lastHits, cell: (r) => num(r.lastHits) },
     { key: 'heroDamage', label: 'Hero damage', value: (r) => r.heroDamage, cell: (r) => num(r.heroDamage) },
     { key: 'objectiveDamage', label: 'Objective damage', value: (r) => r.objectiveDamage, cell: (r) => num(r.objectiveDamage) },
     { key: 'matches', label: 'Matches', value: (r) => r.matches, cell: (r) => compact(r.matches) }
@@ -50,21 +47,21 @@ function phoneRow(row, column) {
     return html`<li><button type="button" class="list-row stats-row hero-row" data-open="${row.id}" data-key="open-${row.id}" aria-haspopup="dialog">
         <span class="place">${row.place ?? '–'}</span>${heroIcon(row.id)}
         <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${byRate ? `${pct(row.pick)} picked` : `${pct(row.rate)} win rate`}</span></span>
-        ${row.trend ? html`<span class="row-trend">${sparkline(row.trend.line, row.span)}<small><span class="sr-only">7-day change </span>${changeText(row.trend)}</small></span>` : ''}
         <span class="row-value">${byRate ? html`<b><span class="sr-only">win rate </span>${pct(row.rate)}</b>${plusMinus(row)}` : html`<b>${column.cell(row)}</b>`}</span>
+        <span class="row-tier">${tierMark(row.grade)}</span>
     </button></li>`;
 }
 
-function phoneList({ ranked, few }, column, hasTrend) {
+function phoneList({ ranked, few }, column) {
     const label = ['name', 'change'].includes(column.key) ? 'Win rate' : column.label;
-    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Hero</span>${hasTrend ? html`<span class="row-trend">7 days</span>` : ''}<span class="row-value">${label}</span></div>
+    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Hero</span><span class="row-value">${label}</span><span class="row-tier">Tier</span></div>
         <ol class="list">${ranked.map((r) => phoneRow(r, column))}${few.length ? html`<li class="stats-few">${FEW_TEXT}</li>${few.map((r) => phoneRow(r, column))}` : ''}</ol>`;
 }
 
 /** chart: markup of the trend, or of its placeholder while it loads. */
 function details(row, average, count, shown, chart) {
     const against = (value) => `average ${value}`;
-    return html`<div class="row">${heroIcon(row.id, 'lg')}<div class="stack-tight"><p>${hero(row.id).role || typeName(row.type)}</p>
+    return html`<div class="row">${heroIcon(row.id, 'lg')}${tierMark(row.grade)}<div class="stack-tight"><p>${hero(row.id).role || typeName(row.type)}</p>
             <p class="muted small">${row.winPlace ? `${ordinal(row.winPlace)} of ${count} by win rate. ` : `${FEW_TEXT}. `}${describe(shown)}.</p></div></div>
         <dl class="stats">${stat('Win rate', pct(row.rate), plusMinus(row) ? html`${plusMinus(row)} points` : `${compact(row.matches)} matches`)}
             ${stat('Pick rate', pct(row.pick), 'of all matches')}${stat('KDA', fixed(row.kda, 2), against(fixed(average.kda, 2)))}</dl>
@@ -79,6 +76,7 @@ function meanings(trendDays) {
     const until = dayRange(1, 7);
     const before = dayRange(8, 14);
     return html`<details class="stats-more"><summary>What the numbers mean</summary><dl class="meanings">
+        <dt>Tiers</dt><dd>${RULE} They rank all heroes by win rate with the time and rank you chose.</dd>
         <dt>Win rate</dt><dd>Share of the hero's matches that were won. A figure such as ±2.1 appears when there are few matches: the true value is probably within that many points.</dd>
         <dt>Pick rate</dt><dd>Share of matches that had this hero in them, on either team. Each match has 12 heroes, so the average hero is in about ${pct(12 / heroList().length, 0)}.</dd>
         <dt>7-day change</dt><dd>Win rate of the last seven full days (${until}) minus the seven days before (${before}), in points. Grey changes are small enough to be chance. The line covers the last ${trendDays} days as a 7-day average, on the same scale for every hero.</dd>
@@ -120,7 +118,7 @@ export async function mount(root, { query, signal }) {
     let entries = [];
     const wide = matchMedia('(min-width: 860px)');
 
-    render(root, html`<div class="page-head"><h1>Heroes</h1><p>Which heroes win, and how often they are picked. Set your rank first: some heroes are strong at one rank and weak at another.</p></div>
+    render(root, html`<div class="page-head"><h1>Heroes</h1><p>Strongest heroes by win rate. Set your rank to see yours.</p></div>
         <section class="section">
             <div class="stats-bar">${searchField('Find a hero', view.search)}<div class="filters">${timeAndRank(view)}${select('type', 'Hero type', TYPES, view.type)}</div></div>
             <div class="stats-head"><p class="fresh" role="status" data-status></p><div class="only-narrow" data-sorting></div></div>
@@ -173,6 +171,8 @@ export async function mount(root, { query, signal }) {
         }
         const setPlaces = (column, field) => splitFew(sortRows(entries, column, 'desc'), column).ranked.forEach((row, i) => { row[field] = i + 1; });
         setPlaces(COLUMNS.find((c) => c.key === DEFAULT_SORT), 'winPlace');
+        const best = entries.filter((row) => row.winPlace).sort((a, b) => a.winPlace - b.winPlace);
+        rankTiers(best).forEach((grade, row) => { row.grade = grade; });
         const column = sortColumn();
         if (column.key === 'name') entries.forEach((row) => { row.place = row.winPlace; }); else setPlaces(column, 'place');
     }
@@ -195,7 +195,7 @@ export async function mount(root, { query, signal }) {
             const parts = splitFew(rows, column);
             redraw(list, wide.matches
                 ? table({ caption: 'Hero statistics', columns: columns(), sort, fewText: FEW_TEXT, ...parts })
-                : phoneList(parts, column, hasTrend()));
+                : phoneList(parts, column));
         }
     }
 

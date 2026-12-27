@@ -1,6 +1,6 @@
 /** One match: the result, the AI review, both teams, and how the match went. */
-import { $, download, emptyBox, errorBox, html, loadStyles, on, render, shareLinkOrCopy, skeleton, toast } from '../core/ui.js';
-import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
+import { $, download, emptyBox, errorBox, fold, html, loadStyles, on, render, shareLinkOrCopy, skeleton, toast } from '../core/ui.js';
+import { ensureHeroes, ensureItems, hero, item, loadTiers, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { readMetadata } from '../core/match-record.js';
 import { gatherMatch, GATHER_STEPS } from '../core/gather.js';
@@ -12,7 +12,7 @@ import { mountLeadChart } from '../match/lead-chart.js';
 import { mountMovement } from '../match/movement.js';
 import { resultView } from '../match/result.js';
 import { isSortKey, scoreboardView, teamOrder } from '../match/scoreboard.js';
-import { beforeView, dataView, killsView, lanesView, timelineView } from '../match/story.js';
+import { beforeView, dataView, failedView, killsView, lanesView, timelineView } from '../match/story.js';
 
 const EXAMPLE_ID = '159225071';
 /** After this long the page says why it is still loading. */
@@ -68,10 +68,10 @@ function bindIdForm(root) {
 function showMatch(root, matchId, query, signal) {
     const saved = new Map(savedPlayers().filter((p) => !p.sample).map((p) => [p.accountId, p.label]));
     // Kept for the way back from a player or a matchup.
-    const { open, team = null, killers = null } = history.state ?? {};
+    const { open, folds, team = null, killers = null } = history.state ?? {};
     const state = {
-        match: null, metadata: null, dossier: null, steps: {}, focusId: Number(query.get('focus')) || null,
-        open: new Set(open), team, killers, sort: { key: 'souls', dir: 'descending' }
+        match: null, metadata: null, dossier: null, tiers: null, steps: {}, focusId: Number(query.get('focus')) || null,
+        open: new Set(open), folds: new Set(folds), team, killers, sort: { key: 'souls', dir: 'descending' }
     };
     let review;
     let focusMovement;
@@ -86,34 +86,23 @@ function showMatch(root, matchId, query, signal) {
         return { ...state, dossier, focus, saved, wide: wideScreen.matches, team: state.team ?? teamOrder({ dossier, focus })[0] };
     }
 
-    const sections = { result: resultView, scoreboard: scoreboardView, lanes: lanesView, timeline: timelineView, kills: killsView, before: beforeView, data: dataView };
+    const sections = { result: resultView, scoreboard: scoreboardView, lanes: lanesView, timeline: timelineView, kills: killsView, before: beforeView, failed: failedView, data: dataView };
 
     const drawn = () => Boolean($('[data-part]', root));
 
     function frame() {
         const brawl = isBrawl(state.dossier);
         if (brawl) state.sort.key = 'damage';
-        const sections = [
-            ['scoreboard', 'Scoreboard & builds'],
+        const more = [
             ...(brawl ? [] : [['lanes', 'Lanes'], ['chart', 'Soul lead']]),
-            ['movement', 'Movement & deaths'], ['timeline', 'Timeline'], ['kills', 'Who killed whom'],
+            ['timeline', 'Timeline'], ['kills', 'Who killed whom'], ['movement', 'Movement and deaths'],
             ['before', 'Before the match'], ['data', 'Export data']
         ];
         render(root, html`<section class="section" data-part="result"></section>
-            <div class="match-tools">
-                <select class="select" data-jump aria-label="Jump to match stats">
-                    <option value="">Jump to stats</option>
-                    ${sections.map(([value, label]) => html`<option value="${value}">${label}</option>`)}
-                </select>
-                <div class="match-review"></div>
-            </div>
+            <div class="match-review"></div>
             <section class="section" data-part="scoreboard"></section>
-            ${brawl ? '' : html`<section class="section" data-part="lanes"></section><section class="section" data-part="chart"></section>`}
-            <section class="section" data-part="movement"></section>
-            <div class="cols-2">
-                <div class="match-column"><section class="section" data-part="timeline"></section><section class="section" data-part="before"></section></div>
-                <div class="match-column"><section class="section" data-part="kills"></section><section class="section" data-part="data"></section></div>
-            </div>`);
+            <section data-part="failed"></section>
+            <div class="folds">${more.map(([name, label]) => fold(name, label, html`<section class="section" data-part="${name}"></section>`, { open: state.folds.has(name) }))}</div>`);
         draw();
         if (!brawl) mountLeadChart($('[data-part="chart"]', root), state.dossier, { signal });
         focusMovement = mountMovement($('[data-part="movement"]', root), state.dossier, {
@@ -250,23 +239,13 @@ function showMatch(root, matchId, query, signal) {
     }
 
     function change() {
-        updateState({ open: [...state.open], team: state.team, killers: state.killers });
+        updateState({ open: [...state.open], folds: [...state.folds], team: state.team, killers: state.killers });
         draw();
     }
     const toggle = (slot) => { if (!state.open.delete(slot)) state.open.add(slot); change(); };
 
     on(root, 'click', '[data-focus]', (event, button) => setFocus(Number(button.dataset.focus) || null));
     on(root, 'change', '[data-review-focus]', (_, select) => setFocus(Number(select.value) || null, true), { signal });
-    on(root, 'change', '[data-jump]', (_, select) => {
-        if (!select.value) return;
-        const section = $(`[data-part="${select.value}"]`, root);
-        select.value = '';
-        if (!section) return;
-        const target = $('h2', section) ?? section;
-        target.tabIndex = -1;
-        target.focus({ preventScroll: true });
-        section.scrollIntoView({ block: 'start' });
-    }, { signal });
     on(root, 'click', '[data-open]', (event, row) => toggle(Number(row.dataset.open)));
     on(root, 'click', '[data-seg="team"]', (event, button) => { state.team = Number(button.dataset.value); change(); });
     on(root, 'click', '[data-seg="killers"]', (event, button) => { state.killers = Number(button.dataset.value); change(); });
@@ -289,6 +268,15 @@ function showMatch(root, matchId, query, signal) {
     });
     wideScreen.addEventListener('change', draw, { signal });
 
+    // toggle does not bubble, so it is caught on the way down.
+    root.addEventListener('toggle', ({ target }) => {
+        const { fold: name } = target.dataset;
+        if (!name) return;
+        if (target.open) state.folds.add(name); else state.folds.delete(name);
+        updateState({ folds: [...state.folds] });
+    }, { capture: true, signal });
+
+    loadTiers().then((tiers) => { state.tiers = tiers; if (!signal.aborted) draw(); });
     start();
 }
 

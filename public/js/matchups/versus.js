@@ -117,7 +117,7 @@ export function mountVersus(root, { heroId, enemyId, query, signal }) {
         if (!lifts) return html`${title}${emptyBox('Too few matches to judge items', 'Try a longer time window or all ranks.')}${rule}`;
         if (!lifts.length) return html`${title}${emptyBox('No item stands out', `Nothing ${mine} buys does clearly better against ${theirs} than usual. Follow your normal build.`)}${rule}`;
         return html`${title}
-            <p class="mu-explain">Points these items win here beyond what is expected. Late, expensive items always look good, because they are bought in matches already being won. So an item is compared with its own usual win rate, adjusted for what ${theirs} does to everything bought around the same time. The points are lower than the plain difference, because part of any difference is chance.</p>
+            <details class="rule"><summary>What the points mean</summary><p class="mu-explain">Points these items win here beyond what is expected. Late, expensive items always look good, because they are bought in matches already being won. So an item is compared with its own usual win rate, adjusted for what ${theirs} does to everything bought around the same time. The points are lower than the plain difference, because part of any difference is chance.</p></details>
             <ul class="list">${lifts.map((row) => {
                 const known = item(row.itemId);
                 return html`<li class="list-row">${itemIcon(row.itemId)}

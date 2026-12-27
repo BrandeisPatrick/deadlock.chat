@@ -18,7 +18,7 @@ let count = 0;
 for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const file = relative(root, join(entry.parentPath, entry.name));
-    if (!entry.isFile() || !/^(?:LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|data\/[a-z]+\.json)$/.test(file)) {
+    if (!entry.isFile() || !/^(?:LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|art\/[\w-]+\.webp|data\/[a-z]+\.json)$/.test(file)) {
         throw new Error('Unexpected public file: ' + file);
     }
     if (/^js\/ai\/(?:providers|keys|claude|prompt|movement|sse)\.js$/.test(file)) throw new Error('Unexpected provider or prompt code in ' + file);
@@ -31,7 +31,7 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
     count++;
 }
 const fonts = await read('fonts/OFL.txt');
-if (!(await read('LICENSE.txt')).includes('MIT License') || !['Inter Project Authors', 'Space Mono Project Authors', 'SIL OPEN FONT LICENSE Version 1.1'].every((notice) => fonts.includes(notice))) {
+if (!(await read('LICENSE.txt')).includes('MIT License') || !['Saira Project Authors', 'Saira Stencil Project Authors', 'SIL OPEN FONT LICENSE Version 1.1'].every((notice) => fonts.includes(notice))) {
     throw new Error('Missing code or font license notice');
 }
 const index = await read('index.html');

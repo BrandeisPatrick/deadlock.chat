@@ -1,52 +1,32 @@
 /* Match page. Phone first; the wide layout starts at 860px like the rest of the app. */
 
-/* Phones read timeline, kills, before, data; wide screens stack two of them per column. */
-.view > .cols-2 { gap: var(--section) 32px; align-items: start; }
-.match-column { display: contents; }
-.match-column [data-part='before'] { order: 1; }
-.match-column [data-part='data'] { order: 2; }
-
 /* ---------- Match ID form ---------- */
 
 .match-form { display: grid; gap: var(--gap); max-width: 420px; }
 
 /* ---------- Result ---------- */
 
-.match-head { display: flex; align-items: center; gap: 12px; }
-.match-title { display: grid; gap: 3px; flex: 1; min-width: 0; }
-.match-head h1 { overflow-wrap: anywhere; }
-.match-head .btn { flex: none; padding-inline: 14px; }
-.match-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.match-meta p { color: var(--muted); font-size: 14px; }
-.match-date { display: block; font-size: 13px; margin-top: 2px; }
+/* A dark plate from the card game with the hero standing in it. */
+.match-head { position: relative; display: grid; align-items: center; min-height: 148px; overflow: hidden; border: 14px solid transparent; border-image: url('../../art/plate-dark.webp') 34 fill / 14px; color: var(--on-plate); }
+.match-title { position: relative; z-index: 1; display: grid; gap: 8px; min-width: 0; padding: 4px 40px 4px 6px; }
+.has-card .match-title { padding-right: 116px; }
+.match-title h1 { display: grid; justify-items: start; gap: 6px; overflow-wrap: anywhere; font-size: clamp(25px, 7vw, 40px); }
+.match-title p { color: var(--on-plate-muted); font-size: 14px; line-height: 1.45; }
+.match-outcome { padding: 4px 10px 3px; font-size: 17px; line-height: 1; }
+.is-won { background: var(--on-plate); color: var(--plate); }
+.is-lost { background: var(--accent); color: var(--on-accent); }
+.match-card { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; }
+.match-share { position: absolute; z-index: 1; top: -6px; right: -6px; color: var(--on-plate); }
+.has-card .match-share { filter: drop-shadow(0 0 3px var(--plate)) drop-shadow(0 0 3px var(--plate)); }
+@media (hover: hover) { .match-share:hover { color: #fff; } }
 .match-warning { display: flex; gap: 8px; font-size: 14px; }
 .match-warning .icon { flex: none; color: var(--neg); }
 .match-score { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
-.match-focus { display: grid; gap: 8px; align-content: start; }
-.match-focus .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.match-focus .stat { padding: 10px 12px; }
+.match-focus { min-width: 0; }
 .match-review.is-loading { min-height: 54px; }
-.match-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 18px; }
-.match-tools [data-jump] { grid-column: 2; grid-row: 1; width: 154px; max-width: 100%; margin-top: 5px; }
-.match-review { grid-column: 1; grid-row: 1; min-width: 0; }
-.match-tools:has(details[open]) .match-review { grid-column: 1 / -1; }
-.match-tools:has(details[open]) [data-jump] { z-index: 1; }
-.match-tools:has(details[open]) .ai summary { margin-right: 172px; }
-@media (max-width: 859.98px) {
-    .match-head .hero-icon-lg { width: 56px; height: 56px; }
-    .match-head .btn { width: var(--tap); padding: 0; }
-    .match-head .btn span { display: none; }
-    .match-head h1 { font-size: clamp(22px, 6vw, 28px); }
-    .match-focus { order: -1; }
-    .match-tools { margin-block: -12px; column-gap: 10px; }
-    .match-tools:has(details[open]) .ai summary { margin-right: 164px; }
-    .match-tools .ai summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; row-gap: 0; }
-    .match-tools .ai summary .icon { grid-row: 1 / 3; }
-    .match-tools .ai summary .icon:last-child { grid-column: 3; }
-    .match-tools .ai summary span { grid-row: 2; grid-column: 2; margin-left: 0; font-size: 12px; }
-}
+@media (max-width: 859.98px) { .match-focus { order: -1; } }
 
-.versus { width: 100%; border-collapse: collapse; border: 1px solid var(--line); background: var(--surface); table-layout: fixed; }
+.versus { width: 100%; border-collapse: collapse; border: 1px solid var(--line-strong); background: var(--surface); table-layout: fixed; }
 .versus tr + tr > *, .versus tbody > tr > * { border-top: 1px solid var(--line); }
 .versus th, .versus td { padding: 8px 10px; vertical-align: middle; }
 .versus thead td { width: 26%; }
@@ -54,7 +34,7 @@
 .versus thead th { font-size: 14px; font-weight: 700; text-align: left; white-space: nowrap; }
 .versus thead th:last-child, .versus td:last-child { text-align: right; }
 .versus thead th:last-child .team-key { flex-direction: row-reverse; }
-.versus tbody td { font: 700 18px/1.2 var(--mono); letter-spacing: -.04em; }
+.versus tbody td { font: 700 18px/1.2 var(--mono); }
 .versus tbody th { color: var(--muted); font-size: 14px; font-weight: 500; text-align: center; padding-inline: 2px; }
 .versus-word { font: 700 15px/1.25 var(--font); letter-spacing: 0; }
 .versus tbody th small { display: block; color: var(--dim); font-weight: 400; }
@@ -62,16 +42,17 @@
 /* ---------- Scoreboard ---------- */
 
 .match-seg .seg { display: flex; }
-.tag-focus { border-color: var(--text); background: var(--text); color: #000; }
+.tag-focus { border-color: var(--text); background: var(--text); color: var(--surface); }
 
-.player-columns, .player-row { display: grid; grid-template-columns: minmax(0, 1fr) 66px 54px 14px; gap: 6px; align-items: center; }
-.player-row .grow { margin-left: 4px; }
-.player-row { grid-template-columns: 44px minmax(0, 1fr) 66px 54px 14px; gap: 10px 6px; }
-.player-columns { padding-bottom: 6px; color: var(--muted); font-size: 13px; }
-.player-columns span + span, .player-kda, .player-souls { text-align: right; }
-.player-kda, .player-souls { font-size: 14px; }
-.player-souls { font-weight: 700; }
-.player-meta { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--muted); font-size: 13px; font-weight: 400; flex-wrap: wrap; }
+.player-columns, .player-row { display: flex; align-items: center; gap: 10px; }
+.player-columns { justify-content: space-between; padding-bottom: 6px; color: var(--muted); font-size: 12px; }
+.player-numbers { flex: none; display: grid; justify-items: end; gap: 4px; }
+.player-kda { font-weight: 700; }
+.player-souls { display: inline-block; min-width: 38px; color: var(--muted); text-align: right; }
+.player-tiers { display: grid; grid-template-columns: repeat(4, 32px); text-align: center; }
+.player-tiers .tier { vertical-align: top; }
+.graded { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.player-meta { display: flex; align-items: center; gap: 6px; min-height: 22px; color: var(--muted); font-size: 13px; font-weight: 400; flex-wrap: wrap; }
 [aria-expanded='true'] .truncate { white-space: normal; overflow-wrap: anywhere; }
 .player-meta .rank, .player-meta .tag { flex: none; }
 .player-meta .rank img { width: 20px; height: 20px; }
@@ -114,7 +95,7 @@
 .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 .pairs div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .pairs dt { color: var(--muted); }
-.pairs dd { font-family: var(--mono); letter-spacing: -.02em; }
+.pairs dd { font-family: var(--mono); }
 .detail-damage summary { padding: 12px 0; min-height: var(--tap); cursor: pointer; font-weight: 600; }
 .detail-damage h4 { margin-top: 12px; }
 .detail-damage .pairs { grid-template-columns: minmax(0, 1fr); }
@@ -126,7 +107,7 @@
 .skills th:first-child { padding-left: 0; text-align: left; font-weight: 600; }
 .skills thead th { color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .score-table .skills th:first-child { position: static; background: none; }
-.skills td { font: 400 13px/1.4 var(--mono); letter-spacing: -.03em; }
+.skills td { font: 400 13px/1.4 var(--mono); }
 .income { display: grid; gap: 6px; }
 .income li { display: grid; grid-template-columns: 132px minmax(0, 1fr) 44px 36px; align-items: center; gap: 8px; }
 .income i { width: calc(var(--share) * 100%); min-width: 2px; height: 8px; background: var(--muted); }
@@ -170,7 +151,7 @@
 /* Sideways drags read the chart; up and down still scroll the page. */
 .lead-plot { min-height: 254px; touch-action: pan-y; cursor: crosshair; }
 .lead-figure figcaption { margin-top: 6px; }
-.lead-plot text { fill: var(--muted); font: 400 13px var(--mono); letter-spacing: -.04em; }
+.lead-plot text { fill: var(--muted); font: 400 13px var(--mono); }
 .lead-grid { stroke: var(--line); }
 .lead-zero { stroke: var(--dim); }
 .lead-area { fill: var(--team); fill-opacity: .16; }
@@ -220,21 +201,16 @@
     .versus .team-key { gap: 4px; }
     .versus tbody th { font-size: 13px; }
     #lead-table .table :is(th, td) { padding: 8px 3px; }
-    .match-tools [data-jump] { width: 149px; padding-left: 9px; }
-    .match-tools .ai summary { font-size: 14px; column-gap: 6px; }
-    .match-tools:has(details[open]) .ai summary { margin-right: 159px; }
 }
 
 /* ---------- Wide ---------- */
 
 @media (min-width: 860px) {
-    .match-column { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
-    .match-meta { align-items: center; }
-    .match-date { display: inline; margin-left: 14px; }
-    .match-tools { margin-block: -18px; }
-    .match-score.has-focus { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: start; }
-    .match-score:not(.has-focus) .versus { max-width: 560px; }
-    .match-focus .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .match-head { min-height: 210px; }
+    .has-card .match-title { padding: 8px 220px 8px 14px; }
+    .match-card { right: 48px; width: 190px; }
+    .match-focus { order: -1; }
+    .versus { max-width: 560px; }
     .details { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 32px; padding: 20px 16px 28px; }
     .detail-lead { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
     .detail-items { grid-column: span 8; order: 1; }

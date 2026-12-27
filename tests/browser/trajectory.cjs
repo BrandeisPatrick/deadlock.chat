@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const { isDeepStrictEqual } = require('node:util');
-const { browser, viewport } = require('./engine.cjs');
+const { browser, viewport, unfold } = require('./engine.cjs');
 const { project, preview, focus, openSite, openRecord, offlineMatch, checkCoach, fail } = require('./hosted.cjs');
 
 async function download(page, selector, id) {
@@ -158,6 +158,7 @@ async function run() {
       const url = 'https://api.deadlock-api.com/v1/matches/' + id + '/metadata';
       const hash = [125632282, 160963097].includes(id) ? '#/match/' + id : focus.replace('159225071', String(id));
       const original = JSON.parse(await openRecord(page, id, () => page.goto(base.href + hash)));
+      await unfold(page, 'movement', 'data');
       // Wait for the Data panel to finish updating before clicking either export.
       await page.locator('[data-export]:enabled').waitFor();
       const raw = await download(page, '[data-export-raw]', id);

@@ -1,7 +1,8 @@
 /** Both teams: a team switch and tappable rows on phones, one sortable table on wide screens. */
-import { heroIcon, html, icon, rankTag, segmented } from '../core/ui.js';
-import { clock, compact, num, pct } from '../lib/format.js';
+import { heroIcon, html, icon, rankTag, segmented, tierMark } from '../core/ui.js';
+import { clock, compact, num } from '../lib/format.js';
 import { detailsView } from './details.js';
+import { gradesOf } from './grades.js';
 import { isBrawl, isPrivate } from './words.js';
 
 /** Awards shown after the match. Phones have room for the first one only. */
@@ -10,19 +11,15 @@ const award = (p, wide) => (p.mvp === 1 ? 'MVP' : p.mvp && wide ? 'Key player' :
 /** The rank on match day where the game recorded it, else today's. */
 const rankOf = (p) => p.rankOnDay ?? p.rank;
 
-/** Columns of the wide table: [key, label, value, format]. */
+const kdaOf = (p) => (p.kills + p.assists) / Math.max(1, p.deaths);
+
+/** Columns of the wide table: [key, label, value to sort by, text]. The last four carry a tier. */
 const COLUMNS = [
     ['rank', 'Rank', (p) => rankOf(p)?.badge ?? 0],
-    ['kills', 'Kills', (p) => p.kills, num],
-    ['deaths', 'Deaths', (p) => p.deaths, num],
-    ['assists', 'Assists', (p) => p.assists, num],
-    ['part', 'Kill part.', (p) => p.killParticipation, (v) => pct(v, 0)],
-    ['souls', 'Souls', (p) => p.souls, num],
-    ['damage', 'Hero damage', (p) => p.heroDamage, num],
-    ['objective', 'Objective damage', (p) => p.objectiveDamage, num],
-    ['healing', 'Healing', (p) => p.healing, num],
-    ['hits', 'Last hits', (p) => p.lastHits, num],
-    ['denies', 'Denies', (p) => p.denies, num]
+    ['kda', 'K/D/A', kdaOf, (p) => [p.kills, p.deaths, p.assists].map(num).join('/')],
+    ['souls', 'Souls a minute', (p) => p.soulsPerMin, (p) => num(p.soulsPerMin)],
+    ['damage', 'Damage', (p) => p.heroDamage, (p) => num(p.heroDamage)],
+    ['objective', 'Objective damage', (p) => p.objectiveDamage, (p) => num(p.objectiveDamage)]
 ];
 export const isSortKey = (key) => key === 'player' || COLUMNS.some(([name]) => name === key);
 
@@ -40,19 +37,24 @@ function rankCell(p, steps) {
     return p.rankKnown ? rankTag(null) : html`<span class="rank">${steps.ranks === 'pending' ? 'Loading' : 'Unknown'}</span>`;
 }
 
+/** The four tiers in a row; a dash keeps the place of a missing one. */
+const TIER_HEADS = [['kda', 'KDA'], ['souls', 'Souls'], ['damage', 'Dmg'], ['objective', 'Obj']];
+
 function phoneRow(p, view) {
     const open = view.open.has(p.slot);
     const brawl = isBrawl(view.dossier);
+    const grades = gradesOf(p, view);
     return html`<li data-key="${p.slot}" class="${p.focus ? 'is-focus' : ''}">
         <button type="button" class="list-row player-row" data-open="${p.slot}" aria-expanded="${String(open)}" aria-controls="player-${p.slot}">
             ${heroIcon(p.heroId, 'md')}
             <span class="stack-tight grow">
                 <strong class="truncate">${p.name}</strong>
-                <span class="player-meta">${p.hero}${rankOf(p) ? rankTag(rankOf(p).badge, { compact: true }) : ''}${tags(p, false)}</span>
+                <span class="player-meta">${p.hero}${tags(p, false)}</span>
             </span>
-            <span class="mono player-kda">${[p.kills, p.deaths, p.assists].map(num).join('/')}</span>
-            <span class="mono player-souls">${compact(brawl ? p.heroDamage : p.souls)}</span>
-            ${icon('chevron', 16)}
+            <span class="player-numbers">
+                <span class="mono"><span class="player-kda">${[p.kills, p.deaths, p.assists].map(num).join('/')}</span> <span class="player-souls">${compact(brawl ? p.heroDamage : p.souls)}</span></span>
+                ${brawl ? '' : html`<span class="player-tiers">${TIER_HEADS.map(([key, label]) => html`<span><span class="sr-only">${label} </span>${tierMark(grades[key], 'sm') || '–'}</span>`)}</span>`}
+            </span>
         </button>
         <div id="player-${p.slot}" ${open ? '' : html`hidden`}>${open ? detailsView(p, view) : ''}</div>
     </li>`;
@@ -62,27 +64,28 @@ function phone(view, order) {
     const { dossier, team } = view;
     return html`<div class="match-seg">${segmented('team', order.map((t) => [t, teamTitle(dossier.teams[t])]), team, 'Team')}</div>
         <div>
-            <div class="player-columns" aria-hidden="true"><span>Player</span><span>K/D/A</span><span>${isBrawl(dossier) ? 'Damage' : 'Souls'}</span></div>
+            <div class="player-columns" aria-hidden="true"><span>Player</span>${isBrawl(dossier) ? html`<span>K/D/A, damage</span>` : html`<span class="player-tiers">${TIER_HEADS.map(([, label]) => html`<span>${label}</span>`)}</span>`}</div>
             <ul class="list">${dossier.players.filter((p) => p.team === team).sort((a, b) => b.souls - a.souls || b.heroDamage - a.heroDamage).map((p) => phoneRow(p, view))}</ul>
         </div>`;
 }
 
 function wideRow(p, view, columns) {
+    const grades = gradesOf(p, view);
     const open = view.open.has(p.slot);
     return html`<tr data-key="${p.slot}" data-open="${p.slot}" class="${p.focus ? 'is-focus' : ''}">
             <td><button type="button" class="player-cell" aria-expanded="${String(open)}" aria-controls="player-${p.slot}">
                 ${icon('chevron', 16)}${heroIcon(p.heroId, 'sm')}
                 <span class="stack-tight"><strong class="truncate">${p.name}</strong><span class="player-meta">${p.hero}${tags(p, true)}</span></span>
             </button></td>
-            ${columns.map(([key, , value, format]) => html`<td class="${key === 'rank' ? 'words' : ''}">${key === 'rank' ? rankCell(p, view.steps) : format(value(p))}</td>`)}
+            ${columns.map(([key, , , format]) => html`<td class="${key === 'rank' ? 'words' : ''}">${key === 'rank' ? rankCell(p, view.steps) : html`<span class="graded">${format(p)}${tierMark(grades[key], 'sm')}</span>`}</td>`)}
         </tr>
         <tr data-key="open-${p.slot}" id="player-${p.slot}" class="open-row" ${open ? '' : html`hidden`}><td colspan="${columns.length + 1}">${open ? detailsView(p, view) : ''}</td></tr>`;
 }
 
 function wide(view, order) {
     const { dossier, sort } = view;
-    // Street Brawl hands everyone the same souls and has nothing to deny.
-    const columns = isBrawl(dossier) ? COLUMNS.filter(([key]) => key !== 'souls' && key !== 'denies') : COLUMNS;
+    // Street Brawl hands everyone the same souls.
+    const columns = isBrawl(dossier) ? COLUMNS.filter(([key]) => key !== 'souls') : COLUMNS;
     const value = COLUMNS.find(([key]) => key === sort.key)?.[2];
     const compare = value ? (a, b) => value(a) - value(b) : (a, b) => a.name.localeCompare(b.name);
     const players = [...dossier.players].sort((a, b) => (sort.dir === 'ascending' ? compare(a, b) : compare(b, a)));
@@ -112,8 +115,8 @@ function rankNote({ players }) {
 
 export function scoreboardView(view) {
     const note = rankNote(view.dossier);
-    return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select a player for items, abilities and deaths.' : 'Tap a player for stats, items, abilities and deaths.'}</p></div>
+    return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select' : 'Tap'} a player for more</p></div>
         ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}
-        ${note ? html`<p class="small muted">${note}</p>` : ''}`;
+        ${note && view.wide ? html`<p class="small muted">${note}</p>` : ''}`;
 }
 

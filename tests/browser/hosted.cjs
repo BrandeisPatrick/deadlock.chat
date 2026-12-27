@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { browser, viewport } = require('./engine.cjs');
+const { browser, viewport, unfold } = require('./engine.cjs');
 
 const preview = 'http://localhost:4173/deadlock.chat/';
 const hosted = 'https://brandeispatrick.github.io/deadlock.chat/';
@@ -151,6 +151,7 @@ async function smoke() {
     await page.locator('#nav [data-tab="home"]').click();
     await search.fill('159225071');
     const metadata = await openRecord(page, 159225071, () => page.locator('[role="option"][href="#/match/159225071"]').click());
+    await unfold(page, 'movement', 'data');
     await page.locator('[data-part="movement"] [data-movement-sample]').waitFor();
     console.log('ok   Steam name, player history, hero and item statistics, match ID search');
     await checkCoach(page);

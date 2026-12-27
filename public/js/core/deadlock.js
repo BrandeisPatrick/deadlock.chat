@@ -184,6 +184,21 @@ export function getHeroStats(filters = {}, options = {}) {
     return cached('/analytics/hero-stats', filterParams(filters), { ttl: minutes(60), ...options });
 }
 
+/**
+ * One player's damage per minute, per hero, over some of their Standard matches: { heroId, damage, objective }, each { mean, middle }.
+ * The match history has no damage. from, to: match ids; mode: 'ranked' | 'unranked' | undefined for both.
+ */
+export function getPlayerDamage(accountId, { heroId, mode, from, to }, options = {}) {
+    const pick = ({ avg, percentile50 }) => ({ mean: avg, middle: percentile50 });
+    return cached('/analytics/player-stats/metrics', {
+        account_ids: accountId, bucket: 'hero', hero_ids: heroId || undefined, match_mode: mode, min_unix_timestamp: 0, min_match_id: from, max_match_id: to
+    }, {
+        ttl: minutes(60),
+        trim: (rows) => rows.map((r) => ({ heroId: r.bucket, damage: pick(r.player_damage_per_min), objective: pick(r.boss_damage_per_min) })),
+        ...options
+    });
+}
+
 /** Win/loss rows per hero and day: rows carry `bucket` (Unix seconds). */
 export function getHeroTrend(days = 30, filters = {}, options = {}) {
     return cached('/analytics/hero-stats', { ...filterParams({ ...filters, days }), min_unix_timestamp: daysAgo(days), bucket: 'start_time_day' }, {

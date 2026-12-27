@@ -1,24 +1,26 @@
 /** Player profile: form, heroes, people played with, and match history. */
-import { getConnections, getHistory, getProfiles, getRanks } from '../core/deadlock.js';
-import { ensureHeroes, hero } from '../core/assets.js';
+import { getConnections, getHistory, getPlayerDamage, getProfiles, getRanks } from '../core/deadlock.js';
+import { ensureHeroes, hero, loadTiers } from '../core/assets.js';
 import { isSaved, LIMIT, onPlayers, removePlayer, savedPlayers, savePlayer } from '../core/players.js';
 import { replaceQuery, updateState } from '../core/router.js';
 import { mountSearch, refreshRecent, shownName } from '../core/search.js';
 import { minutes, onStatus, status } from '../core/sync.js';
 import {
-    avatar, emptyBox, errorBox, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, toast, $, $$
+    avatar, bandName, emptyBox, errorBox, gradeTile, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, tierMark, tierRule, toast, $, $$
 } from '../core/ui.js';
-import { clock, compact, fixed, num, pct, plural, timeAgo } from '../lib/format.js';
-import { byHero, streak, summarize } from '../lib/history.js';
+import { clock, fixed, num, pct, plural, safeUrl, timeAgo } from '../lib/format.js';
+import { byHero, kda, streak, summarize } from '../lib/history.js';
 import { margin } from '../lib/stats.js';
 import { parseQuery, profileUrl } from '../lib/steam-id.js';
+import { bandOf, ENOUGH, judge, typical } from '../lib/tiers.js';
 
 export const title = 'Player';
 
 const MODES = { ranked: 'Ranked', unranked: 'Unranked', brawl: 'Street Brawl', other: 'Private and special' };
 const WINDOWS = [[20, 'Last 20'], [50, '50'], [100, '100'], ['all', 'All']];
-const TABS = [['matches', 'Matches'], ['heroes', 'Heroes'], ['people', 'Played with']];
-const PAGE = 20;
+const TABS = [['matches', 'Matches'], ['heroes', 'Heroes'], ['people', 'Played with'], ['trend', 'Trend']];
+const PAGE = 10;
+const MARKS = 20;
 const TOP_HEROES = 6;
 const TOP_PEOPLE = 5;
 const THIN = 10;
@@ -88,6 +90,8 @@ function byDay(matches) {
 }
 
 const soulsPerMin = (m) => (m.durationS ? m.souls / (m.durationS / 60) : NaN);
+const isStandard = (m) => m.gameMode === 1 && [1, 4].includes(m.matchMode);
+const kdaOf = (m) => kda(m.kills, m.deaths, m.assists);
 const winLoss = ({ wins, losses }) => `${num(wins)}–${num(losses)}`;
 
 /* ---------- Redrawing in place ---------- */
@@ -143,7 +147,7 @@ function trendChart(series, span) {
     const last = series.length - 1;
     const lowest = series.reduce((a, b) => (b.rate < a.rate ? b : a));
     const highest = series.reduce((a, b) => (b.rate > a.rate ? b : a));
-    return html`<div class="section-head"><h2>Win rate trend</h2><p>${span} scored matches per point</p></div>
+    return html`<div class="section-head"><h2>Win rate</h2><p>${span} matches per point</p></div>
         <p class="trend-readout"><strong class="mono" data-trend-value>${percentText(series[last].rate)}</strong><span class="muted" data-trend-text>${trendText(series, last)}</span></p>
         <p class="sr-only">Over ${plural(series.length, 'match', 'matches')} the win rate of the latest ${span} went from ${percentText(series[0].rate)} on ${shortDay(series[0].match.startMs)} to ${percentText(series[last].rate)} on ${shortDay(series[last].match.startMs)}. Lowest ${percentText(lowest.rate)} on ${shortDay(lowest.match.startMs)}, highest ${percentText(highest.rate)} on ${shortDay(highest.match.startMs)}.</p>
         <div class="trend" data-key="trend" tabindex="0" role="slider" aria-label="Win rate trend, oldest match to newest" aria-valuemin="1" aria-valuemax="${series.length}" aria-valuenow="${series.length}" aria-valuetext="${percentText(series[last].rate)}, ${trendText(series, last)}">
@@ -212,39 +216,42 @@ function dayScore(matches) {
     return `${plural(wins, 'win')}, ${plural(losses, 'loss', 'losses')}${left ? `, ${left} not scored` : ''}`;
 }
 
-function matchRows(days, accountId, fresh) {
+/** One number with its small tier, for the lists. */
+const graded = (text, grade) => html`<span class="graded">${text}${tierMark(grade, 'sm')}</span>`;
+
+function matchRows(days, accountId, fresh, gradesOf) {
     return days.map(({ key, matches }) => html`<section class="day" data-place="day-${key}">
         <h3><span>${dayName(matches[0].startMs)}</span><small class="muted">${dayScore(matches)}</small></h3>
         <ul class="list">${matches.map((m) => html`<li data-place="${m.matchId}"><a class="list-row match-row" href="${matchHref(m, accountId)}" data-key="m${m.matchId}">
             ${heroIcon(m.heroId)}
             <span class="grow stack-tight">
                 <span class="row match-line">${resultWord(m)}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}</span>
-                <span class="meta truncate">${MODES[modeOf(m)]} · ${clock(m.durationS)} · ${timeOfDay(m.startMs)}${m.abandoned ? ' · left early' : ''}</span>
+                <span class="meta truncate">${modeOf(m) === 'unranked' ? '' : `${MODES[modeOf(m)]} · `}${clock(m.durationS)}${m.abandoned ? ' · left early' : ''}</span>
             </span>
-            <span class="match-numbers"><span class="mono"><span class="sr-only">Kills, deaths, assists: </span>${kdaText(m)}</span><span class="meta">${compact(m.souls)} souls</span></span>
+            <span class="match-numbers"><span class="sr-only">Kills, deaths, assists: </span>${graded(html`<b>${kdaText(m)}</b>`, gradesOf(m).kda)}${graded(html`<span class="meta">${num(soulsPerMin(m))} souls/min</span>`, gradesOf(m).souls)}</span>
         </a></li>`)}</ul>
     </section>`);
 }
 
-function matchTable(days, accountId, fresh) {
+function matchTable(days, accountId, fresh, gradesOf) {
     return html`<div class="table-wrap"><table class="table match-table">
-        <thead><tr><th scope="col">Hero</th><th scope="col">Result</th><th scope="col">K/D/A</th><th scope="col">Souls</th><th scope="col">Per min</th><th scope="col">Last hits</th><th scope="col">Length</th><th scope="col">Mode</th><th scope="col">Time</th></tr></thead>
+        <thead><tr><th scope="col">Hero</th><th scope="col">Result</th><th scope="col">K/D/A</th><th scope="col">Souls a minute</th><th scope="col">Length</th><th scope="col">Mode</th><th scope="col">Time</th></tr></thead>
         ${days.map(({ key, matches }) => html`<tbody data-place="day-${key}">
-            <tr class="day-row"><th colspan="9" scope="rowgroup"><span>${dayName(matches[0].startMs)}</span><small>${dayScore(matches)}</small></th></tr>
+            <tr class="day-row"><th colspan="7" scope="rowgroup"><span>${dayName(matches[0].startMs)}</span><small>${dayScore(matches)}</small></th></tr>
             ${matches.map((m) => html`<tr class="match-link" data-place="${m.matchId}">
                 <td><a href="${matchHref(m, accountId)}" data-key="m${m.matchId}">${heroIcon(m.heroId, 'sm')}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}</a></td>
-                <td class="words wrap">${resultWord(m)}</td><td>${kdaText(m)}</td><td>${num(m.souls)}</td><td>${num(soulsPerMin(m))}</td><td>${num(m.lastHits)}</td><td>${clock(m.durationS)}</td>
+                <td class="words wrap">${resultWord(m)}</td><td>${graded(kdaText(m), gradesOf(m).kda)}</td><td>${graded(num(soulsPerMin(m)), gradesOf(m).souls)}</td><td>${clock(m.durationS)}</td>
                 <td class="words wrap muted">${MODES[modeOf(m)]}${m.abandoned ? ', left early' : ''}</td><td class="words muted">${timeOfDay(m.startMs)}</td>
             </tr>`)}
         </tbody>`)}
     </table></div>`;
 }
 
-function heroRow(row) {
+function heroRow(row, grades) {
     return html`<li><a class="list-row" href="#/matchups/${row.heroId}" data-key="h${row.heroId}">
         ${heroIcon(row.heroId)}
-        <span class="grow stack-tight"><strong class="truncate">${hero(row.heroId).name}</strong><span class="meta">${plural(row.matches, 'match', 'matches')}, ${winLoss(row)}</span></span>
-        <span class="match-numbers"><span class="mono">${pct(row.winRate, 0)}<span class="sr-only"> win rate</span></span><span class="meta">${fixed(row.kda, 1)} KDA · ${num(row.soulsPerMin)}/min</span></span>
+        <span class="grow stack-tight"><strong class="truncate">${hero(row.heroId).name}</strong><span class="meta">${winLoss(row)}, ${pct(row.winRate, 0)} won</span></span>
+        <span class="match-numbers">${graded(html`<b>${fixed(row.kda, 1)}</b><span class="meta"> KDA</span>`, grades.kda)}${graded(html`<span class="meta">${num(row.soulsPerMin)} souls/min</span>`, grades.souls)}</span>
     </a></li>`;
 }
 
@@ -287,6 +294,10 @@ export async function mount(root, { params, query, signal }) {
     let updatedAt = null;
     // True while saved matches are on screen and newer ones are on their way.
     let old = false;
+    let tiers = null;
+    // Damage of the matches in the window: the request it belongs to, and its rows once they are here.
+    let damage = { key: '' };
+    let filtersOpen = false;
     let syncing = false;
     let outcome = '';
     // Kept for the way back from a match or a player, which needs the same rows.
@@ -326,15 +337,15 @@ export async function mount(root, { params, query, signal }) {
             <div class="player-title">
                 <h1>${known ? html`<bdi>${name()}</bdi>` : html`<span class="sr-only">Loading player</span><span class="skeleton player-wait"></span>`}</h1>
                 <p class="player-facts">${badge === undefined ? '' : rankTag(badge)}${last ? html`<span>Last played ${timeAgo(last)}</span>` : ''}${keep && label && profile && label !== name().slice(0, 60) ? html`<span>Saved as <bdi>${label}</bdi></span>` : ''}
-                    <a class="player-steam" href="${profileUrl(accountId)}" target="_blank" rel="noopener noreferrer" data-key="steam" aria-label="Steam profile, opens in a new tab">Steam profile ${icon('external', 14)}</a>
                 </p>
             </div>
             <div class="player-actions">
                 <button class="btn${known && !keep ? ' btn-primary' : ''} player-save" type="button" data-save data-key="save" aria-pressed="${String(keep)}" ${known ? '' : html`disabled`}>${icon('star')}${keep ? 'Saved' : 'Save'}</button>
-                <button class="btn" type="button" data-refresh data-key="refresh" aria-busy="${String(syncing)}">${icon('sync')}Refresh</button>
+                <button class="icon-btn" type="button" data-refresh data-key="refresh" aria-label="Refresh" aria-busy="${String(syncing)}">${icon('sync')}</button>
                 <button class="icon-btn" type="button" data-share data-key="share" aria-label="Share this player">${icon('share')}</button>
-            </div>
-            <p class="player-sync fresh">${matches || syncing || outcome ? syncLine() : ''}</p>`);
+                <a class="icon-btn" href="${profileUrl(accountId)}" target="_blank" rel="noopener noreferrer" data-key="steam" aria-label="Steam profile, opens in a new tab">${icon('external')}</a>
+                <p class="player-sync small">${matches || syncing || outcome ? syncLine() : ''}</p>
+            </div>`);
     }
 
     /* Body */
@@ -348,16 +359,11 @@ export async function mount(root, { params, query, signal }) {
         if (!$('[data-filters]', body)) {
             render(body, html`<div class="player-filters" data-filters></div>
                 <section class="section" data-summary data-place="summary" aria-label="Summary"></section>
-                <section class="section" data-trend data-place="trend"></section>
-                <div class="player-tabs only-narrow" data-tabs></div>
-                <div class="player-cols">
-                    <section class="section player-history" data-history data-tab="matches"></section>
-                    <div class="player-side">
-                        <section class="section" data-heroes data-tab="heroes"></section>
-                        <section class="section" data-people="mate" data-tab="people"></section>
-                        <section class="section" data-people="enemy" data-tab="people"></section>
-                    </div>
-                </div>`);
+                <div class="player-tabs" data-tabs></div>
+                <section class="section" data-history data-tab="matches"></section>
+                <section class="section" data-heroes data-tab="heroes"></section>
+                <div class="player-people" data-tab="people"><section class="section" data-people="mate"></section><section class="section" data-people="enemy"></section></div>
+                <div class="section" data-tab="trend"><section class="section" data-more-numbers></section><section class="section" data-trend data-place="trend"></section></div>`);
             drawTabs();
             drawPeople('mate');
             drawPeople('enemy');
@@ -366,7 +372,9 @@ export async function mount(root, { params, query, signal }) {
         const count = filters.last === 'all' ? list.length : filters.last;
         const inWindow = list.slice(0, count);
         drawFilters();
-        drawSummary(list, inWindow, count);
+        loadDamage(inWindow);
+        drawSummary(inWindow);
+        drawNumbers(list, inWindow, count);
         drawTrend(list, inWindow, count);
         drawHeroes(inWindow);
         drawHistory(list);
@@ -380,16 +388,85 @@ export async function mount(root, { params, query, signal }) {
         const selected = (yes) => (yes ? html`selected` : '');
         redraw($('[data-filters]', body), html`
             ${segmented('last', WINDOWS, filters.last, 'Matches counted')}
+            <details class="rule" data-filter-box ${filtersOpen ? html`open` : ''}><summary>${filters.mode ? MODES[filters.mode] : 'All modes'}, ${filters.hero ? hero(filters.hero).name : 'all heroes'}</summary><div class="player-selects">
             ${modes.length > 1 ? html`<select class="select" data-filter="mode" data-key="mode" aria-label="Mode"><option value="">All modes</option>${modes.map((mode) => html`<option value="${mode}" ${selected(mode === filters.mode)}>${MODES[mode]}</option>`)}</select>` : ''}
-            <select class="select" data-filter="hero" data-key="hero" aria-label="Hero"><option value="">All heroes</option>${heroes.map((row) => html`<option value="${row.heroId}" ${selected(row.heroId === filters.hero)}>${hero(row.heroId).name} (${row.matches})</option>`)}</select>`);
+            <select class="select" data-filter="hero" data-key="hero" aria-label="Hero"><option value="">All heroes</option>${heroes.map((row) => html`<option value="${row.heroId}" ${selected(row.heroId === filters.hero)}>${hero(row.heroId).name} (${row.matches})</option>`)}</select></div></details>`);
     }
 
-    function drawSummary(list, inWindow, count) {
+    /* Tiers */
+
+    /** Each match against others on the same hero at the rank of that match, or at today's rank when none was recorded. */
+    const grade = (m, metric, value) => (isStandard(m) ? judge(tiers, m.heroId, metric, value, m.badge || badge) : null);
+    const gradesOf = (m) => ({ kda: grade(m, 'kda', kdaOf(m)), souls: grade(m, 'souls', soulsPerMin(m)) });
+
+    function typicalGrades(list) {
+        const grades = list.map(gradesOf);
+        const middleOf = (metric) => typical(grades.map((g) => g[metric] && { ...g[metric], weight: 1 }));
+        return { kda: middleOf('kda'), souls: middleOf('souls') };
+    }
+
+    /** { value: average per minute, grade } of 'damage' or 'objective' in the window, or null. */
+    function damageOf(inWindow, metric) {
+        const games = new Map(byHero(inWindow.filter(isStandard)).map((row) => [row.heroId, row.matches]));
+        const rows = (damage.rows ?? []).map((row) => ({ ...row, weight: games.get(row.heroId) ?? 0 })).filter((row) => row.weight && Number.isFinite(row[metric].mean));
+        const total = rows.reduce((sum, row) => sum + row.weight, 0);
+        if (!total) return null;
+        return {
+            value: rows.reduce((sum, row) => sum + row[metric].mean * row.weight, 0) / total,
+            grade: typical(rows.map((row) => ({ ...judge(tiers, row.heroId, metric, row[metric].middle, badge), weight: row.weight })))
+        };
+    }
+
+    async function loadDamage(inWindow) {
+        const standard = inWindow.filter(isStandard);
+        const key = standard.length ? [filters.hero, filters.mode, standard.at(-1).matchId, standard[0].matchId].join() : '';
+        if (damage.key === key) return;
+        const mine = { key, pending: Boolean(key) };
+        damage = mine;
+        if (!key) return;
+        const update = ({ data }) => { mine.rows = data; };
+        try {
+            update(await getPlayerDamage(accountId, { heroId: filters.hero, mode: filters.mode || undefined, from: standard.at(-1).matchId, to: standard[0].matchId }, { signal }));
+        } catch { /* the page says that the damage is missing */ }
+        mine.pending = false;
+        if (!signal.aborted && damage === mine) drawBody();
+    }
+
+    function drawSummary(inWindow) {
         const section = $('[data-summary]', body);
         if (!inWindow.length) {
             redraw(section, emptyBox('No matches fit these filters', '', html`<button class="btn" type="button" data-clear-filters>Clear filters</button>`));
             return;
         }
+        const now = summarize(inWindow);
+        const [main] = byHero(inWindow);
+        const card = safeUrl(hero(main.heroId).card);
+        const grades = typicalGrades(inWindow);
+        const dealt = (metric) => {
+            const found = damageOf(inWindow, metric);
+            return gradeTile(metric === 'damage' ? 'Damage a minute' : 'Objectives a minute', found ? num(found.value) : damage.pending ? '…' : '–', found || damage.pending ? '' : 'Not on record', found?.grade);
+        };
+        const marks = inWindow.filter((m) => !m.notScored).slice(0, MARKS).reverse();
+        const band = bandOf(badge);
+        redraw(section, html`<div class="record${card ? ' has-card' : ''}">
+                <div><p>${windowText(inWindow)}</p>
+                    <p class="record-score">${now.scored ? html`${num(now.wins)}<small>won</small> ${num(now.losses)}<small>lost</small>` : 'Not scored'}</p>
+                    <span class="form-marks" aria-hidden="true">${marks.map((m) => html`<i class="${m.win ? 'win' : 'loss'}"></i>`)}</span>
+                    <p>Mostly ${hero(main.heroId).name}</p></div>
+                ${card ? html`<img src="${card}" alt="" width="280" height="380" decoding="async">` : ''}
+            </div>
+            <dl class="grades">
+                ${gradeTile('KDA', fixed(now.kda, 2), [now.kills, now.deaths, now.assists].map((v) => fixed(v, 1)).join(' / '), grades.kda)}
+                ${gradeTile('Souls a minute', num(now.soulsPerMin), '', grades.souls)}
+                ${inWindow.some(isStandard) ? [dealt('damage'), dealt('objective')] : ''}
+            </dl>
+            ${tiers ? tierRule(`Each Standard match is compared with other matches on the same hero over the last 30 days, ${band.min ? `at a similar rank (${bandName(band)}, or the rank of that match)` : 'at all ranks, because the rank of this player is unknown'}. The big letters show the middle one of these matches and need at least ${ENOUGH}. Street Brawl gets no letters.`) : ''}`);
+    }
+
+    /** What the summary leaves out: how the numbers moved, and how far to trust them. */
+    function drawNumbers(list, inWindow, count) {
+        const section = $('[data-more-numbers]', body);
+        if (!inWindow.length) { redraw(section, ''); return; }
         const now = summarize(inWindow);
         const before = list.slice(count, count * 2);
         const past = filters.last !== 'all' && before.length === count ? summarize(before) : null;
@@ -433,7 +510,7 @@ export async function mount(root, { params, query, signal }) {
         const rows = byHero(inWindow);
         const shown = allHeroes ? rows : rows.slice(0, TOP_HEROES);
         redraw(section, html`<div class="section-head"><h2>Heroes</h2><p>${windowText(inWindow)}</p></div>
-            ${rows.length ? html`<ul class="list">${shown.map(heroRow)}</ul>` : html`<p class="muted">No heroes in these matches.</p>`}
+            ${rows.length ? html`<ul class="list">${shown.map((row) => heroRow(row, typicalGrades(inWindow.filter((m) => m.heroId === row.heroId))))}</ul>` : html`<p class="muted">No heroes in these matches.</p>`}
             ${rows.length > TOP_HEROES ? html`<button class="btn" type="button" data-all-heroes data-key="all-heroes" aria-expanded="${String(allHeroes)}">${allHeroes ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
     }
 
@@ -446,7 +523,7 @@ export async function mount(root, { params, query, signal }) {
         const section = $('[data-history]', body);
         const days = byDay(list.slice(0, limit));
         redraw(section, html`<div class="section-head"><h2>Match history</h2><p>${plural(list.length, 'match', 'matches')}</p></div>
-            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh) : html`<p class="muted">No matches fit these filters.</p>`}
+            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf) : html`<p class="muted">No matches fit these filters.</p>`}
             ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(PAGE, list.length - limit)} more</button>` : ''}`);
     }
 
@@ -542,7 +619,7 @@ export async function mount(root, { params, query, signal }) {
 
     async function loadRank() {
         // The API leaves protected accounts out, and then the rank is unknown instead of missing.
-        const update = ({ data }) => { badge = data[0]?.badge; if (!signal.aborted) drawHead(); };
+        const update = ({ data }) => { badge = data[0]?.badge; if (signal.aborted) return; drawHead(); if (matches?.length) drawBody(); };
         try { update(await getRanks([accountId], { signal, onUpdate: update })); } catch { /* the header does without a rank */ }
     }
 
@@ -645,6 +722,9 @@ export async function mount(root, { params, query, signal }) {
     });
     const stopStatus = onStatus(() => drawHead());
     const timer = setInterval(() => { drawHead(); keepCurrent(); }, 60_000);
+
+    body.addEventListener('toggle', ({ target }) => { if (target.matches('[data-filter-box]')) filtersOpen = target.open; }, { capture: true, signal });
+    loadTiers().then((table) => { tiers = table; if (!signal.aborted && matches?.length) drawBody(); });
 
     drawHead();
     loadProfile();

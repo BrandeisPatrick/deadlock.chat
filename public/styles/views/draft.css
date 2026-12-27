@@ -5,7 +5,7 @@
 .draft-team { display: grid; gap: 6px; }
 .draft-team h2 { font-size: 16px; }
 .draft-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-.draft-slot { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; line-height: 1.2; letter-spacing: -.03em; text-align: center; }
+.draft-slot { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; line-height: 1.2; text-align: center; }
 .draft-slot > :is(.hero-icon, b) { width: 100%; height: auto; aspect-ratio: 1; }
 .draft-slot > b { display: grid; place-items: center; border: 1px solid var(--line-strong); color: var(--muted); }
 /* Long names may use some of the gap, and no word is cut in two. */
@@ -17,7 +17,7 @@
 @media (hover: hover) { .draft-slot:hover > :is(.hero-icon, b) { outline: 1px solid var(--text); } }
 
 .draft-chance { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.draft-chance strong { font-size: 40px; line-height: 1; letter-spacing: -.05em; }
+.draft-chance strong { font-size: 40px; line-height: 1; }
 /* Your share in white; the notch marks an even match. */
 .draft-bar { position: relative; height: 16px; background: var(--surface-2); }
 .draft-bar i { display: block; height: 100%; background: var(--text); }
@@ -37,15 +37,15 @@
 .draft-grid tbody th > span:last-child { display: none; }
 .draft-grid thead .hero-icon { width: min(100%, 44px); height: auto; aspect-ratio: 1; }
 .draft-grid td { padding: 0; border: 1px solid var(--bg); background: var(--surface-2); }
-.draft-grid td.pos { background: color-mix(in srgb, #0b6b50 var(--tint), var(--surface-2)); }
-.draft-grid td.neg { background: color-mix(in srgb, #9c3f12 var(--tint), var(--surface-2)); }
-.draft-grid td a { display: grid; place-items: center; min-height: 48px; color: var(--text); font: 700 13px/1 var(--mono); letter-spacing: -.04em; text-decoration: none; }
+.draft-grid td.pos { background: color-mix(in srgb, #7fb06a var(--tint), var(--surface-2)); }
+.draft-grid td.neg { background: color-mix(in srgb, #e08f6c var(--tint), var(--surface-2)); }
+.draft-grid td a { display: grid; place-items: center; min-height: 48px; color: var(--text); font: 700 13px/1 var(--mono); text-decoration: none; }
 @media (hover: hover) { .draft-grid td a:hover { outline: 1px solid var(--text); } }
 
 @media (min-width: 860px) {
     .draft-teams { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
     .draft-slots { gap: 8px; }
-    .draft-slot { font-size: 14px; letter-spacing: -.01em; }
+    .draft-slot { font-size: 14px; }
     .draft-tools { display: flex; justify-content: space-between; gap: 40px; }
     .draft-actions { display: flex; }
     .draft-actions .btn { padding: 0 18px; }

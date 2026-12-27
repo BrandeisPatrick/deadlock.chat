@@ -8,14 +8,14 @@
 .movement-scale { stroke: var(--muted); stroke-width: 2; }
 .movement-track, .movement-trail { stroke-linecap: round; }
 .movement-track { stroke: var(--muted); stroke-width: 2.6; opacity: .6; }
-.movement-trail { stroke: var(--pink); stroke-width: 6; }
-.movement-point { fill: var(--pink); stroke: var(--text); stroke-width: 3; }
+.movement-trail { stroke: var(--accent); stroke-width: 6; }
+.movement-point { fill: var(--accent); stroke: var(--text); stroke-width: 3; }
 .movement-cross { stroke: var(--neg); stroke-width: 4; filter: drop-shadow(0 0 2px var(--bg)); }
 .movement-value { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-family: var(--mono); }
 /* Keep the slider still while crossing gaps where no activity was recorded. */
 [data-movement-activity] { min-height: 1.4em; }
 .movement-scrub { display: flex; align-items: center; gap: 4px; }
-.movement-scrub input { flex: 1; min-width: 0; min-height: var(--tap); accent-color: var(--pink); cursor: pointer; }
+.movement-scrub input { flex: 1; min-width: 0; min-height: var(--tap); accent-color: var(--accent); cursor: pointer; }
 .movement-scrub .icon-btn { border: 1px solid var(--line-strong); color: var(--text); }
 .movement-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .movement-stats dd { font-size: 17px; }

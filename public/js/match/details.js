@@ -29,14 +29,11 @@ function damage(p, dossier) {
     </details>`;
 }
 
-function numbers(p, { wide, dossier }) {
+function numbers(p, { dossier }) {
     const rows = [
         ...(isBrawl(dossier) ? [] : [['Net worth', num(p.souls)], ['Souls per minute', num(p.soulsPerMin)]]),
-        // The wide table already has these as columns.
-        ...(wide ? [] : [
-            ['Kill participation', pct(p.killParticipation, 0)], ['Hero damage', num(p.heroDamage)], ['Objective damage', num(p.objectiveDamage)],
-            ['Healing', num(p.healing)], ['Last hits', num(p.lastHits)], ['Denies', num(p.denies)]
-        ]),
+        ['Kill participation', pct(p.killParticipation, 0)], ['Hero damage', num(p.heroDamage)], ['Objective damage', num(p.objectiveDamage)],
+        ['Healing', num(p.healing)], ['Last hits', num(p.lastHits)], ['Denies', num(p.denies)],
         ['Damage taken', num(p.damageTaken)],
         ['Accuracy', pct(p.accuracy ?? NaN, 0)],
         ['Level', num(p.level)]

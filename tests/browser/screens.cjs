@@ -1,4 +1,4 @@
-const { browser, viewport, out } = require('./engine.cjs');
+const { browser, viewport, out, unfold } = require('./engine.cjs');
 const base = process.env.BASE || 'http://localhost:5173/';
 const ok = (name, v, x = '') => {
   console.log(v ? 'ok  ' : 'FAIL', name, x);
@@ -8,6 +8,7 @@ const only = process.argv.slice(2);
 const tests = {
   async lanes(p) {
     await p.goto(base + '#/match/159225071');
+    await unfold(p, 'lanes');
     await p.locator('.view:has(.lane-sides) .ai summary').waitFor({ timeout: 30000 });
     await p.evaluate(() => document.fonts.ready);
     for (const width of [320, 390, 1280]) {
@@ -51,7 +52,7 @@ const tests = {
   },
   async scroll(p) {
     await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row', { timeout: 40000 }); await p.waitForTimeout(2500);
-    await p.click('[data-more]'); await p.waitForTimeout(300); await p.click('[data-more]'); await p.waitForTimeout(300);
+    for (let i = 0; i < 4; i += 1) { await p.click('[data-more]'); await p.waitForTimeout(300); }
     const rows = await p.locator('.match-row').count();
     const target = p.locator('.match-row').nth(45); await target.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
     const y = await p.evaluate(() => scrollY); const href = await target.getAttribute('href');
@@ -104,7 +105,7 @@ const tests = {
     await p.goto(base + '#/draft?a=1,2,3,4,6,7'); await p.waitForSelector('[data-add]', { timeout: 60000 }); const side = () => p.getAttribute('[data-seg="side"][aria-pressed="true"]', 'data-value');
     ok('full team: enemy side is suggested', await side() === 'b'); await p.click('[data-add]'); await p.waitForTimeout(200); ok('pick went to the enemy', /b=\d+/.test(p.url()), p.url());
     await p.goto(base + '#/draft?a=1,2,3,4,6'); await p.waitForSelector('[data-add]', { timeout: 60000 }); await p.waitForTimeout(300); ok('own side first', await side() === 'a'); await p.click('[data-add]'); await p.waitForTimeout(300); ok('switches when full', await side() === 'b'); await p.click('[data-seg="side"][data-value="a"]'); await p.waitForTimeout(200); ok('explicit choice holds', await side() === 'a' && /full/.test(await p.innerText('[data-suggestions]')));
-    ok('threat heading', /Worst matchups for your picks/.test(await p.innerText('[data-threats]')));
+    ok('threat heading', /Worst matchups for your picks/i.test(await p.innerText('[data-threats]')));
   },
   async picker(p) {
     await p.route('**/match-history*', async (r) => { await new Promise((d) => setTimeout(d, 2500)); r.continue(); });
@@ -125,8 +126,7 @@ const tests = {
       await coach.click();
       ok(width + 'px: coach explains availability without a key', /coaching is offline/.test(await p.innerText('.ai-main')) &&
         !await p.locator('[data-run], #ai-key, input[type=password]').count());
-      const beside = await coach.evaluate((e) => e.getBoundingClientRect().right <= document.querySelector('[data-jump]').getBoundingClientRect().left);
-      ok(width + 'px: coach touch target is clear of navigation', beside);
+      ok(width + 'px: coach touch target is a finger high', (await coach.boundingBox()).height >= 44);
       await coach.click();
     }
     await p.goto(base + '#/settings');
@@ -136,17 +136,16 @@ const tests = {
   async mobile(p) {
     await p.setViewportSize({ width: 320, height: 844 });
     await p.goto(base + '#/match/159225071?focus=187900814');
-    await p.locator('[data-export]:enabled').waitFor({ timeout: 60000 });
+    await p.locator('.match-focus .tier').nth(3).waitFor({ timeout: 60000 });
     const hero = await p.locator('.match-focus').innerText();
     ok('exact hero damage and souls visible before expanding', hero.includes('41,837') && hero.includes('33,700'));
-    for (const part of ['chart', 'lanes', 'timeline', 'movement', 'kills', 'before', 'data', 'scoreboard']) {
-      await p.selectOption('[data-jump]', part);
-      const visible = await p.locator('[data-part=' + part + ']').evaluate((node) => {
-        const { top } = node.getBoundingClientRect();
-        return top >= 40 && top < innerHeight - 60;
-      });
-      ok('jump to ' + part + ' at 320px', visible);
+    ok('details start closed', await p.locator('[data-fold][open]').count() === 0);
+    for (const part of await p.locator('[data-fold]').evaluateAll((all) => all.map((e) => e.dataset.fold))) {
+      await unfold(p, part);
+      const box = await p.locator(`[data-fold="${part}"]`).evaluate((e) => ({ title: e.querySelector('summary').offsetHeight, all: e.offsetHeight, wide: e.scrollWidth - e.clientWidth }));
+      ok(part + ' opens at 320px', box.title >= 44 && box.all > box.title + 40 && box.wide <= 1, JSON.stringify(box));
     }
+    ok('nothing scrolls sideways at 320px', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await p.click('[data-open="6"]');
     const details = p.locator('#player-6 .details');
     await details.locator('.detail-numbers').waitFor();
@@ -160,8 +159,24 @@ const tests = {
     await p.click('[aria-controls=lead-table]');
     ok('soul-lead digits fit at 320px', await p.locator('#lead-table').evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   },
+  async tiers(p) {
+    const letters = (where) => p.locator(where + ' .tier').allInnerTexts().then((all) => all.map((t) => t.replace(/tier/i, '').trim()));
+    const valid = (all) => all.length > 0 && all.every((t) => /^[SABCD]$/.test(t));
+    await p.goto(base + '#/player/187900814'); await p.waitForSelector('.record'); await p.waitForFunction(() => document.querySelectorAll('[data-summary] .grade .tier').length === 4, null, { timeout: 40000 });
+    ok('player: four graded numbers', valid(await letters('[data-summary]')), (await letters('[data-summary]')).join(''));
+    await p.click('.rule:not([data-filter-box]) summary'); ok('player: the rule is one tap away', /top 10%/.test(await p.innerText('[data-summary]')));
+    await p.click('[data-filter-box] summary'); await p.selectOption('[data-filter="mode"]', 'brawl'); await p.waitForTimeout(400);
+    const brawl = [(await letters('[data-summary]')).length, await p.locator('.match-row .tier').count(), await p.locator('[data-summary] .grade').count(), await p.locator('[data-filter-box][open]').count()];
+    ok('player: Street Brawl has two numbers and no letters', brawl.join() === '0,0,2,1', brawl.join());
+    for (const tab of ['heroes', 'people', 'trend']) { await p.click(`[data-seg="show"][data-value="${tab}"]`); await p.waitForTimeout(200); ok('player: ' + tab + ' tab', await p.locator(`[data-tab="${tab}"]:not(#nav *)`).isVisible() && !await p.locator('[data-history]').isVisible()); }
+    await p.goto(base + '#/match/159225071?focus=187900814'); await p.locator('.match-focus .tier').nth(3).waitFor({ timeout: 40000 });
+    ok('match: focus D D B D', (await letters('.match-focus')).join('') === 'DDBD', (await letters('.match-focus')).join(''));
+    await p.goto(base + '#/match/157458131'); await p.waitForSelector('[data-part="scoreboard"] [data-open]'); await p.waitForTimeout(1500);
+    ok('match: Street Brawl has no letters', await p.locator('.view .tier').count() === 0);
+    for (const page of ['heroes', 'items']) { await p.goto(base + '#/' + page); await p.locator('h1', { hasText: new RegExp(page, 'i') }).waitFor(); await p.waitForSelector('[data-list] .tier', { timeout: 60000 }); const all = await letters('[data-list]'); ok(page + ': letters', valid(all) && all[0] === 'S', all.join('')); }
+  },
   async before(p) {
-    for (const id of ['159225071', process.env.OLD].filter(Boolean)) { await p.goto(base + `#/match/${id}`); await p.waitForFunction(() => !/Comparing/.test(document.querySelector('[data-part="before"]')?.innerText ?? 'Comparing'), null, { timeout: 90000 }); await p.waitForTimeout(500); console.log(id, (await p.innerText('[data-part="before"]')).replace(/\n+/g, ' | ')); }
+    for (const id of ['159225071', process.env.OLD].filter(Boolean)) { await p.goto(base + `#/match/${id}`); await unfold(p, 'before'); await p.waitForFunction(() => !/Comparing/.test(document.querySelector('[data-part="before"]')?.innerText ?? 'Comparing'), null, { timeout: 90000 }); await p.waitForTimeout(500); console.log(id, (await p.innerText('[data-part="before"]')).replace(/\n+/g, ' | ')); }
   }
 };
 (async () => {

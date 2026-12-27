@@ -1,5 +1,5 @@
 /** Item statistics: what to buy, compared with other items of the same tier. */
-import { emptyBox, errorBox, heroIcon, html, icon, itemIcon, edgeBar, edgeText, debounce, loadStyles, on, openSheet, pickHero, render, segmented, skeleton, stat, $ } from '../core/ui.js';
+import { emptyBox, errorBox, heroIcon, html, icon, itemIcon, edgeBar, edgeText, debounce, loadStyles, on, openSheet, pickHero, render, segmented, skeleton, stat, tierMark, $ } from '../core/ui.js';
 import { ensureItems, hero, heroList, item } from '../core/assets.js';
 import { apiUrl, getHeroStats, getItemStats } from '../core/deadlock.js';
 import { getJson } from '../core/http.js';
@@ -7,6 +7,7 @@ import { replaceQuery } from '../core/router.js';
 import { load, minutes, onStatus } from '../core/sync.js';
 import { clock, compact, num, pct, points } from '../lib/format.js';
 import { LOW_SAMPLE } from '../lib/stats.js';
+import { rankTiers, RULE } from '../lib/tiers.js';
 import { apiFilters, countText, describe, filterQuery, RANK_MEANING, readFilters, searchField, select, timeAndRank } from '../stats/filters.js';
 import { COMMON_SHARE, itemNumbers, RARE_SHARE, TIERS, tierAverages, typicalOrder } from '../stats/item-numbers.js';
 import { announce, BUSY_TEXT, createLoader, freshText } from '../stats/loader.js';
@@ -16,8 +17,12 @@ export const title = 'Items';
 
 const DEFAULT_SORT = 'edge';
 const BUYERS_SHOWN = 6;
+const SHOWN = 15;
+/** The shop has one price for each of its own tiers. The page says the price, because its letters are called tiers. */
+const PRICES = { 1: 800, 2: 1600, 3: 3200, 4: 6400 };
+const price = (tier) => `${num(PRICES[tier])} souls`;
 const SLOTS = [['', 'All slots'], ['weapon', 'Weapon'], ['vitality', 'Vitality'], ['spirit', 'Spirit']];
-const TIER_OPTIONS = [['', 'All tiers'], ...TIERS.map((tier) => [String(tier), `Tier ${tier}`])];
+const TIER_OPTIONS = [['', 'All prices'], ...TIERS.map((tier) => [String(tier), price(tier)])];
 const FEW_TEXT = `Bought in under ${LOW_SAMPLE} matches: too few to rank`;
 
 const slotName = (slot) => SLOTS.find(([value]) => value === slot)?.[1] ?? '';
@@ -25,13 +30,12 @@ const slotName = (slot) => SLOTS.find(([value]) => value === slot)?.[1] ?? '';
 const edgeValue = (row) => (!row.few && Math.abs(row.edge) > row.margin ? edgeText(row.edge) : html`<span class="edge">${points(row.edge)}</span>`);
 
 const COLUMNS = [
-    { key: 'name', label: 'Item', first: 'asc', value: (r) => r.name, cell: (r) => html`${itemIcon(r.id, 'sm')}<span>${r.name}</span>` },
-    { key: 'edge', label: 'Against its tier', rate: true, value: (r) => r.edge, cell: (r) => html`<span class="edge-cell">${edgeBar(r.edge, 0.06)}<span>${edgeValue(r)}${plusMinus(r)}</span></span>` },
+    { key: 'name', label: 'Item', first: 'asc', value: (r) => r.name, cell: (r) => html`${itemIcon(r.id, 'sm')}<span>${r.name}</span>${tierMark(r.grade, 'sm')}` },
+    { key: 'edge', label: 'Against its price', rate: true, value: (r) => r.edge, cell: (r) => html`<span class="edge-cell">${edgeBar(r.edge, 0.06)}<span>${edgeValue(r)}${plusMinus(r)}</span></span>` },
     { key: 'rate', label: 'Win\u00a0rate', rate: true, value: (r) => r.rate, cell: (r) => pct(r.rate) },
     { key: 'share', label: 'Bought\u00a0in', value: (r) => r.share, cell: (r) => pct(r.share) },
     { key: 'time', label: 'Average time', first: 'asc', value: (r) => r.buyTime, cell: (r) => clock(r.buyTime) },
-    { key: 'gone', label: 'Sold or upgraded', value: (r) => r.gone, cell: (r) => pct(r.gone, 0) },
-    { key: 'cost', label: 'Tier and cost', first: 'asc', value: (r) => r.cost, cell: (r) => html`<span class="muted">Tier ${r.tier}</span> ${num(r.cost)}` },
+    { key: 'cost', label: 'Price', first: 'asc', value: (r) => r.cost, cell: (r) => num(r.cost) },
     { key: 'slot', label: 'Slot', first: 'asc', words: true, value: (r) => r.slot, cell: (r) => slotName(r.slot) },
     { key: 'matches', label: 'Matches', value: (r) => r.matches, cell: (r) => compact(r.matches) }
 ];
@@ -40,16 +44,18 @@ function phoneRow(row, column) {
     const byEdge = ['name', 'edge', 'slot', 'cost'].includes(column.key);
     return html`<li><button type="button" class="list-row stats-row" data-open="${row.id}" data-key="open-${row.id}" aria-haspopup="dialog">
         ${itemIcon(row.id)}
-        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">Tier ${row.tier}${row.share === null ? '' : `, bought in ${pct(row.share, row.share < 0.1 ? 1 : 0)}`}</span></span>
-        <span class="row-value">${byEdge ? html`<b><span class="sr-only">against its tier </span>${edgeValue(row)}</b><small>${row.few ? plusMinus(row) : html`<span class="sr-only">win rate </span>${pct(row.rate)}`}</small>`
-            : html`<b>${column.cell(row)}</b><small>${points(row.edge)}<span class="sr-only"> against its tier</span></small>`}</span>
+        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${price(row.tier)}${row.share === null ? '' : `, bought in ${pct(row.share, row.share < 0.1 ? 1 : 0)}`}</span></span>
+        <span class="row-value">${byEdge ? html`<b><span class="sr-only">against its price </span>${edgeValue(row)}</b><small>${row.few ? plusMinus(row) : html`<span class="sr-only">win rate </span>${pct(row.rate)}`}</small>`
+            : html`<b>${column.cell(row)}</b><small>${points(row.edge)}<span class="sr-only"> against its price</span></small>`}</span>
+        <span class="row-tier">${tierMark(row.grade)}</span>
     </button></li>`;
 }
 
-function phoneList({ ranked, few }, column) {
+function phoneList({ ranked, few }, column, all) {
     const byEdge = ['name', 'edge', 'slot', 'cost'].includes(column.key);
-    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Item</span><span class="row-value">${byEdge ? 'Against its tier, win rate' : `${column.label}, against its tier`}</span></div>
-        <ul class="list">${ranked.map((r) => phoneRow(r, column))}${few.length ? html`<li class="stats-few">${FEW_TEXT}</li>${few.map((r) => phoneRow(r, column))}` : ''}</ul>`;
+    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Item</span><span class="row-value">${byEdge ? 'Points' : column.label}</span><span class="row-tier">Tier</span></div>
+        <ul class="list">${(all ? ranked : ranked.slice(0, SHOWN)).map((r) => phoneRow(r, column))}${few.length && (all || ranked.length <= SHOWN) ? html`<li class="stats-few">${FEW_TEXT}</li>${few.map((r) => phoneRow(r, column))}` : ''}</ul>
+        ${!all && ranked.length > SHOWN ? html`<button class="btn btn-block" type="button" data-all data-key="all">Show all ${num(ranked.length + few.length)}</button>` : ''}`;
 }
 
 function orderView(entries, name) {
@@ -61,15 +67,16 @@ function orderView(entries, name) {
     return html`<p class="muted small">Items bought in at least ${pct(COMMON_SHARE, 0)} of ${name} matches, by the average time they are bought. It mixes many builds, so nobody buys exactly this list.</p>
         <div class="phases">${phases.map((phase) => html`<section class="stack"><h2>${phase.label} <small class="muted">${phase.note}</small></h2>
             ${phase.items.length ? html`<ol class="list">${phase.items.map((r) => html`<li><button type="button" class="list-row stats-row" data-open="${r.id}" data-key="open-${r.id}" aria-haspopup="dialog">
-                ${itemIcon(r.id)}<span class="grow stack-tight"><strong>${r.name}</strong><span class="meta">Tier ${r.tier}, bought in ${pct(r.share, 0)}</span></span>
-                <span class="row-value"><b>${clock(r.buyTime)}</b>${r.few ? '' : html`<small>${points(r.edge)}<span class="sr-only"> against its tier</span></small>`}</span></button></li>`)}</ol>`
+                ${itemIcon(r.id)}<span class="grow stack-tight"><strong>${r.name}</strong><span class="meta">${price(r.tier)}, bought in ${pct(r.share, 0)}</span></span>
+                <span class="row-value"><b>${clock(r.buyTime)}</b>${r.few ? '' : html`<small>${points(r.edge)}<span class="sr-only"> against its price</span></small>`}</span></button></li>`)}</ol>`
                 : html`<p class="muted small">Nothing with these filters.</p>`}</section>`)}</div>
-        <p class="muted small">On the right: average time bought, and the win rate against other items of the same tier.</p>`;
+        <p class="muted small">On the right: average time bought, and the win rate against other items of the same price.</p>`;
 }
 
 function meanings(averages, who) {
     return html`<details class="stats-more"><summary>What the numbers mean</summary><dl class="meanings">
-        <dt>Against its tier</dt><dd>The item's win rate minus the average of all items of its tier bought ${who}, in points. ${averages ? `Those averages are ${TIERS.map((tier) => `${pct(averages.get(tier))} for tier ${tier}`).join(', ')}.` : ''} Green and orange mean the difference is larger than chance would explain.</dd>
+        <dt>Tiers</dt><dd>${RULE} They rank the items of one price by how many points they win more than its average.</dd>
+        <dt>Against its price</dt><dd>The item's win rate minus the average of all items of its price bought ${who}, in points. ${averages ? `Those averages are ${TIERS.map((tier) => `${pct(averages.get(tier))} for ${price(tier)}`).join(', ')}.` : ''} Green and orange mean the difference is larger than chance would explain.</dd>
         <dt>It is a comparison, not proof</dt><dd>Some items are bought because a match is going well or badly. Metal Skin, for example, is near the bottom for almost every hero, most likely because players buy it when an enemy gun is already winning.</dd>
         <dt>Bought in</dt><dd>Share of matches in which the item was bought at least once: of the hero's matches when a hero is chosen, otherwise of all matches played by all players.</dd>
         <dt>Average time</dt><dd>Match time when it was bought, on average.</dd>
@@ -99,6 +106,7 @@ export async function mount(root, { query, signal }) {
         slot: oneOf(SLOTS, query.get('slot')),
         tier: oneOf(TIER_OPTIONS, query.get('tier')),
         search: query.get('q') ?? '',
+        all: false,
         rare: query.get('rare') === '1',
         order: query.get('view') === 'order',
         sort: readSort(query, COLUMNS, DEFAULT_SORT),
@@ -108,10 +116,10 @@ export async function mount(root, { query, signal }) {
     let entries = [];
     const wide = matchMedia('(min-width: 860px)');
 
-    render(root, html`<div class="page-head"><h1>Items</h1><p>Expensive items are bought more by players who are already ahead, so each item is compared with others of its own tier. +2.0 means two points more wins than their average.</p></div>
+    render(root, html`<div class="page-head"><h1>Items</h1><p>Strongest items, each compared with others of the same price. +2.0 means two points more wins.</p></div>
         <section class="section">
             <div class="stats-bar items-bar"><button class="btn hero-choice" type="button" data-choose-hero aria-haspopup="dialog"></button>${searchField('Find an item', view.search)}
-                <div class="filters">${select('slot', 'Slot', SLOTS, view.slot)}${select('tier', 'Tier', TIER_OPTIONS, view.tier)}${timeAndRank(view)}</div></div>
+                <div class="filters">${select('slot', 'Slot', SLOTS, view.slot)}${select('tier', 'Price', TIER_OPTIONS, view.tier)}${timeAndRank(view)}</div></div>
             <div data-switch></div>
             <div class="stats-head"><p class="fresh" role="status" data-status></p><div class="only-narrow" data-sorting></div></div>
             <div data-list>${skeleton(8)}</div>
@@ -160,6 +168,8 @@ export async function mount(root, { query, signal }) {
             return;
         }
         entries = itemNumbers(state.parts.items.data, shopItem, playerMatches(state));
+        const likely = entries.filter((r) => !r.few && (r.share === null || !state.shown.hero || r.share >= RARE_SHARE));
+        TIERS.forEach((tier) => rankTiers(likely.filter((r) => r.tier === tier).sort((a, b) => b.edge - a.edge)).forEach((grade, row) => { row.grade = grade; }));
         drawList();
         drawMeanings();
         drawSheet();
@@ -194,14 +204,14 @@ export async function mount(root, { query, signal }) {
         if (!entries.length) {
             render(list, emptyBox('No purchases with these filters', 'Try a longer period or a wider rank.', html`<button class="btn" type="button" data-reset>Show all ranks, 30 days</button>`));
         } else if (!fitting.length) {
-            render(list, emptyBox('No item fits', text ? `Nothing found for “${view.search.trim()}” with this slot and tier.` : 'There is no item with this slot and tier.', html`<button class="btn" type="button" data-clear>Clear search, slot and tier</button>`));
+            render(list, emptyBox('No item fits', text ? `Nothing found for “${view.search.trim()}” with this slot and price.` : 'There is no item with this slot and price.', html`<button class="btn" type="button" data-clear>Clear search, slot and price</button>`));
         } else if (order) {
             redraw(list, orderView(fitting, hero(shown.hero).name));
         } else {
             const parts = splitFew(sortRows(rows, column, view.sort.dir), column);
             redraw(list, html`${rows.length ? (wide.matches
                 ? table({ caption: 'Item statistics', columns: COLUMNS, sort: view.sort, fewText: FEW_TEXT, ...parts })
-                : phoneList(parts, column)) : ''}
+                : phoneList(parts, column, view.all || Boolean(text))) : ''}
                 ${rare ? html`<p class="rare"><span class="muted">${num(rare)} ${rare === 1 ? 'item' : 'items'} bought in under ${pct(RARE_SHARE, 0)} of ${hero(shown.hero).name} matches.</span>
                     <button class="btn" type="button" data-rare data-key="rare">${view.rare ? 'Hide them' : 'Show them'}</button></p>` : ''}`);
         }
@@ -216,11 +226,11 @@ export async function mount(root, { query, signal }) {
         const row = entries.find((r) => r.id === view.open);
         const who = shown.hero ? `${hero(shown.hero).name} matches` : 'all matches played';
         render($('[data-item-sheet]', sheet.body), html`
-            <div class="row">${itemIcon(known.id, 'lg')}<div class="stack-tight"><p>Tier ${known.tier}, ${num(known.cost)} souls. ${slotName(known.slot)}.</p>
+            <div class="row">${itemIcon(known.id, 'lg')}${tierMark(row?.grade)}<div class="stack-tight"><p>${num(known.cost)} souls. ${slotName(known.slot)}.</p>
                 <p class="muted small">${known.active ? 'Active: you have to use it.' : 'Passive: it works by itself.'}</p></div></div>
             ${row ? html`<dl class="stats item-stats">
-                    ${stat('Against its tier', edgeValue(row), plusMinus(row) ? html`${plusMinus(row)} points` : 'points')}
-                    ${stat('Win rate', pct(row.rate), `tier ${row.tier} average ${pct(row.tierRate)}`)}
+                    ${stat('Against its price', edgeValue(row), plusMinus(row) ? html`${plusMinus(row)} points` : 'points')}
+                    ${stat('Win rate', pct(row.rate), `average at this price ${pct(row.tierRate)}`)}
                     ${stat('Bought in', pct(row.share), `of ${who}`)}
                     ${stat('Average time', clock(row.buyTime), `${pct(row.buyPoint, 0)} into the match`)}
                     ${stat('Sold or upgraded', pct(row.gone, 0), row.goneTime ? `at ${clock(row.goneTime)} on average` : '')}
@@ -317,6 +327,7 @@ export async function mount(root, { query, signal }) {
         drawControls();
     });
     onSort(root, COLUMNS, () => view.sort, setSort);
+    on(root, 'click', '[data-all]', () => { view.all = true; drawList(); });
     on(root, 'click', '[data-rare]', () => show({ rare: !view.rare }, { rare: view.rare ? null : 1 }));
     on(root, 'click', '[data-retry]', loadStats);
     on(root, 'click', '[data-clear]', () => {

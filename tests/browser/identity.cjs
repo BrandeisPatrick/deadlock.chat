@@ -68,9 +68,8 @@ async function check(b, width) {
   async function verifyProfile(id) {
     await page.waitForURL(base.href + '#/player/' + id);
     await historyLink(id).waitFor();
-    const link = page.locator('.player-steam');
+    const link = page.getByRole('link', { name: 'Steam profile, opens in a new tab' });
     await link.waitFor();
-    assert.equal((await link.innerText()).trim(), 'Steam profile');
     assert.equal(await link.getAttribute('href'), steamURL(id));
     assert.equal(await page.locator('.player-title h1 bdi').textContent(), name);
   }

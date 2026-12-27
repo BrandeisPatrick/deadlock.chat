@@ -116,7 +116,7 @@ export function mountHeroPage(root, { heroId, query, signal }) {
         const list = (side, picks) => html`<div class="stack"><h2>${sideTitle(side, tab)}</h2>${picks.length
             ? html`<ol class="list">${picks.map((row) => html`<li>${topRow(row)}</li>`)}</ol>`
             : html`<p class="muted">${name} does not do clearly ${SIDES[side]} ${tab.preposition} anyone.</p>`}</div>`;
-        return html`<p class="mu-explain"><b>Edge</b> is how many points more or less ${name} wins ${tab.preposition} a hero than both heroes' overall win rates predict, so nobody is listed just for being strong. Most ${tab.small}. For who wins most often outright, sort the full list by win rate.</p>
+        return html`<details class="rule"><summary>What the edge means</summary><p class="mu-explain"><b>Edge</b> is how many points more or less ${name} wins ${tab.preposition} a hero than both heroes' overall win rates predict, so nobody is listed just for being strong. Most ${tab.small}. For who wins most often outright, sort the full list by win rate.</p></details>
             ${bad.length || good.length
                 ? html`<div class="cols-2">${list('bad', bad)}${list('good', good)}</div>`
                 : emptyBox(tab.none, 'With these filters every difference is small enough to be chance. More days or all ranks give a clearer answer.')}`;

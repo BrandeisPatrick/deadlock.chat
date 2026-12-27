@@ -101,12 +101,11 @@ function changes(interval, brawl) {
 export function mountMovement(root, dossier, { signal, matchPaths }) {
     const { players } = dossier;
     const brawl = isBrawl(dossier);
-    const heading = html`<h2>${brawl ? 'Movement and combat' : 'Movement and farm'}</h2>`;
     if (!players.some((p) => p.trajectory)) {
-        render(root, html`${heading}<p class="muted small" data-movement-missing>This match record has no movement or checkpoint details.</p>`);
+        render(root, html`<p class="muted small" data-movement-missing>This match record has no movement or checkpoint details.</p>`);
         return () => {};
     }
-    render(root, html`<div class="movement-head">${heading}
+    render(root, html`<div class="movement-head">
         <label class="field"><span class="sr-only">Inspect hero movement</span>
             <select class="select" data-movement-player>${players.map((p) => html`<option value="${p.slot}">${p.hero} · ${teamName(p.team)}</option>`)}</select>
         </label>

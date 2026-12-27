@@ -85,7 +85,7 @@ function draw(dossier, width, height) {
 export function mountLeadChart(root, dossier, { signal }) {
     const curve = dossier.soulCurve;
     if (!curve.length) {
-        render(root, html`<h2>Soul lead</h2><p class="muted">Soul checkpoints are missing for one or more players. Team leads are unavailable.</p>`);
+        render(root, html`<p class="muted">Soul checkpoints are missing for one or more players. Team leads are unavailable.</p>`);
         return;
     }
     const stops = readings(dossier);
@@ -93,7 +93,7 @@ export function mountLeadChart(root, dossier, { signal }) {
     let chosen = null;
     let geometry;
 
-    render(root, html`<div class="section-head"><h2>Soul lead over time</h2><button class="btn" type="button" data-chart-table aria-expanded="false" aria-controls="lead-table">Show as table</button></div>
+    render(root, html`<div class="row"><button class="btn" type="button" data-chart-table aria-expanded="false" aria-controls="lead-table">Show as table</button></div>
         <div class="lead-readout"><p><span class="mono" data-at></span> <strong data-lead></strong></p><p class="small muted" data-note></p></div>
         <figure class="lead-figure">
             <span class="team-key team-0 small">Team 1 ahead</span>

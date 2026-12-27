@@ -125,7 +125,7 @@ We welcome contributions from the community! Here's how you can help:
 
 ## 📄 License
 
-The project's original code is available under the [MIT License](LICENSE). The [font notices](public/fonts/OFL.txt) cover Inter and Space Mono. The export includes both licenses. Third-party artwork, game data and dependencies retain their respective rights.
+The project's original code is available under the [MIT License](LICENSE). The [font notices](public/fonts/OFL.txt) cover Saira and Saira Stencil One. The export includes both licenses. Third-party artwork, game data and dependencies retain their respective rights.
 
 ## 🙏 Acknowledgments
 

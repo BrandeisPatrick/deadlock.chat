@@ -21,7 +21,7 @@ export async function mount(root, { signal }) {
             </div>
         </section>
         <section class="section settings" aria-labelledby="coach-heading">
-            <h2 id="coach-heading">AI coach</h2>
+            <h2 id="coach-heading">AI review</h2>
             <div class="settings-body">
                 <p>${coachOrigin() ? 'The site pays for up to two reviews per network per day, subject to a monthly limit.' : 'Site-funded coaching is currently offline.'} No personal key is needed.</p>
                 <p class="small muted">When you request a review, our service looks up the match and sends stats and movement estimates to Claude. It leaves out player names, account IDs and raw paths. Public matches can still be recognizable.</p>

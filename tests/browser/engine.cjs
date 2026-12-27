@@ -15,4 +15,13 @@ function viewport(width, height, phone = width < 800) {
     return { viewport: { width, height }, hasTouch: phone, ...(name === 'firefox' ? {} : { isMobile: phone }) };
 }
 
-module.exports = { browser: engines[name], viewport, out };
+/** Opens closed sections of a match page, which stay open after a reload. */
+async function unfold(page, ...names) {
+    for (const part of names) {
+        const section = page.locator(`[data-fold="${part}"]`);
+        await section.waitFor();
+        if (!await section.evaluate((e) => e.open)) await section.locator('> summary').click();
+    }
+}
+
+module.exports = { browser: engines[name], viewport, out, unfold };

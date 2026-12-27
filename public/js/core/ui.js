@@ -1,6 +1,7 @@
 /** Shared UI pieces. Functions return html`` fragments unless noted. */
 import { html, trusted, safeUrl, points, timeAgo, esc } from '../lib/format.js';
 import { hero, heroList, item, rank } from './assets.js';
+import { RULE } from '../lib/tiers.js';
 
 export { html };
 
@@ -117,6 +118,32 @@ export function resultWord({ win, notScored }) {
 
 export function stat(label, value, note = '') {
     return html`<div class="stat"><dt>${label}</dt><dd>${value}</dd>${note ? html`<dd class="stat-note">${note}</dd>` : ''}</div>`;
+}
+
+/** The letter of a tier, or nothing when there was no fair comparison. */
+export function tierMark(grade, size = '') {
+    if (!grade?.tier) return '';
+    return html`<span class="tier tier-${grade.tier.toLowerCase()}${size ? ` tier-${size}` : ''}"><span class="sr-only">Tier </span>${grade.tier}</span>`;
+}
+
+/** One core number with its tier. */
+export function gradeTile(label, value, note, grade) {
+    return html`<div class="grade"><dt>${label}</dt><dd class="grade-value">${value}</dd>${note ? html`<dd class="grade-note">${note}</dd>` : ''}${grade?.tier ? html`<dd class="grade-tier">${tierMark(grade)}</dd>` : ''}</div>`;
+}
+
+/** Names of the ranks in a band: "Acolyte to Sentinel". */
+export function bandName({ min, max }) {
+    return min ? [min, max].map((badge) => rank(badge)?.name.replace(/ \d+$/, '')).filter((name, i, all) => name && all.indexOf(name) === i).join(' to ') : 'all ranks';
+}
+
+/** What the letters mean, one tap away. text: what is compared with what. */
+export function tierRule(text) {
+    return html`<details class="rule"><summary>What S to D mean</summary><div class="stack"><p>${RULE}</p><p>${text}</p></div></details>`;
+}
+
+/** Closed by default: a title, and what waits behind it. */
+export function fold(name, title, content, { open = false } = {}) {
+    return html`<details class="fold" data-fold="${name}" ${open ? html`open` : ''}><summary><h2>${title}</h2>${icon('chevron')}</summary>${content}</details>`;
 }
 
 export function skeleton(rows = 5, kind = 'row') {

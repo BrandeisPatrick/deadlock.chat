@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { unfold } = require('./engine.cjs');
 (async () => {
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
@@ -24,7 +25,7 @@ const { chromium } = require('playwright');
   // refresh wording
   await p.click('[data-refresh]'); await p.waitForFunction(() => /Up to date|No new matches|Refresh failed|new match/i.test(document.querySelector('[data-live]')?.textContent), null, { timeout: 45000 }).catch(() => {}); ok('refresh outcome', true, await p.textContent('[data-live]'));
   // draft link from match
-  await p.goto(base + '#/match/159225071'); await p.waitForSelector('a[href^="#/draft?a="]', { timeout: 30000 }); ok('draft link', true, await p.getAttribute('a[href^="#/draft?a="]', 'href'));
+  await p.goto(base + '#/match/159225071'); await unfold(p, 'before'); await p.waitForSelector('a[href^="#/draft?a="]', { timeout: 30000 }); ok('draft link', true, await p.getAttribute('a[href^="#/draft?a="]', 'href'));
   await p.goto(base + '#/settings'); await p.waitForSelector('[data-clear-reviews]'); await p.click('[data-clear-reviews]'); await p.waitForTimeout(300); ok('delete reviews says so', /AI reviews deleted/.test(await p.innerText('body')));
   console.log('errors', errs); await b.close();
 })();
