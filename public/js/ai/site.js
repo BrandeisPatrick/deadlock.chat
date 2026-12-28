@@ -5,6 +5,14 @@ export function coachOrigin() {
     return /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(origin) ? origin : '';
 }
 
+/** Reviews written ahead of time that a preview build carries, by "match:slot": { at, review }. None on the normal site. */
+export async function readyReviews(matchId) {
+    if (!document.querySelector('meta[name="ready-reviews"]')?.content) return new Map();
+    const rows = await fetch('./data/reviews.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}));
+    return new Map(Object.entries(rows).filter(([key, row]) => key.startsWith(`${matchId}:`) && Number.isFinite(row?.at) && isReview(row.review))
+        .map(([key, row]) => [Number(key.split(':')[1]), { at: row.at, data: { review: row.review } }]));
+}
+
 const failures = {
     daily: 'That was your last review for today. The coach is back tomorrow.',
     today: 'The coach has seen a lot of matches today and needs some sleep. Try again tomorrow.',

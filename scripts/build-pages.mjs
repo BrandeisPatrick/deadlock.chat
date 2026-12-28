@@ -48,6 +48,12 @@ if (origin) {
         .replace("connect-src 'self'", `connect-src 'self' ${origin}`);
     await writeFile(index, page);
 }
+// A preview can carry reviews written ahead of time, from a file outside the repository. See js/ai/site.js.
+if (process.env.READY_REVIEWS) {
+    const index = join(output, 'index.html');
+    await copyFile(process.env.READY_REVIEWS, join(output, 'data/reviews.json'));
+    await writeFile(index, (await readFile(index, 'utf8')).replace('name="ready-reviews" content=""', 'name="ready-reviews" content="1"'));
+}
 // Vercel also runs api/steam-user.mjs, so custom Steam links work there. Plain static hosts say they cannot.
 if (process.env.VERCEL) {
     const index = join(output, 'index.html');
