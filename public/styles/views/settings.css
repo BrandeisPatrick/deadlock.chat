@@ -1,0 +1,5 @@
+.settings-body { display: grid; gap: 12px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.settings-body > p { max-width: 62ch; }
+@media (min-width: 860px) {
+    .settings { grid-template-columns: 260px minmax(0, 640px); gap: 56px; padding-top: 32px; border-top: 1px solid var(--line); }
+}

@@ -1,246 +1,117 @@
 /**
- * Service Worker for Deadlock Analytics PWA
- * Provides offline functionality and caching
+ * Service worker: makes the app open offline. Match data is stored by the app itself
+ * (js/core/store.js), so only app files and images are handled here.
+ *
+ * App files: network first, so a deploy shows up on the next load; the saved copy is used offline.
+ * Game images: saved copy first, then a check for newer art, which shows the next time. A game update
+ * can replace a picture without changing its address.
+ *
+ * The build writes VERSION from the app files (scripts/stamp-version.mjs). A new version makes the
+ * browser install this file again, which saves all app files as one matching set.
  */
+const VERSION = 'dev';
+// Cache Storage is shared across projects on a github.io hostname.
+const ROOT = new URL(self.registration.scope).pathname;
+const PREFIX = `app-deadlock:${ROOT}:`;
+const APP = `${PREFIX}${VERSION}`;
+const IMAGES = `images-deadlock:${ROOT}:v3`;
+const IMAGE_LIMIT = 500;
+/** Pictures already checked since this worker started. The browser keeps its own copy for an hour on top. */
+const checked = new Set();
+const ENTRY = `${ROOT}js/app.js`;
+const SHELL = [
+    '', 'styles/base.css', 'icon.svg', 'manifest.json',
+    'data/heroes.json', 'data/items.json', 'data/ranks.json',
+    'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
+    'art/paper.webp', 'art/plate-dark.webp', 'art/button-red.webp'
+].map((path) => ROOT + path);
 
-const CACHE_NAME = 'deadlock-analytics-v1';
-const STATIC_CACHE_URLS = [
-    '/',
-    '/index.html',
-    '/js/mobile/PlatformOptimizer.js',
-    '/js/mobile/ViewportManager.js',
-    '/js/mobile/MobileLayoutController.js',
-    '/js/mobile/mobile-layout-styles.css',
-    '/js/mobile/mobile-form-styles.css',
-    '/js/mobile/mobile-navigation-styles.css',
-    '/js/mobile/mobile-accessibility-styles.css',
-    '/manifest.json'
-];
-
-// Install event - cache static resources
-self.addEventListener('install', (event) => {
-    console.log('Service Worker installing...');
-    
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => {
-                console.log('Caching static resources');
-                return cache.addAll(STATIC_CACHE_URLS.map(url => new Request(url, {
-                    cache: 'reload'
-                })));
-            })
-            .catch((error) => {
-                console.error('Cache installation failed:', error);
-            })
-    );
-    
-    // Force activation of new service worker
-    self.skipWaiting();
-});
-
-// Activate event - clean up old caches
-self.addEventListener('activate', (event) => {
-    console.log('Service Worker activating...');
-    
-    event.waitUntil(
-        caches.keys().then((cacheNames) => {
-            return Promise.all(
-                cacheNames.map((cacheName) => {
-                    if (cacheName !== CACHE_NAME) {
-                        console.log('Deleting old cache:', cacheName);
-                        return caches.delete(cacheName);
-                    }
-                })
-            );
-        }).then(() => {
-            // Take control of all pages immediately
-            return self.clients.claim();
-        })
-    );
-});
-
-// Fetch event - serve from cache with network fallback
-self.addEventListener('fetch', (event) => {
-    // Skip non-GET requests
-    if (event.request.method !== 'GET') {
-        return;
-    }
-
-    // Skip external requests
-    if (!event.request.url.startsWith(self.location.origin)) {
-        return;
-    }
-
-    event.respondWith(
-        caches.match(event.request)
-            .then((cachedResponse) => {
-                // Return cached version if available
-                if (cachedResponse) {
-                    // For HTML files, try network first for fresh content
-                    if (event.request.destination === 'document') {
-                        return fetch(event.request)
-                            .then((networkResponse) => {
-                                // Update cache with fresh content
-                                if (networkResponse.ok) {
-                                    const responseClone = networkResponse.clone();
-                                    caches.open(CACHE_NAME)
-                                        .then((cache) => {
-                                            cache.put(event.request, responseClone);
-                                        });
-                                }
-                                return networkResponse;
-                            })
-                            .catch(() => {
-                                // Network failed, return cached version
-                                return cachedResponse;
-                            });
-                    }
-                    
-                    return cachedResponse;
-                }
-
-                // Not in cache, try network
-                return fetch(event.request)
-                    .then((networkResponse) => {
-                        // Don't cache non-successful responses
-                        if (!networkResponse.ok) {
-                            return networkResponse;
-                        }
-
-                        // Clone response for caching
-                        const responseClone = networkResponse.clone();
-                        
-                        // Cache the response for future use
-                        caches.open(CACHE_NAME)
-                            .then((cache) => {
-                                cache.put(event.request, responseClone);
-                            });
-
-                        return networkResponse;
-                    })
-                    .catch((error) => {
-                        console.error('Fetch failed:', error);
-                        
-                        // Return offline page for navigation requests
-                        if (event.request.destination === 'document') {
-                            return caches.match('/index.html');
-                        }
-                        
-                        throw error;
-                    });
-            })
-    );
-});
-
-// Background sync for offline actions
-self.addEventListener('sync', (event) => {
-    console.log('Background sync triggered:', event.tag);
-    
-    if (event.tag === 'background-sync') {
-        event.waitUntil(
-            // Handle background sync tasks
-            handleBackgroundSync()
-        );
-    }
-});
-
-// Push notifications (if needed in future)
-self.addEventListener('push', (event) => {
-    console.log('Push notification received:', event);
-    
-    const options = {
-        body: event.data ? event.data.text() : 'New update available',
-        icon: '/manifest-icon-192.png',
-        badge: '/manifest-icon-96.png',
-        vibrate: [100, 50, 100],
-        data: {
-            dateOfArrival: Date.now(),
-            primaryKey: 1
-        },
-        actions: [
-            {
-                action: 'explore',
-                title: 'View Update',
-                icon: '/images/checkmark.png'
-            },
-            {
-                action: 'close',
-                title: 'Close',
-                icon: '/images/xmark.png'
-            }
-        ]
+/** Saves the entry module and everything it imports, with view styles, by following the source. */
+async function saveModules(cache) {
+    const seen = new Set();
+    const visit = async (path) => {
+        if (seen.has(path)) return;
+        seen.add(path);
+        const response = await fetch(path, { cache: 'no-cache' });
+        if (!response.ok) throw new Error(`Could not save ${path}`);
+        await cache.put(path, response.clone());
+        if (!path.endsWith('.js')) return;
+        const source = await response.text();
+        const modules = [...source.matchAll(/(?:from|import)\s*\(?\s*'(\.{1,2}\/[^']+\.js)'/g)].map((m) => new URL(m[1], new URL(path, self.location.origin)).pathname);
+        const styles = [...source.matchAll(/loadStyles\('([a-z-]+)'\)/g)].map((m) => `${ROOT}styles/views/${m[1]}.css`);
+        await Promise.all([...modules, ...styles].map(visit));
     };
-    
-    event.waitUntil(
-        self.registration.showNotification('Deadlock Analytics', options)
-    );
+    await visit(ENTRY);
+}
+
+self.addEventListener('install', (event) => {
+    event.waitUntil((async () => {
+        const cache = await caches.open(APP);
+        await Promise.all([cache.addAll(SHELL.map((path) => new Request(path, { cache: 'no-cache' }))), saveModules(cache)]);
+        await self.skipWaiting();
+    })());
 });
 
-// Notification click handling
-self.addEventListener('notificationclick', (event) => {
-    console.log('Notification clicked:', event);
-    
-    event.notification.close();
-    
-    if (event.action === 'explore') {
-        // Open the app
-        event.waitUntil(
-            clients.openWindow('/')
-        );
-    }
+self.addEventListener('activate', (event) => {
+    event.waitUntil((async () => {
+        const names = await caches.keys();
+        const obsolete = names.filter((name) => (name.startsWith(PREFIX) && name !== APP)
+            || (ROOT === '/' && name === 'deadlock-analytics-v1'));
+        await Promise.all(obsolete.map((name) => caches.delete(name)));
+        await self.clients.claim();
+    })());
 });
 
-// Handle background sync tasks
-async function handleBackgroundSync() {
+/** Saving can fail when the device is full. The answer from the network is still good then. */
+const save = (cache, key, response) => cache.put(key, response).catch(() => {});
+
+async function networkFirst(request) {
+    const cache = await caches.open(APP);
+    // All routes live behind the hash, so every page of the app is the same document. Another file
+    // opened in a tab (/manifest.json, for one) is a page load too, and must not be saved in its place.
+    const page = request.mode === 'navigate';
+    const key = page && [ROOT, ROOT + 'index.html'].includes(new URL(request.url).pathname) ? ROOT : request;
     try {
-        // Sync any pending data when back online
-        console.log('Performing background sync...');
-        
-        // Add your background sync logic here
-        // For example: sync user preferences, analytics data, etc.
-        
-        return Promise.resolve();
+        const response = await fetch(request);
+        if (response.ok) await save(cache, key, response.clone());
+        return response;
     } catch (error) {
-        console.error('Background sync failed:', error);
+        const saved = await cache.match(key) ?? (page ? await cache.match(ROOT) : undefined);
+        if (saved) return saved;
         throw error;
     }
 }
 
-// Message handling from main thread
-self.addEventListener('message', (event) => {
-    console.log('Service Worker received message:', event.data);
-    
-    if (event.data && event.data.type === 'SKIP_WAITING') {
-        self.skipWaiting();
+async function loadImage(cache, request) {
+    // Ask with CORS: without it the response is opaque, and browsers count each opaque
+    // response as several MB, which could push the app's saved data out of storage.
+    const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' }).catch(() => null);
+    if (response?.ok) {
+        checked.add(request.url);
+        await save(cache, request.url, response.clone());
+        const keys = await cache.keys();
+        if (keys.length > IMAGE_LIMIT) await Promise.all(keys.slice(0, keys.length - IMAGE_LIMIT).map((old) => cache.delete(old)));
     }
-    
-    if (event.data && event.data.type === 'GET_VERSION') {
-        event.ports[0].postMessage({ version: CACHE_NAME });
-    }
-});
-
-// Periodic background sync (if supported)
-self.addEventListener('periodicsync', (event) => {
-    console.log('Periodic sync triggered:', event.tag);
-    
-    if (event.tag === 'content-sync') {
-        event.waitUntil(
-            // Perform periodic sync tasks
-            handlePeriodicSync()
-        );
-    }
-});
-
-async function handlePeriodicSync() {
-    try {
-        console.log('Performing periodic sync...');
-        
-        // Add periodic sync logic here
-        // For example: update cached data, check for app updates, etc.
-        
-        return Promise.resolve();
-    } catch (error) {
-        console.error('Periodic sync failed:', error);
-        throw error;
-    }
+    return response;
 }
+
+async function imageFirst(event) {
+    const { request } = event;
+    const cache = await caches.open(IMAGES);
+    const saved = await cache.match(request.url);
+    if (!saved) return await loadImage(cache, request) ?? fetch(request);
+    if (!checked.has(request.url)) event.waitUntil(loadImage(cache, request));
+    return saved;
+}
+
+self.addEventListener('fetch', (event) => {
+    const { request } = event;
+    if (request.method !== 'GET') return;
+    const url = new URL(request.url);
+    if (url.origin === self.location.origin) {
+        if (!url.pathname.startsWith(ROOT) || url.pathname.startsWith(ROOT + 'api/')) return;
+        event.respondWith(networkFirst(request));
+    } else if (url.hostname === 'assets-bucket.deadlock-api.com' && request.destination === 'image') {
+        event.respondWith(imageFirst(event));
+    }
+});

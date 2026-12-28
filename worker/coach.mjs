@@ -1,0 +1,278 @@
+/** Server-funded match reviews. No browser keys, submitted prompts, SDK retries or fallback models. */
+import heroes from '../public/data/heroes.json' with { type: 'json' };
+import items from '../public/data/items.json' with { type: 'json' };
+import ranks from '../public/data/ranks.json' with { type: 'json' };
+import abilityRows from '../public/data/abilities.json' with { type: 'json' };
+import { normalizeMeta } from '../public/js/lib/match.js';
+import { buildDossier } from '../public/js/lib/dossier.js';
+import { normalizeHistory } from '../public/js/lib/history.js';
+import { earlier, gradeMatch, isStandard } from '../public/js/lib/tiers.js';
+import { readReview, reviewFacts, reviewRequest } from './review.mjs';
+import { capOf, HOLD } from './budget.mjs';
+export { Budget } from './budget.mjs';
+
+const MODEL = 'claude-sonnet-5-6';
+/** Micro-dollars per token. */
+const PRICE = { input: 2, output: 10 };
+const MAX_INPUT_BYTES = 16_000;
+/** Includes the tokens the model thinks with. */
+const MAX_OUTPUT_TOKENS = 3000;
+/** A second answer is only asked for when the first one fails the check of its numbers and names. */
+const ATTEMPTS = 2;
+const API = 'https://api.deadlock-api.com/v1';
+const encoder = new TextEncoder();
+const byHero = new Map(heroes.map((hero) => [hero.id, hero]));
+const byItem = new Map(items.map((item) => [item.id, item]));
+const abilities = new Map(abilityRows.map((ability) => [ability.id, ability.text]));
+const names = [...new Set([...heroes, ...items].map((row) => row.name).concat(heroes.flatMap((hero) => (hero.abilities ?? []).map((a) => a.name))))]
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+const lookup = {
+    hero: (id) => byHero.get(id) ?? { id, name: `Hero ${id}`, abilities: [] },
+    item: (id) => byItem.get(id),
+    rank: (badge) => {
+        const tier = ranks.find((rank) => rank.tier === Math.floor(badge / 10));
+        return tier && { name: `${tier.name} ${badge % 10}` };
+    }
+};
+
+function allowedOrigin(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && url.origin === value && !url.hostname.includes('*');
+    } catch { return false; }
+}
+
+function enabled(env) {
+    return env.SITE_AI_ENABLED === 'true' && env.PROVIDER_LIMIT_VERIFIED === '50' && capOf(env) > 0 &&
+        /^\d{4}-\d\d-\d\d$/.test(env.BUDGET_ENDS) && Date.now() < Date.parse(env.BUDGET_ENDS) &&
+        typeof env.ANTHROPIC_API_KEY === 'string' && /^[\x21-\x7e]{1,256}$/.test(env.ANTHROPIC_API_KEY) &&
+        typeof env.CLIENT_SALT === 'string' && /^[a-f0-9]{64}$/.test(env.CLIENT_SALT) &&
+        typeof env.BUDGET?.get === 'function' && typeof env.BUDGET.idFromName === 'function';
+}
+
+// Cloudflare sets this at ingress. Never take a forwarded or caller-selected substitute.
+function clientAddress(headers) {
+    const ip = headers.get('CF-Connecting-IP');
+    if (!ip || !/^[\da-f:.]{2,45}$/i.test(ip)) return null;
+    try {
+        if (ip.includes(':')) return new URL(`https://[${ip}]`).hostname;
+        if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip) && new URL(`https://${ip}`).hostname === ip) return ip;
+    } catch { /* malformed address */ }
+    return null;
+}
+
+/** The budget as this visitor and review see it. Only keyed digests reach it. */
+async function budgetFor(env, address, matchId, slot) {
+    const key = await crypto.subtle.importKey('raw', encoder.encode(env.CLIENT_SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    async function digest(label) {
+        const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode(label));
+        return Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, '0')).join('');
+    }
+    const budget = env.BUDGET.get(env.BUDGET.idFromName('site-v1'));
+    const ids = [await digest(`client:${address}`), await digest(`review:${matchId}:${slot}`)];
+    return { reserve: () => budget.reserve(...ids), settle: (cost) => budget.settle(...ids, cost) };
+}
+
+class TooLarge extends Error {}
+
+/** Enforce actual bytes even for chunked, decompressed or dishonestly labelled bodies. */
+async function boundedText(message, limit) {
+    if (Number(message.headers.get('Content-Length')) > limit) throw new TooLarge();
+    const reader = message.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let text = '', bytes = 0;
+    try {
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) return text + decoder.decode();
+            bytes += value.byteLength;
+            if (bytes > limit) throw new TooLarge();
+            text += decoder.decode(value, { stream: true });
+        }
+    } finally {
+        reader.cancel().catch(() => {});
+    }
+}
+
+const isSlot = (slot) => Number.isInteger(slot) && slot >= 1 && slot <= 12;
+const positive = (n) => Number.isSafeInteger(n) && n > 0;
+
+function parseRequest(text) {
+    // Only two numeric members. Reject duplicate keys before JSON.parse discards them.
+    if (text.split(':').length !== 3) return null;
+    const value = JSON.parse(text);
+    if (!value || !Object.hasOwn(value, 'matchId') || !Object.hasOwn(value, 'slot')) return null;
+    const { matchId, slot } = value;
+    if (!positive(matchId) || matchId > 999_999_999_999 || !isSlot(slot)) return null;
+    return { matchId, slot };
+}
+
+/** Public JSON from the community API, or null. Never throws, for data a review can do without. */
+async function optional(path, limit) {
+    try {
+        const response = await fetch(API + path, { redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8_000) });
+        return response.status === 200 ? JSON.parse(await boundedText(response, limit)) : null;
+    } catch { return null; }
+}
+
+/** The same letters as on the match page: this match against the player's own last ones on the hero. */
+async function ownGame(match, slot) {
+    const p = match.players.find((o) => o.slot === slot);
+    if (!p || !positive(p.accountId) || !isStandard(match)) return null;
+    const rows = await optional(`/players/${p.accountId}/match-history`, 12 * 1024 * 1024);
+    // A history that does not hold this match is not complete enough to say anything about earlier ones.
+    if (!Array.isArray(rows) || !rows.some((row) => row?.match_id === match.matchId)) return null;
+    let past = earlier(normalizeHistory(rows), { heroId: p.heroId, matchId: match.matchId, startMs: match.startMs });
+    if (past.length) {
+        const query = new URLSearchParams({ account_ids: p.accountId, match_ids: past.map((m) => m.matchId).sort((a, b) => a - b).join(','), only_filtered_players: 'true', include_player_final_stats: 'true', limit: past.length });
+        const found = await optional(`/matches/metadata?${query}`, 4 * 1024 * 1024);
+        const stats = new Map((Array.isArray(found) ? found : []).map((row) => [row.match_id, row.players?.find((o) => o.account_id === p.accountId)?.final_stats]));
+        past = past.map((m) => ({ ...m, damage: stats.get(m.matchId)?.player_damage, objective: stats.get(m.matchId)?.boss_damage }));
+    }
+    return { past, grades: gradeMatch({ ...p, damage: p.heroDamage, objective: p.objectiveDamage, durationS: match.durationS }, past) };
+}
+
+async function modelInput(raw, matchId, slot) {
+    const info = raw?.match_info;
+    if (!info || info.match_id !== matchId || !positive(info.start_time) || !positive(info.duration_s) ||
+        ![0, 1].includes(info.winning_team) || !Array.isArray(info.players) || info.players.length > 12) return null;
+    const roster = new Set(info.players.map((p) => p.player_slot));
+    if (roster.size !== info.players.length || ![...roster].every(isSlot) || !roster.has(slot)) return null;
+    if (![0, 1].every((team) => info.players.some((p) => p.team === team))) return null;
+
+    const match = normalizeMeta(raw);
+    if (!match.bans.every(positive) || match.objectives.some((o) => ![0, 1].includes(o.team)) ||
+        match.rounds?.some((r) => ![0, 1].includes(r.winner))) return null;
+    const own = await ownGame(match, slot).catch(() => null);
+    // Only bundled game labels may contribute text. Do not request profiles or avatars.
+    for (const p of match.players) {
+        if (!positive(p.heroId) || ![0, 1].includes(p.team) ||
+            [p.lane, p.kills, p.deaths, p.assists, p.lastHits, p.denies, p.mvp].some((v) => v != null && !Number.isSafeInteger(v))) return null;
+        delete p.accountId;
+        for (const death of p.trajectory?.deaths ?? []) {
+            delete death.x;
+            delete death.y;
+        }
+    }
+    const dossier = buildDossier({ match, lookup });
+    dossier.match.id = '[withheld]';
+    if (dossier.players.some((p) => p.lane == null)) dossier.lanes = [];
+    for (const p of dossier.players) {
+        delete p.accountId;
+        delete p.avatar;
+        delete p.name;
+        p.focus = p.slot === slot;
+        // When each death was over. Without the time, the player counts as back at once.
+        const away = new Map((info.players.find((o) => o.player_slot === p.slot).death_details ?? []).map((d) => [d?.game_time_s, d?.death_duration_s]));
+        p.deathLog = p.deathLog.map((d) => ({ ...d, back: d.at + (positive(away.get(d.at)) ? away.get(d.at) : 0) }));
+    }
+    const review = reviewFacts(dossier, { own, abilities });
+    if (!review) return null;
+    const { system, messages, format } = reviewRequest(review);
+    return { review, body: JSON.stringify({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages, output_config: { effort: 'medium', format } }) };
+}
+
+/** The text of one answer, '' when it did not follow the form, or null when the provider failed or did not finish. spend(cost) hears what it cost. */
+async function askClaude(body, env, signal, spend) {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', redirect: 'error', credentials: 'omit', signal,
+        headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': env.ANTHROPIC_API_KEY },
+        body
+    });
+    // An error of the provider is not billed.
+    if (response.status !== 200) return spend(0), null;
+    const answer = JSON.parse(await boundedText(response, 131_072));
+    const { input_tokens: read, output_tokens: written } = answer.usage ?? {};
+    spend([read, written].every((n) => Number.isSafeInteger(n) && n >= 0) ? read * PRICE.input + written * PRICE.output : HOLD);
+    if (answer.model === MODEL && answer.stop_reason === 'schema_enforcement_failed') return '';
+    if (answer.model !== MODEL || answer.stop_reason !== 'end_turn' || !Array.isArray(answer.content)) return null;
+    const blocks = answer.content.filter((block) => block.type !== 'thinking' && block.type !== 'redacted_thinking');
+    return blocks.length && blocks.every((block) => block.type === 'text' && typeof block.text === 'string') ? blocks.map((block) => block.text).join('') : null;
+}
+
+async function checkedReview({ review: facts, body }, env, settle) {
+    const signal = AbortSignal.timeout(40_000);
+    let cost = 0, heard = 0, asked = 0;
+    try {
+        for (; asked < ATTEMPTS;) {
+            asked++;
+            const answer = await askClaude(body, env, signal, (more) => { cost += more; heard++; });
+            if (answer === null) return null;
+            const { review } = readReview(answer, facts, names);
+            const text = JSON.stringify(review);
+            if (review && !text.includes(env.ANTHROPIC_API_KEY) && !text.includes(env.CLIENT_SALT)) return { review, model: MODEL };
+        }
+        return null;
+    } finally {
+        // Without an answer the price is unknown, so the hold stays.
+        if (heard === asked) await settle(Math.min(HOLD, cost)).catch(() => {});
+    }
+}
+
+async function handle(request, env) {
+    const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
+    const fail = (status, error) => Response.json({ error }, { status, headers });
+    const url = new URL(request.url);
+    if (url.protocol !== 'https:' || url.href !== url.origin + '/review') return fail(404, 'not_found');
+    if (!allowedOrigin(env.ALLOWED_ORIGIN)) return fail(503, 'unavailable');
+    if (request.headers.get('Origin') !== env.ALLOWED_ORIGIN) return fail(403, 'forbidden');
+    headers.set('Access-Control-Allow-Origin', env.ALLOWED_ORIGIN);
+    if (['Cookie', 'Authorization', 'Proxy-Authorization', 'X-API-Key', 'API-Key', 'X-Goog-Api-Key'].some((key) => request.headers.has(key))) return fail(403, 'forbidden');
+
+    if (request.method === 'OPTIONS') {
+        if (request.headers.get('Access-Control-Request-Method') !== 'POST' ||
+            request.headers.get('Access-Control-Request-Headers')?.toLowerCase() !== 'content-type') return fail(403, 'forbidden');
+        headers.set('Access-Control-Allow-Methods', 'POST');
+        headers.set('Access-Control-Allow-Headers', 'Content-Type');
+        return new Response(null, { status: 204, headers });
+    }
+    if (request.method !== 'POST') return fail(400, 'bad_request');
+    if (!enabled(env)) return fail(503, 'unavailable');
+    const address = clientAddress(request.headers);
+    if (!address) return fail(403, 'forbidden');
+    if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type')) ||
+        request.headers.has('Content-Encoding')) return fail(400, 'bad_request');
+    let input;
+    try {
+        input = parseRequest(await boundedText(request, 128));
+    } catch (error) {
+        if (error instanceof TooLarge) return fail(413, 'too_large');
+    }
+    if (!input) return fail(400, 'bad_request');
+    const { matchId, slot } = input;
+
+    let prepared;
+    try {
+        const response = await fetch(`${API}/matches/${matchId}/metadata`, {
+            redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12_000)
+        });
+        if (response.status === 404) return fail(404, 'not_found');
+        if (response.status !== 200) return fail(502, 'upstream');
+        prepared = await modelInput(JSON.parse(await boundedText(response, 4 * 1024 * 1024)), matchId, slot);
+        if (!prepared) return fail(404, 'not_found');
+        if (encoder.encode(prepared.body).byteLength > MAX_INPUT_BYTES) return fail(413, 'too_large');
+    } catch (error) {
+        return error instanceof TooLarge ? fail(413, 'too_large') : fail(502, 'upstream');
+    }
+
+    // A failed or ambiguous reservation never authorizes a provider call. No refunds.
+    let result, budget;
+    try {
+        budget = await budgetFor(env, address, matchId, slot);
+        result = await budget.reserve();
+    } catch { return fail(503, 'unavailable'); }
+    if (result?.ok !== true) {
+        if (result?.ok !== false || !['daily', 'today', 'spent', 'duplicate', 'busy'].includes(result.reason) ||
+            !positive(result.retryAfter)) return fail(503, 'unavailable');
+        headers.set('Retry-After', String(result.retryAfter));
+        headers.set('Access-Control-Expose-Headers', 'Retry-After');
+        return fail(429, result.reason);
+    }
+    try {
+        const answer = await checkedReview(prepared, env, budget.settle);
+        if (answer) return Response.json(answer, { headers });
+    } catch { /* Never return or log provider details. */ }
+    return fail(502, 'upstream');
+}
+
+export default { fetch: handle };

@@ -1,0 +1,115 @@
+/* Hero statistics, and the pieces they share with item statistics (views/items.js loads this file too). */
+
+/* ---------- Filters and list head ---------- */
+
+.stats-bar { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.stats-search .input { min-height: var(--tap); }
+.stats-bar .select { field-sizing: content; }
+/* Holds the hidden label text inside the sideways scroller; without it the page grows wider than the phone. */
+.stats-bar .filters { position: relative; }
+.stats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stats-head .fresh { flex: 1; min-width: 0; color: var(--muted); white-space: pre-line; }
+.stats-sort { display: flex; align-items: center; }
+.stats-sort .select { field-sizing: content; width: auto; padding-inline: 12px 30px; background-position: right 10px center; }
+.stats-dir { border: 1px solid var(--line-strong); border-left: 0; color: var(--text); }
+.stats-dir .icon { transform: rotate(90deg); }
+.stats-dir[data-dir='asc'] .icon { transform: rotate(-90deg); }
+[data-list] { transition: opacity .15s; }
+/* Old rows stay readable while the numbers for new filters load. */
+[data-list][aria-busy='true']:has(.list, .table) { opacity: .55; }
+@media (min-width: 860px) {
+    .stats-bar { grid-template-columns: 260px minmax(0, 1fr); align-items: center; }
+    .stats-head .fresh { white-space: normal; }
+}
+
+/* ---------- Phone rows ---------- */
+
+.stats-legend { display: flex; align-items: end; gap: 12px; padding-bottom: 6px; color: var(--muted); font-size: 13px; line-height: 1.2; }
+.stats-row { min-height: 64px; }
+.stats-row strong { line-height: 1.25; }
+.stats-few { padding: 18px 0 8px; color: var(--muted); font-size: 13px; }
+.place { flex: none; width: 2ch; color: var(--muted); font: 400 14px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.row-value { flex: none; min-width: 62px; display: grid; gap: 2px; justify-items: end; text-align: right; }
+.row-value b { font: 700 17px/1.2 var(--mono); }
+.row-value small, .give { color: var(--muted); font: 400 13px/1.2 var(--mono); }
+.row-tier { flex: none; display: grid; justify-items: center; width: 40px; }
+.stats-legend .row-value { display: block; }
+.change { font: 700 13px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.change.muted { font-weight: 400; }
+
+/* ---------- Table ---------- */
+
+.stats-table .table th, .stats-table .table td { padding: 8px 9px; }
+.stats-table .table thead th { padding: 4px 0; vertical-align: bottom; line-height: 1.2; white-space: normal; }
+/* The arrow sits left of right-aligned headings, so they stay lined up with their numbers. */
+.stats-table thead button { display: flex; flex-direction: row-reverse; align-items: center; justify-content: flex-start; gap: 4px; width: 100%; padding: 0 9px; color: inherit; text-align: inherit; line-height: 1.25; }
+.stats-table thead th:first-child button { flex-direction: row; padding-left: 43px; }
+/* Above the lines and bars, which are positioned, when the table is scrolled sideways. */
+.stats-table .table th:first-child { z-index: 1; }
+.stats-table .table tbody th { padding-block: 0; font-weight: 400; }
+.stats-table tbody tr:not(.stats-few) { cursor: pointer; }
+.stats-table tbody b { font-weight: 700; }
+.stats-table .give { display: block; }
+.stats-table .stats-few td { position: static; padding: 14px 12px 6px; text-align: left; }
+.stats-name .tier { margin-left: auto; }
+.stats-name { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; font-weight: 700; text-align: left; white-space: nowrap; }
+.change-cell { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.change-cell .spark { width: 60px; }
+.change-cell .change { min-width: 4.5ch; font-size: 14px; }
+@media (hover: hover) {
+    .stats-table thead button:hover { color: var(--text); }
+    .stats-table tbody tr:not(.stats-few):hover > * { background: var(--surface-2); }
+}
+/* The table fits from here on, so its headings can stay under the top bar while the page scrolls. */
+@media (min-width: 1180px) {
+    .stats-table { overflow: visible; }
+    .stats-table thead th { position: sticky; top: calc(var(--topbar) + var(--safe-top)); z-index: 2; background: var(--surface); box-shadow: 0 1px var(--line); }
+    .stats-table .table thead th:first-child { z-index: 3; }
+}
+
+/* ---------- Lines ---------- */
+
+.spark { position: relative; display: block; width: 52px; height: 22px; }
+.spark svg, .trend-area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.spark polyline, .trend-area polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark i { position: absolute; width: 5px; height: 5px; margin: -2.5px; background: var(--text); border-radius: 50%; }
+.line-quiet { stroke: var(--dim); }
+.line-average { stroke: var(--text); }
+.trend-area .line-daily { stroke: var(--dim); stroke-width: 1.5; }
+
+.trend { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.trend figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.trend-key { display: flex; gap: 14px; color: var(--muted); font-size: 13px; }
+.trend-key span { display: inline-flex; align-items: center; gap: 6px; }
+.trend-key i { width: 14px; height: 2px; background: var(--text); }
+.trend-key .key-daily { background: var(--dim); }
+.trend-readout { color: var(--muted); }
+.trend-readout b { color: var(--text); }
+.trend-plot { position: relative; height: 150px; margin: 8px 6px 8px 48px; }
+.trend-area { position: absolute; inset: 0; touch-action: pan-y; }
+.trend-area .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trend-tick { position: absolute; left: -48px; width: 40px; color: var(--muted); font: 400 13px/1 var(--mono); text-align: right; transform: translateY(-50%); }
+.trend-dot { position: absolute; width: 8px; height: 8px; margin: -4px; background: var(--text); border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+.trend-cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
+.trend-dates { display: flex; justify-content: space-between; margin: 0 6px 0 48px; color: var(--muted); }
+.trend .table tbody th { font-weight: 400; }
+
+/* ---------- Extra information ---------- */
+
+.stats-foot { border-top: 1px solid var(--line); gap: 0; }
+.stats-more > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 15px; font-weight: 700; cursor: pointer; list-style: none; }
+.stats-more > summary::-webkit-details-marker { display: none; }
+.stats-more > summary::before { content: '+'; width: 14px; font-family: var(--mono); color: var(--muted); }
+.stats-more[open] > summary::before { content: '−'; }
+.stats-foot .stats-more { border-bottom: 1px solid var(--line); }
+.stats-foot .stats-more[open] { padding-bottom: 20px; }
+.meanings { display: grid; gap: 4px; max-width: 68ch; }
+.meanings dt { font-size: 14px; font-weight: 700; }
+.meanings dt:not(:first-child) { margin-top: 10px; }
+.meanings dd { margin: 0; color: var(--muted); font-size: 14px; }
+[data-unreleased-list] { display: grid; gap: 12px; }
+.sheet-hero { gap: 20px; }
+/* Seven numbers: three across, then two by two, so that no cell stays empty. */
+.match-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.match-stats .stat { grid-column: span 3; }
+.match-stats .stat:nth-child(-n + 3) { grid-column: span 2; }

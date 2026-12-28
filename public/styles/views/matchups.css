@@ -1,0 +1,100 @@
+/* Matchup screens. The draft screen also uses .mu-controls, .mu-status and .mu-body. */
+
+.mu-controls { display: grid; grid-template-columns: minmax(0, 116px) minmax(0, 1fr); gap: 8px; }
+.mu-controls .seg { grid-column: 1 / -1; }
+.mu-status { min-height: 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.mu-body { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
+.mu-body .cols-2 { gap: 28px; }
+.mu-body [data-top] { gap: 20px; }
+
+/* Numbers from the previous filters: greyed through their colours, so text keeps its contrast. */
+.mu-body.is-old { --text: var(--dim); --muted: var(--dim); --pos: #5b7350; --neg: #8a5a4a; color: var(--dim); }
+.mu-body.is-old :is(.hero-icon, .item-icon) { filter: grayscale(1); opacity: .6; }
+
+/* Hero picker */
+.mu-pick { min-height: 44px; text-decoration: none; }
+@media (hover: hover) { .mu-pick:hover { border-color: var(--line-strong); } }
+.mu-shortcuts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.mu-shortcut { display: flex; align-items: center; gap: 12px; height: 100%; padding: 8px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; }
+.mu-shortcut .meta { color: var(--muted); font-size: 13px; }
+.mu-wait { height: 63.5px; }
+[data-yours] { align-content: start; }
+/* One row that scrolls sideways on a phone: as high for one hero as for six, so the grid below stays in place. */
+@media (max-width: 859px) {
+    [data-yours] .mu-shortcuts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(70vw, 260px); margin: -4px calc(var(--gutter) * -1); padding: 4px var(--gutter); overflow-x: auto; scrollbar-width: none; }
+    [data-yours] .mu-shortcuts::-webkit-scrollbar { display: none; }
+}
+@media (hover: hover) { .mu-shortcut:hover { border-color: var(--line-strong); } }
+.mu-tools { display: grid; gap: 12px; }
+.mu-tools > label { display: block; }
+
+/* Hero page */
+.mu-hero { display: flex; align-items: center; gap: 12px; }
+.mu-hero .btn { padding: 0 12px; }
+.mu-hero h1 { overflow-wrap: anywhere; }
+.mu-rate { color: var(--text); }
+/* Tabs look different from the filters above them. */
+.mu-tabs .seg { display: flex; border: 0; border-bottom: 1px solid var(--line-strong); }
+.mu-tabs .seg button { min-height: var(--tap); border: 0; border-bottom: 3px solid transparent; font-size: 16px; font-weight: 700; }
+.mu-tabs .seg button[aria-pressed='true'] { border-color: var(--accent); background: none; color: var(--text); }
+.mu-explain { max-width: 68ch; color: var(--muted); font-size: 14px; }
+.mu-explain b { color: var(--text); }
+.mu-edge { display: grid; gap: 5px; justify-items: end; width: 72px; flex: none; line-height: 1; }
+
+.mu-unclear { --pos: var(--dim); --neg: var(--dim); }
+.mu-cell { display: flex; align-items: center; gap: 10px; min-height: 44px; white-space: normal; text-decoration: none; }
+.mu-cell strong { line-height: 1.2; }
+.mu-cell .meta { display: grid; color: var(--muted); font-size: 13px; line-height: 1.3; }
+.mu-table th, .mu-table td { padding: 8px 6px; }
+.mu-table :is(th, td):first-child { padding-left: 10px; }
+.mu-table :is(th, td):last-child { padding-right: 10px; }
+.mu-table th button { min-width: var(--tap); min-height: var(--tap); text-align: right; }
+.mu-table .mu-edge { width: 100%; min-width: 48px; }
+.mu-table .edge-bar { min-width: 0; }
+.mu-table .meta > * { white-space: nowrap; }
+.mu-table .col-matches { display: none; }
+@media (max-width: 379px) {
+    .mu-body [data-top] .list-row > .icon { display: none; }
+    .mu-table .hero-icon { width: 26px; height: 26px; }
+    .mu-cell { gap: 8px; }
+}
+
+@media (min-width: 860px) {
+    .mu-controls { display: flex; flex-wrap: wrap; }
+    .mu-controls .select { width: auto; }
+    .mu-hero .hero-icon { width: 88px; height: 88px; }
+    .mu-tabs .seg button { flex: none; padding: 0 20px; }
+    .mu-tools { display: flex; align-items: center; justify-content: space-between; }
+    .mu-tools > label { width: 260px; }
+    .mu-table th, .mu-table td { padding: 8px 16px; }
+    .mu-table .col-matches { display: table-cell; }
+    .mu-edge-cell { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+    .mu-table .mu-edge { grid-template-columns: 180px 52px; align-items: center; width: auto; }
+    .mu-table .mu-edge .edge { grid-column: 2; grid-row: 1; }
+    .mu-table .mu-edge .edge-bar { grid-column: 1; grid-row: 1; }
+    .mu-cell .meta { display: block; }
+}
+
+/* Head to head */
+.vs-head { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; }
+.vs-hero { display: grid; gap: 8px; justify-items: center; align-content: center; padding: 12px 4px; border: 1px solid var(--line); background: var(--surface); font-size: clamp(18px, 5.4vw, 36px); font-weight: 800; line-height: 1.1; text-transform: uppercase; }
+.vs-swap { display: grid; justify-items: center; align-content: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.vs-verdict { max-width: 60ch; }
+.vs-verdict strong { font-weight: 800; }
+.vs-partial { color: var(--muted); font-size: 14px; }
+.vs-partial button { min-height: var(--tap); }
+.vs-table { table-layout: fixed; }
+.vs-table thead :is(td, th):first-child { width: 40%; }
+.vs-table th[scope='row'] { font-weight: 500; white-space: normal; }
+.vs-table th small { display: block; color: var(--muted); font-weight: 400; }
+.vs-table td { vertical-align: top; }
+.vs-table td b { font-weight: 700; }
+.vs-edge { display: grid; gap: 6px; }
+.vs-table .vs-group { padding-top: 20px; color: var(--muted); font-size: 13px; text-align: left; white-space: normal; }
+@media (hover: hover) { .vs-hero:hover { border-color: var(--line-strong); } .vs-swap:hover { color: var(--text); } }
+
+@media (min-width: 860px) {
+    .vs-head { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); }
+    .vs-hero { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; gap: 16px; padding: 12px; text-align: left; }
+    .vs-body { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: start; gap: 40px; }
+}

@@ -15,6 +15,18 @@ export async function resolveVanityUrl(vanityUrl, apiKey) {
   return data.response.steamid;
 }
 
+/** Resolves a custom URL without an API key. Returns a SteamID64 or null. */
+export async function resolveVanityPublic(vanityUrl) {
+  const response = await fetch(`https://steamcommunity.com/id/${encodeURIComponent(vanityUrl)}?xml=1`, {
+    headers: { 'User-Agent': 'Deadlock-Match-Analyzer/1.0' },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) {
+    throw new Error(`Steam Community returned ${response.status}`);
+  }
+  return (await response.text()).match(/<steamID64>(\d{17})<\/steamID64>/)?.[1] ?? null;
+}
+
 export async function getPlayerSummaries(steamIds, apiKey) {
   const url = `${BASE_URL}/ISteamUser/GetPlayerSummaries/v0002/?key=${apiKey}&steamids=${steamIds}`;
   const response = await fetch(url, {

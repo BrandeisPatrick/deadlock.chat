@@ -1,13 +1,29 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "_site",
   "functions": {
     "api/steam-user.mjs": {
-      "maxDuration": 10
-    },
-    "api/deadlock-proxy.mjs": {
       "maxDuration": 10
     }
   },
   "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://api.deadlock-api.com https://assets-bucket.deadlock-api.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
     {
       "source": "/api/(.*)",
       "headers": [
@@ -17,19 +33,22 @@
         },
         {
           "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, PUT, DELETE, OPTIONS"
+          "value": "GET, OPTIONS"
         },
         {
           "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization"
+          "value": "Content-Type"
         }
       ]
-    }
-  ],
-  "rewrites": [
+    },
     {
-      "source": "/api/((?!steam-user|deadlock-proxy).*)",
-      "destination": "https://api.deadlock-api.com/v1/$1"
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ]
 }
