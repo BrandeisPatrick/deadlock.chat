@@ -124,7 +124,7 @@ async function checkCoach(page) {
     await coach.locator('[data-run]').waitFor(); // Inspect availability only. Never click.
   } else {
     assert.equal(await summary.locator('[data-state]').innerText(), 'Not enabled');
-    await coach.getByText(/Site-funded coaching is offline/).waitFor();
+    await coach.getByText(/coach is not in yet/).waitFor();
     assert.equal(await coach.locator('[data-run], [data-review-focus]').count(), 0);
   }
   await summary.click();

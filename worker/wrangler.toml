@@ -13,6 +13,9 @@ enabled = false
 [vars]
 SITE_AI_ENABLED = "false"
 PROVIDER_LIMIT_VERIFIED = "no"
+# The most that may be spent in all, up to 50, and the day (UTC) on which reviews stop until the owner decides again.
+BUDGET_USD = "50"
+BUDGET_ENDS = ""
 ALLOWED_ORIGIN = ""
 
 [[durable_objects.bindings]]

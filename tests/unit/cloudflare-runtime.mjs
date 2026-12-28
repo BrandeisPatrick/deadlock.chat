@@ -3,7 +3,7 @@
 import * as modules from 'node:module';
 
 const asModule = source => 'data:text/javascript,' + encodeURIComponent(source);
-const runtime = asModule('export class DurableObject { constructor(ctx) { this.ctx = ctx; } }');
+const runtime = asModule('export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }');
 if (modules.registerHooks) {
     modules.registerHooks({
         resolve(name, context, next) {

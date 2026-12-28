@@ -99,18 +99,21 @@ function showMatch(root, matchId, query, signal) {
             ['timeline', 'Timeline'], ['kills', 'Who killed whom'], ['movement', 'Movement and deaths'],
             ['before', 'Before the match'], ['data', 'Export data']
         ];
-        render(root, html`<section class="section" data-part="result"></section>
+        render(root, html`<section class="section" data-part="result" data-keep-height="result"></section>
             <div class="match-review"></div>
             <section class="section" data-part="scoreboard"></section>
             <section data-part="failed"></section>
             <div class="folds">${more.map(([name, label]) => fold(name, label, html`<section class="section" data-part="${name}"></section>`, { open: state.folds.has(name) }))}</div>`);
+        // The letters arrive later. Their space is kept free, so what is below does not jump.
+        const result = $('[data-part="result"]', root), height = keptHeight('result');
+        if (height) result.style.minHeight = `${height}px`;
         draw();
         if (!brawl) mountLeadChart($('[data-part="chart"]', root), state.dossier, { signal });
         focusMovement = mountMovement($('[data-part="movement"]', root), state.dossier, {
             signal, matchPaths: state.metadata?.matchPaths ?? null
         });
         mountReview();
-        loadOwn();
+        loadOwn().finally(() => { result.style.minHeight = ''; });
     }
 
     function draw() {

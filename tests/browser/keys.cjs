@@ -22,6 +22,15 @@ const match = {
   }))
 };
 const profiles = match.players.map(({ account_id }, i) => ({ account_id, personaname: 'Synthetic Player ' + i }));
+const review = (verdict, line = 'A line.') => ({
+  verdict, won: true, durationS: 600, kda: '1/2/3', notes: ['Haze on the enemy team left at 5:00.'],
+  grades: [{ key: 'kda', label: 'KDA', tier: 'A', value: '2.0', usual: '1.0', share: 100 }],
+  moments: [
+    { kind: 'cost', at: 200, title: 'A costly death', big: '1 objective lost', detail: 'Walker fell within 20 seconds of your death.', heroes: [3], item: null, line },
+    { kind: 'good', at: 600, title: 'Your longest life', big: '6 min alive', detail: 'You did not die between 3:20 and 10:00.', heroes: [], item: null, line: 'Second line.' }
+  ],
+  tip: { line: 'Tip line.', ability: null, goal: 'Die fewer than 2 times.' }
+});
 const unsafe = '<img src="https://example.invalid/track"> [link](https://example.invalid/)';
 
 async function check(b, width) {
@@ -65,9 +74,10 @@ async function check(b, width) {
       posts.push(req.postDataJSON());
       const n = posts.length;
       if (n === 1) await hold.promise;
-      if (n === 2 || n === 3) return route.fulfill({ status: 429, headers: cors, json: { error: n === 2 ? 'daily' : 'monthly' } });
+      if (n === 2 || n === 3) return route.fulfill({ status: 429, headers: cors, json: { error: n === 2 ? 'daily' : 'spent' } });
+      if (n === 5) return route.fulfill({ headers: cors, json: { review: { ...review('Broken'), moments: [{ kind: 'good' }] } } });
       if (n === 4) return route.fulfill({ status: 429, headers: { ...cors, 'Access-Control-Expose-Headers': 'Retry-After', 'Retry-After': '86400' }, json: { error: 'duplicate' } });
-      return route.fulfill({ headers: cors, json: { text: n === 1 ? '## Hero review\n' + unsafe : 'Team review' } });
+      return route.fulfill({ headers: cors, json: { review: n === 1 ? review('Hero review', unsafe) : review('Another review') } });
     }
     if (req.resourceType() !== 'image' || origin !== 'https://assets-bucket.deadlock-api.com') errors.push('Unexpected destination: ' + origin);
     return route.abort();
@@ -77,6 +87,7 @@ async function check(b, width) {
   const summary = page.locator('.ai summary');
   const picker = page.locator('[data-review-focus]');
   const run = page.locator('.ai [data-run]');
+  const card = page.locator('.card.is-on');
   const select = (account) => picker.selectOption(account);
   const hero = '4200000001';
   const settings = async () => {
@@ -94,7 +105,7 @@ async function check(b, width) {
   try {
     await page.goto(url);
     await reviewPanel();
-    await page.getByText(/Site-funded coaching is offline/).waitFor();
+    await page.getByText(/coach is not in yet/).waitFor();
     assert.equal(await run.count(), 0);
     await settings();
     assert.deepEqual(posts, []);
@@ -106,7 +117,7 @@ async function check(b, width) {
     await page.reload(); // The previous navigation can be a hash-only change.
     await reviewPanel();
     await select(hero);
-    await page.getByRole('button', { name: 'Coach Infernus' }).click();
+    await page.getByRole('button', { name: 'Go through my match' }).click();
     await page.locator('.ai [data-run]:disabled').waitFor();
     await page.click('[data-open="2"]');
     await page.getByRole('button', { name: 'Focus on this player' }).click();
@@ -116,30 +127,54 @@ async function check(b, width) {
     assert(await picker.isDisabled());
     assert.deepEqual(posts, [{ matchId, slot: 7 }]);
     hold.resolve();
-    await page.locator('.ai-text').getByText(unsafe, { exact: true }).waitFor();
-    assert.equal(await page.locator('.ai-text img, .ai-text a, .ai-text script').count(), 0);
+    const next = page.locator('[data-step="1"]'), back = page.locator('[data-step="-1"]');
+    await card.getByText('Hero review', { exact: true }).waitFor();
+    assert.match(await card.innerText(), /You won[\s\S]*10:00[\s\S]*KDA[\s\S]*usual 1\.0[\s\S]*Haze on the enemy team left/i);
+    assert(!await back.isVisible());
+    assert((await next.boundingBox()).height >= 44);
+    const place = (await next.boundingBox()).y;
+    await next.click();
+    await card.getByText(unsafe, { exact: true }).waitFor();
+    assert.match(await card.innerText(), /Costly[\s\S]*3:20[\s\S]*1 objective lost/i);
+    assert.equal(await page.locator('.cards a, .cards script, .cards img[src*="invalid"]').count(), 0);
+    await next.press('Enter');
+    assert.match(await card.innerText(), /Well played[\s\S]*Whole match/i);
+    await next.press('Enter');
+    assert.match(await card.innerText(), /Try next[\s\S]*Tip line\.[\s\S]*Die fewer than 2 times/i);
+    assert.equal(await page.locator('.cards [role=status]').innerText(), '4 of 4');
+    assert.equal((await next.boundingBox()).y, place);
+    assert.equal(await page.locator('.card.is-on').count(), 1);
+    assert.equal(await page.locator('.card[inert]').count(), 3);
+    await back.click();
+    assert.match(await card.innerText(), /Second line\./);
     assert.equal(await run.count(), 0);
-    console.log('ok  ', width, 'only match and slot sent, focus locked during request, output escaped');
+    console.log('ok  ', width, 'only match and slot sent, focus locked during request, output escaped, cards step both ways');
 
     await select('4200000002');
-    const second = page.getByRole('button', { name: 'Coach Seven' });
+    const second = page.getByRole('button', { name: 'Go through my match' });
     await second.click();
-    await page.locator('[data-notice]').filter({ hasText: /daily.*tomorrow/ }).waitFor();
+    await page.locator('[data-notice]').filter({ hasText: /last review for today.*tomorrow/ }).waitFor();
     assert.equal(posts.length, 2);
     await second.click();
-    await page.locator('[data-notice]').filter({ hasText: /monthly.*next month/ }).waitFor();
+    await page.locator('[data-notice]').filter({ hasText: /taking a break.*stats are still here/ }).waitFor();
     assert.equal(posts.length, 3);
     await second.click();
-    await page.locator('[data-notice]').filter({ hasText: /avoid a second charge.*blocked until.*lost/ }).waitFor();
+    await page.locator('[data-notice]').filter({ hasText: /already asked.*tomorrow/ }).waitFor();
     assert.equal(posts.length, 4);
-    await select('');
-    await page.getByRole('button', { name: 'Review both teams' }).click();
-    await page.locator('.ai-text').getByText('Team review').waitFor();
+    await second.click();
+    await page.locator('[data-notice]').filter({ hasText: /./ }).waitFor();
+    await page.locator('.ai [data-run]:enabled').waitFor();
+    assert.equal(await page.locator('.cards').count(), 0);
+    assert.equal(posts.length, 5);
+    await select('4200000003');
+    await second.click();
+    await card.getByText('Another review').waitFor();
+    await page.goto(url + '?focus=4200000003');
     await page.reload();
     await reviewPanel();
-    await page.locator('.ai-text').getByText('Team review').waitFor();
+    await card.getByText('Another review').waitFor();
     await select(hero);
-    await page.locator('.ai-text').getByText('Hero review').waitFor();
+    await card.getByText('Hero review').waitFor();
     assert.equal(await run.count(), 0);
     await settings();
     await page.getByRole('button', { name: 'Delete AI reviews' }).click();
@@ -147,12 +182,12 @@ async function check(b, width) {
     await page.goBack();
     await page.reload();
     await reviewPanel();
-    await page.getByRole('button', { name: 'Coach Infernus' }).waitFor();
+    await second.waitFor();
     await select('');
-    await page.getByRole('button', { name: 'Review both teams' }).waitFor();
-    assert.deepEqual(posts, [7, 2, 2, 2, null].map((slot) => ({ matchId, slot })));
+    await page.waitForFunction(() => !document.querySelector('.ai [data-run], .cards'));
+    assert.deepEqual(posts, [7, 2, 2, 2, 2, 9].map((slot) => ({ matchId, slot })));
     assert.deepEqual(errors, []);
-    console.log('ok  ', width, 'daily and monthly limits, no retries, separate cached hero and team reviews, deletion');
+    console.log('ok  ', width, 'daily limit, spent budget, broken answer, no retries, one saved review per hero, deletion');
   } finally {
     hold.resolve();
     await context.close();

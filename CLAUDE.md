@@ -28,8 +28,8 @@ The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old fu
 - `js/core/gather.js` and `js/lib/dossier.js` collect everything about one match into a "dossier". The match page and JSON export share this record. The Worker independently builds a reduced record from public metadata and bundled assets.
 - `js/core/match-record.js` packs the original metadata text for offline use and full JSON downloads. The v4 match cache can reprocess v3 archives offline and fall back to older scores. Keep the archive out of the dossier and prompt. `js/lib/trajectory.js` and `js/lib/damage.js` derive evidence from the same response. Path indices, death times, player stat timestamps and damage matrix times are separate. See [Reading a match](README.md#reading-a-match).
 - `js/lib/` is pure logic with no DOM, shared by the browser, `api/analyze.mjs` and the tests.
-- `js/ai/` contains the review panel, a small client for the site service and the shared server prompt. Only the panel, client and markdown renderer ship to Pages.
-- `worker/` contains the optional Cloudflare Worker and durable budget. See [operator instructions](worker/README.md).
+- `js/ai/` contains the review panel, the review cards, a small client for the site service and the prompt of the retired `api/analyze.mjs`. Only the panel, cards and client ship to Pages.
+- `worker/` contains the optional Cloudflare Worker, the key moments and checks of a review (`review.mjs`) and the durable budget. See [operator instructions](worker/README.md).
 - `styles/base.css` has the tokens and shared classes; each view adds `styles/views/<name>.css` through `loadStyles()`.
 
 ### Rules that matter

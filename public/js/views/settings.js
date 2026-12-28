@@ -23,8 +23,8 @@ export async function mount(root, { signal }) {
         <section class="section settings" aria-labelledby="coach-heading">
             <h2 id="coach-heading">AI review</h2>
             <div class="settings-body">
-                <p>${coachOrigin() ? 'The site pays for up to two reviews per network per day, subject to a monthly limit.' : 'Site-funded coaching is currently offline.'} No personal key is needed.</p>
-                <p class="small muted">When you request a review, our service looks up the match and sends stats and movement estimates to Claude. It leaves out player names, account IDs and raw paths. Public matches can still be recognizable.</p>
+                <p>${coachOrigin() ? 'The site pays for up to three reviews a day for each visitor, within a fixed budget.' : 'The coach is not in yet.'} No personal key is needed.</p>
+                <p class="small muted">When you request a review, our service looks up the match and sends key moments, stats and items to Claude. It leaves out player names and account IDs. Public matches can still be recognizable.</p>
             </div>
         </section>
         <p class="muted small">Data from <a href="https://deadlock-api.com" target="_blank" rel="noopener noreferrer">deadlock-api.com</a>. Not affiliated with Valve.</p>`);

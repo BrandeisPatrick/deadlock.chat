@@ -5,48 +5,58 @@ import test from 'node:test';
 const { default: worker, Budget } = await import('../../worker/coach.mjs');
 
 const ORIGIN = 'https://stats.example';
-const MODEL = 'claude-haiku-4-5-20251001';
+const MODEL = 'claude-sonnet-5-6';
 const MATCH = 917362514;
 const METADATA = `https://api.deadlock-api.com/v1/matches/${MATCH}/metadata`;
+const HISTORY = 'https://api.deadlock-api.com/v1/players/983357522/match-history';
+const PAST = 'https://api.deadlock-api.com/v1/matches/metadata?';
 const CLAUDE = 'https://api.anthropic.com/v1/messages';
 const KEY = 'only-a-mock-value';
 const SALT = '0123456789abcdef'.repeat(4);
 const input = { matchId: MATCH, slot: 12 };
-const success = { model: MODEL, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Mock review' }] };
+const mock = { verdict: 'A mock verdict.', moments: [{ id: 1, line: 'A mock line.' }], tip: { answers: 1, ability: 'none', line: 'A mock tip.' } };
+const REVIEW = {
+    verdict: 'A mock verdict.', won: false, durationS: 2149, kda: null, notes: [], grades: [],
+    moments: [{ kind: 'good', at: 2063, title: 'Your longest life', big: '34 min alive', detail: 'You did not die between 0:00 and 34:23.', heroes: [], item: null, line: 'A mock line.' }],
+    tip: { line: 'A mock tip.', ability: null, goal: 'Try to beat this stretch.' }
+};
+const success = { model: MODEL, stop_reason: 'end_turn', usage: { input_tokens: 2000, output_tokens: 700 }, content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: JSON.stringify(mock) }] };
 
 function metadata() {
     return { match_info: {
         match_id: MATCH, duration_s: 2149, start_time: 1797994878, game_mode: 1, winning_team: 0, match_mode: 1,
         players: [
-            { player_slot: 1, team: 0, hero_id: 1, assigned_lane: 1, account_id: 878255719,
+            { player_slot: 1, team: 0, kills: 1, deaths: 0, assists: 0, hero_id: 1, assigned_lane: 1, account_id: 878255719,
                 name: 'Do not send this Steam name', avatar: 'https://private.example/user.png' },
             { player_slot: 12, team: 1, hero_id: 4, assigned_lane: 1, account_id: 983357522,
                 death_details: [{ game_time_s: 2063, killer_player_slot: 1, death_pos: { x: 23456.78, y: -9832.51 } }],
                 stats: [{ time_stamp_s: 300, net_worth: 3000 }, { time_stamp_s: 600, net_worth: 4300 }],
-                items: [{ game_time_s: 210, item_id: 7409189 }], deaths: 1 }
+                items: [{ game_time_s: 1, item_id: 1307289689 }, { game_time_s: 210, item_id: 7409189 }], deaths: 1 }
         ]
     } };
 }
 
 function fixture(t) {
-    const calls = [], events = [], limits = [], logs = [];
+    const calls = [], events = [], limits = [], logs = [], settled = [];
     const fake = {
-        data: () => Response.json(metadata()), provider: () => Response.json(success), reserve: () => ({ ok: true })
+        history: () => Response.json([{ match_id: MATCH, hero_id: 4, start_time: 1797994878, game_mode: 1, match_mode: 1 }]), past: () => Response.json([]), data: () => Response.json(metadata()), provider: () => Response.json(success), reserve: () => ({ ok: true }), settle: () => ({ ok: true })
     };
     t.mock.method(globalThis, 'fetch', async (url, init) => {
         calls.push({ url, init });
         if (url === METADATA) { events.push('match'); return fake.data(); }
+        if (url === HISTORY) return fake.history();
+        if (url.startsWith(PAST)) return fake.past();
         if (url === CLAUDE) { events.push('provider'); return fake.provider(); }
         throw new Error('Unexpected network request');
     });
     for (const name of ['log', 'error', 'info', 'warn', 'debug']) t.mock.method(console, name, (...args) => logs.push(args));
     t.after(() => assert.deepEqual(logs, []));
     const env = {
-        SITE_AI_ENABLED: 'true', PROVIDER_LIMIT_VERIFIED: '25', ALLOWED_ORIGIN: ORIGIN,
+        SITE_AI_ENABLED: 'true', PROVIDER_LIMIT_VERIFIED: '50', BUDGET_USD: '50', BUDGET_ENDS: '2099-01-01', ALLOWED_ORIGIN: ORIGIN,
         ANTHROPIC_API_KEY: KEY, CLIENT_SALT: SALT, ANTHROPIC_MODEL: 'never-select-me',
         BUDGET: {
             idFromName: name => name,
-            get: id => ({ async reserve(...args) { events.push('reserve'); limits.push({ id, args }); return fake.reserve(...args); } })
+            get: id => ({ async reserve(...args) { events.push('reserve'); limits.push({ id, args }); return fake.reserve(...args); }, async settle(...args) { settled.push(args); return fake.settle(...args); } })
         }
     };
     function send({ method = 'POST', path = '/review', headers = {}, body = input, config = {} } = {}) {
@@ -56,7 +66,7 @@ function fixture(t) {
             method, headers: values, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined
         }), { ...env, ...config });
     }
-    return { send, calls, events, limits, fake };
+    return { send, calls, events, limits, settled, fake };
 }
 
 async function denied(response, status, error) {
@@ -69,7 +79,8 @@ test('each missing operator gate prevents every outbound request', async t => {
     const { send, calls } = fixture(t);
     for (const config of [
         { SITE_AI_ENABLED: true }, { SITE_AI_ENABLED: 'false' }, { PROVIDER_LIMIT_VERIFIED: undefined },
-        { PROVIDER_LIMIT_VERIFIED: 25 }, { PROVIDER_LIMIT_VERIFIED: '26' }, { ANTHROPIC_API_KEY: ' ' },
+        { PROVIDER_LIMIT_VERIFIED: 50 }, { PROVIDER_LIMIT_VERIFIED: '25' }, { BUDGET_USD: undefined }, { BUDGET_USD: '51' }, { BUDGET_USD: '0' },
+        { BUDGET_ENDS: undefined }, { BUDGET_ENDS: '' }, { BUDGET_ENDS: 'never' }, { BUDGET_ENDS: '2099-13-45' }, { BUDGET_ENDS: '2026-01-31' }, { ANTHROPIC_API_KEY: ' ' },
         { ANTHROPIC_API_KEY: undefined }, { CLIENT_SALT: undefined }, { CLIENT_SALT: 'short' },
         { BUDGET: undefined }, { BUDGET: {} }, { ALLOWED_ORIGIN: undefined }, { ALLOWED_ORIGIN: 'http://stats.example' },
         { ALLOWED_ORIGIN: '*' }, { ALLOWED_ORIGIN: 'https://*.example' }, { ALLOWED_ORIGIN: ORIGIN + '/site/' }
@@ -115,7 +126,7 @@ test('reject paths, methods, free text, credentials, duplicate fields, invalid s
     for (const body of [
         'bad JSON', null, [], {}, { matchId: MATCH }, { slot: 3 }, '{"matchId":1,"slot":1,"slot":null}',
         ...['apiKey', 'accountId', 'model', 'prompt', 'message', '__proto__'].map(k => ({ ...input, [k]: 'x' })),
-        ...[-1, 0, 13, 1.25, '1', [], true].map(slot => ({ ...input, slot })),
+        ...[-1, 0, 13, 1.25, '1', [], true, null].map(slot => ({ ...input, slot })),
         ...[-1, 0, 1.25, '2', null, 1e12].map(matchId => ({ ...input, matchId }))
     ]) await denied(await send({ body }), 400, 'bad_request');
     await denied(await send({ body: '💧'.repeat(33), headers: { 'Content-Length': '1' } }), 413, 'too_large');
@@ -124,35 +135,38 @@ test('reject paths, methods, free text, credentials, duplicate fields, invalid s
 });
 
 test('fresh match, one redacted prompt, one global reservation, then only the pinned Claude endpoint', async t => {
-    const { send, calls, events, limits } = fixture(t);
+    const { send, calls, events, limits, settled } = fixture(t);
     const response = await send();
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('access-control-allow-origin'), ORIGIN);
-    assert.deepEqual(await response.json(), { text: 'Mock review', model: MODEL });
+    assert.deepEqual(await response.json(), { review: REVIEW, model: MODEL });
     assert.deepEqual(events, ['match', 'reserve', 'provider']);
-    assert.deepEqual(calls.map(c => c.url), [METADATA, CLAUDE]);
-    const [match, provider] = calls.map(c => c.init);
+    assert.deepEqual(calls.map(c => c.url), [METADATA, HISTORY, CLAUDE]);
+    const [match, history, provider] = calls.map(c => c.init);
     assert.equal(match.cache, 'no-store');
     assert.equal(match.headers, undefined);
-    for (const init of [match, provider]) {
+    for (const init of [match, history, provider]) {
         assert.equal(init.redirect, 'error');
         assert.equal(init.credentials, 'omit');
         assert.ok(init.signal instanceof AbortSignal);
     }
     assert.equal(provider.method, 'POST');
     assert.deepEqual(provider.headers, { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' });
-    assert.ok(Buffer.byteLength(provider.body) <= 60_000);
-    const { system, messages, ...options } = JSON.parse(provider.body);
-    assert.deepEqual(options, { model: MODEL, max_tokens: 1024 });
+    assert.ok(Buffer.byteLength(provider.body) <= 16_000);
+    const { system, messages, output_config, ...options } = JSON.parse(provider.body);
+    assert.deepEqual(options, { model: MODEL, max_tokens: 3000 });
+    assert.equal(output_config.effort, 'medium');
+    assert.equal(output_config.format.type, 'json_schema');
     assert.equal(messages.length, 1);
     assert.equal(messages[0].role, 'user');
-    assert.match(system, /Deadlock coach/);
-    assert.match(messages[0].content, /Coach the Lady Geist player on Team 2/);
-    assert.match(messages[0].content, /34:23 by Infernus/);
-    assert.match(messages[0].content, /No reliable movement evidence/);
-    assert.match(messages[0].content, /Improved Spirit/);
-    assert.match(messages[0].content, /1300 net souls/);
+    assert.match(system, /coach on a Deadlock statistics site/);
+    assert.match(messages[0].content, /The player was Lady Geist and lost/);
+    assert.match(messages[0].content, /too few earlier matches on Lady Geist/);
+    assert.match(messages[0].content, /1\. \[WELL PLAYED\] Your longest life\. 34 min alive\. You did not die between 0:00 and 34:23\./);
+    assert.match(messages[0].content, /- Soul Exchange: /);
+    // 2,000 tokens in at $2 and 700 out at $10 per million, in micro-dollars.
+    assert.deepEqual(settled, [[...limits[0].args, 11_000]]);
     assert.doesNotMatch(provider.body, /private\.example|Steam name|878255719|983357522|23456\.78|9832\.51|917362514|192\.0\.2\.42|only-a-mock-value|0123456789abcdef|undefined|NaN/);
     assert.equal(typeof Budget.prototype.reserve, 'function');
     assert.equal(limits[0].id, 'site-v1');
@@ -165,38 +179,36 @@ test('slot selection works without accounts and the quota uses only keyed digest
     const data = metadata();
     for (const p of data.match_info.players) p.account_id = 0;
     fake.data = () => Response.json(data);
-    const team = { ...input, slot: null };
+    const other = { ...input, slot: 1 };
     for (const options of [
-        {}, { headers: { 'X-Forwarded-For': '1.2.3.4' } }, { body: team },
-        { body: team, headers: { 'CF-Connecting-IP': '2001:db8::1' } }, { config: { CLIENT_SALT: 'f00d'.repeat(16) } }
+        {}, { headers: { 'X-Forwarded-For': '1.2.3.4' } }, { body: other },
+        { body: other, headers: { 'CF-Connecting-IP': '2001:db8::1' } }, { config: { CLIENT_SALT: 'f00d'.repeat(16) } }
     ]) assert.equal((await send(options)).status, 200);
-    assert.match(calls[1].init.body, /Coach the Lady Geist player/);
-    assert.match(calls[5].init.body, /Explain this match to someone/);
-    assert.doesNotMatch(calls[5].init.body, /THE PLAYER YOU ARE COACHING/);
-    const [first, forwarded, both, other, rotated] = limits.map(item => item.args);
+    assert.match(calls[1].init.body, /The player was Lady Geist/);
+    assert.match(calls[5].init.body, /The player was Infernus/);
+    const [first, forwarded, both, stranger, rotated] = limits.map(item => item.args);
     assert.deepEqual(first, forwarded);
     assert.equal(first[0], both[0]);
     assert.notEqual(first[1], both[1]);
-    assert.notEqual(both[0], other[0]);
-    assert.equal(both[1], other[1]);
+    assert.notEqual(both[0], stranger[0]);
+    assert.equal(both[1], stranger[1]);
     assert.notEqual(first[0], rotated[0]);
     assert.notEqual(first[1], rotated[1]);
 });
 
-test('the bundled snapshot preserves Silver’s recorded alternate-form upgrade without fabricating an unlock', async t => {
+test('the bundled snapshot describes a hero with an alternate form', async t => {
     const { send, calls, fake } = fixture(t);
     const data = metadata();
     // Minimal public ability record from match 160958084, with no account identifier.
     data.match_info.players[1] = {
-        player_slot: 8, team: 1, hero_id: 80, assigned_lane: 1,
+        player_slot: 8, team: 1, hero_id: 80, assigned_lane: 1, kills: 1, deaths: 0, assists: 0,
         items: [{ game_time_s: 674, item_id: 2565763509, upgrade_id: 815510420 }]
     };
     fake.data = () => Response.json(data);
     assert.equal((await send({ body: { matchId: MATCH, slot: 8 } })).status, 200);
     const prompt = JSON.parse(calls[1].init.body).messages[0].content;
-    assert.match(prompt, /Coach the Silver player/);
-    assert.match(prompt, /11:14 Go For The Throat \+/);
-    assert.doesNotMatch(prompt, /Go For The Throat unlocked/);
+    assert.match(prompt, /The player was Silver/);
+    assert.doesNotMatch(prompt, /undefined|NaN|\?/);
 });
 
 test('missing or ambiguous slots and upstream failures never reserve or spend money', async t => {
@@ -221,23 +233,19 @@ test('missing or ambiguous slots and upstream failures never reserve or spend mo
         await denied(await send(), 502, 'upstream');
     }
     assert.ok(events.every(step => step === 'match'));
-    assert.ok(calls.every(c => c.url === METADATA));
+    assert.ok(calls.every(c => c.url === METADATA || c.url === HISTORY));
 });
 
-test('reject oversized metadata and a long generated prompt before reservation', async t => {
+test('reject oversized metadata before reservation', async t => {
     const { send, fake, events } = fixture(t);
     fake.data = () => new Response('x'.repeat(4 * 1024 * 1024 + 1));
     await denied(await send(), 413, 'too_large');
-    const data = metadata();
-    data.match_info.players[1].items = Array.from({ length: 3000 }, (_, i) => ({ game_time_s: i, item_id: 7409189 }));
-    fake.data = () => Response.json(data);
-    await denied(await send(), 413, 'too_large');
-    assert.deepEqual(events, ['match', 'match']);
+    assert.deepEqual(events, ['match']);
 });
 
 test('quota failures are closed and browsers can read the server retry time', async t => {
     const { send, fake, events } = fixture(t);
-    for (const reason of ['busy', 'daily', 'monthly', 'duplicate']) {
+    for (const reason of ['busy', 'daily', 'today', 'spent', 'duplicate']) {
         fake.reserve = () => ({ ok: false, reason, retryAfter: 72 });
         const response = await send();
         await denied(response, 429, reason);
@@ -253,21 +261,86 @@ test('quota failures are closed and browsers can read the server retry time', as
 });
 
 test('no paid retry, fallback, refund or leaked diagnostics after an attempted provider call', async t => {
-    const { send, fake, events, limits } = fixture(t);
-    const text = value => Response.json({ ...success, content: [{ type: 'text', text: value }] });
-    for (const failure of [
-        () => new Response(KEY, { status: 429 }), () => Response.redirect('https://other.example'),
-        () => { throw new Error(KEY); }, () => new Response('not JSON'),
-        () => Response.json({ ...success, stop_reason: 'max_tokens' }),
-        () => Response.json({ ...success, model: 'other' }),
-        () => text(' '), () => text(KEY), () => text(SALT), () => text('💧'.repeat(5000)), () => text('x'.repeat(40_000))
+    const { send, fake, events, limits, settled } = fixture(t);
+    for (const [failure, cost] of [
+        // An error of the provider is free. When no price is known, the whole hold stays.
+        [() => new Response(KEY, { status: 429 }), 0], [() => Response.redirect('https://other.example'), 0],
+        [() => { throw new Error(KEY); }, null], [() => new Response('not JSON'), null], [() => Response.json({ ...success, padding: 'x'.repeat(200_000) }), null],
+        [() => Response.json({ ...success, stop_reason: 'max_tokens' }), 11_000], [() => Response.json({ ...success, stop_reason: 'refusal' }), 11_000],
+        [() => Response.json({ ...success, content: [] }), 11_000], [() => Response.json({ ...success, model: 'other' }), 11_000],
+        [() => Response.json({ ...success, usage: undefined, stop_reason: 'refusal' }), 100_000]
     ]) {
         events.length = 0;
         limits.length = 0;
+        settled.length = 0;
         fake.provider = failure;
         await denied(await send(), 502, 'upstream');
         assert.deepEqual(events, ['match', 'reserve', 'provider']);
         assert.equal(limits.length, 1);
+        assert.deepEqual(settled.map(([, , paid]) => paid), cost === null ? [] : [cost]);
+    }
+});
+
+const answer = (value) => Response.json({ ...success, content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify({ ...mock, ...value }) }] });
+
+test('an answer that fails the check is asked for once more under the same reservation, and never shown', async t => {
+    const { send, fake, events, settled } = fixture(t);
+    const tip = (more) => ({ tip: { ...mock.tip, ...more } });
+    for (const bad of [' ', KEY, '{}', { verdict: 'You died 7 times.' }, { verdict: 'You died seven times.' }, { verdict: 'Haze was too much.' }, { verdict: '' }, { verdict: `See ${SALT}` },
+        { verdict: '[a](https://x.example)' }, { verdict: 'x '.repeat(100) }, { moments: 'none' }, tip({ line: 'Buy Echo Shard.' }), tip({ line: 'Place more wards.' }), tip({ answers: 99 }), { tip: null }]) {
+        events.length = 0;
+        fake.provider = () => answer(bad);
+        await denied(await send(), 502, 'upstream');
+        assert.deepEqual(events, ['match', 'reserve', 'provider', 'provider'], JSON.stringify(bad));
+        assert.equal(settled.at(-1)[2], 22_000);
+    }
+    for (const first of [() => answer({ verdict: 'You got 9 kills.' }), () => Response.json({ ...success, stop_reason: 'schema_enforcement_failed' })]) {
+        events.length = 0;
+        fake.provider = () => (events.filter(e => e === 'provider').length === 1 ? first() : Response.json(success));
+        assert.deepEqual(await (await send()).json(), { review: REVIEW, model: MODEL });
+    }
+});
+
+test('a wrong line gives way to the one written in the code, and the card stays', async t => {
+    const { send, fake, events } = fixture(t);
+    for (const line of ['You killed Haze.', 'Four great minutes.', '<b>Good</b>']) {
+        fake.provider = () => answer({ moments: [{ id: 1, line }, { id: 9, line: 'No such card.' }] });
+        const { review } = await (await send()).json();
+        assert.deepEqual(review.moments, [{ ...REVIEW.moments[0], line: 'You looked after yourself well here.' }]);
+    }
+    assert.equal(events.filter(e => e === 'provider').length, 3);
+    fake.provider = () => answer({ moments: [], tip: { answers: 1, ability: 'Soul Exchange', line: 'Save Soul Exchange for a close call.' } });
+    const { review } = await (await send()).json();
+    assert.equal(review.moments.length, 1);
+    assert.equal(review.tip.ability, 1307289689);
+});
+
+test('the review gets the letters of the match page, and works without them', async t => {
+    const { send, calls, fake } = fixture(t);
+    const prompt = () => JSON.parse(calls.at(-1).init.body).messages[0].content;
+    const data = metadata();
+    Object.assign(data.match_info.players[1], { kills: 10, deaths: 1, assists: 5, net_worth: 40_000 });
+    fake.data = () => Response.json(data);
+    const row = (i, more) => ({ match_id: 1000 + i, hero_id: 4, start_time: 1797000000 + i * 4000, game_mode: 1, match_mode: 1, player_team: 0, match_result: 0,
+        player_kills: 2, player_deaths: 4, player_assists: 2, match_duration_s: 1800, net_worth: 30_000, ...more });
+    const now = { ...row(0), match_id: MATCH, start_time: 1797994878 };
+    const past = (more) => Array.from({ length: 8 }, (_, i) => row(i, more));
+    fake.history = () => Response.json([now, ...past()]);
+    fake.past = () => { throw new Error('offline'); };
+    const { review } = await (await send()).json();
+    assert.match(prompt(), /KDA S \(15\.0, usual 1\.0\), Souls a minute S/);
+    assert.deepEqual(review.grades[0], { key: 'kda', label: 'KDA', tier: 'S', value: '15.0', usual: '1.0', share: 100 });
+    assert.match(prompt(), /Above your usual\. 15\.0\. KDA\. Your usual on Lady Geist is 1\.0\./);
+    assert.doesNotMatch(calls.at(-1).init.body, /983357522|match-history|NaN|undefined/);
+    // A match less than half as long as usual is only compared by KDA.
+    fake.history = () => Response.json([now, ...past({ match_duration_s: 4400 })]);
+    const short = (await (await send()).json()).review;
+    assert.deepEqual(short.grades.map(g => g.key), ['kda']);
+    assert.deepEqual(short.notes, ['A short match, so only KDA is compared with your usual.']);
+    for (const broken of [() => Response.json([now, row(0)]), () => Response.json([]), () => Response.json([row(0)]), () => new Response(null, { status: 500 }), () => new Response('no'), () => { throw new Error(KEY); }]) {
+        fake.history = broken;
+        assert.deepEqual((await (await send()).json()).review.grades, []);
+        assert.match(prompt(), /too few earlier matches/);
     }
 });
 
@@ -294,8 +367,9 @@ function integrated(t) {
     };
     const restart = () => {
         committed = structuredClone(committed);
-        const object = new Budget({ storage }, {});
+        const object = new Budget({ storage }, { BUDGET_USD: http.cap ?? '50' });
         http.fake.reserve = (...args) => object.reserve(...args);
+        http.fake.settle = (...args) => object.settle(...args);
     };
     restart();
     const send = async (ip = '192.0.2.42') => {
@@ -305,14 +379,14 @@ function integrated(t) {
         for (const value of [KEY, SALT, ip]) assert.ok(!returned.includes(value));
         return { status: response.status, body, retry: Number(response.headers.get('Retry-After')) };
     };
-    return { ...http, send, restart, storage, advance: ms => { now += ms; }, attempts: () => committed.get('reservations')?.length ?? 0 };
+    return { ...http, send, restart, storage, advance: ms => { now += ms; }, limit: usd => { http.cap = usd; restart(); }, spent: () => committed.get('ledger')?.total ?? 0 };
 }
 
 test('concurrent HTTP duplicates plus a lost Claude reply and restart still spend once', async t => {
-    const { send, fake, advance, restart, events, attempts } = integrated(t);
+    const { send, fake, advance, restart, events, spent } = integrated(t);
     fake.provider = () => { throw new Error('Lost response ' + KEY); };
     const burst = await Promise.all(Array.from({ length: 12 }, () => send()));
-    const blocked = { status: 429, body: { error: 'duplicate' }, retry: 18 * 86_400 };
+    const blocked = { status: 429, body: { error: 'duplicate' }, retry: 86_400 };
     assert.equal(burst.filter(r => r.status === 502).length, 1);
     for (const response of burst) {
         assert.deepEqual(response, response.status === 502 ? { status: 502, body: { error: 'upstream' }, retry: 0 } : blocked);
@@ -320,33 +394,25 @@ test('concurrent HTTP duplicates plus a lost Claude reply and restart still spen
     advance(6 * 60_000);
     restart();
     assert.deepEqual(await send(), { ...blocked, retry: blocked.retry - 360 });
-    advance(4 * 86_400_000);
-    restart();
-    assert.deepEqual(await send(), { ...blocked, retry: blocked.retry - 360 - 4 * 86_400 });
-    assert.equal(attempts(), 1);
+    assert.equal(spent(), 100_000);
     assert.equal(events.filter(step => step === 'provider').length, 1);
 });
 
-test('HTTP requests cannot spend through an outage or race past the last reservation', async t => {
-    const { send, fake, events, storage, restart, attempts } = integrated(t);
+test('a pretend cap of a few cents: reviews stop by themselves before it, with nothing asked of Claude', async t => {
+    const { send, events, limit, spent, storage, advance } = integrated(t);
     storage.unavailable = true;
     assert.deepEqual(await send(), { status: 429, body: { error: 'busy' }, retry: 60 });
-    assert.equal(attempts(), 0);
     assert.ok(!events.includes('provider'));
     storage.unavailable = false;
-    for (let i = 1; i <= 249; i++) {
-        const id = i.toString(16).padStart(64, '0');
-        assert.deepEqual(await fake.reserve(id, id), { ok: true });
-    }
-    restart();
-    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => send('198.51.100.' + (i + 1))));
+    limit('0.13');
+    const answers = [];
+    for (let i = 1; i <= 8; i++) { answers.push(await send('198.51.100.' + i)); advance(86_400_000); }
+    assert.deepEqual(answers.map(r => r.status), [200, 200, 200, 429, 429, 429, 429, 429]);
+    assert.deepEqual(answers[3], { status: 429, body: { error: 'spent' }, retry: 86_400 });
+    assert.equal(spent(), 33_000);
+    assert.equal(events.filter(step => step === 'provider').length, 3);
+    limit('0.20');
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => send('203.0.113.' + (i + 1))));
     assert.equal(burst.filter(r => r.status === 200).length, 1);
-    for (const response of burst) {
-        if (response.status === 200) assert.deepEqual(response.body, { text: 'Mock review', model: MODEL });
-        else assert.deepEqual(response, { status: 429, body: { error: 'monthly' }, retry: 18 * 86_400 });
-    }
-    restart();
-    assert.equal((await send()).body.error, 'monthly');
-    assert.equal(attempts(), 250);
-    assert.equal(events.filter(step => step === 'provider').length, 1);
+    assert.ok(spent() <= 200_000);
 });

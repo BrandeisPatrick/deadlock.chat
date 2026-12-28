@@ -80,7 +80,7 @@ if (!['localhost', '127.0.0.1'].includes(base.hostname) || path === '/' || !path
     });
     const embedded = page.frameLocator('iframe');
     await embedded.locator('.ai summary').click();
-    await embedded.getByText('Site-funded coaching is offline.', { exact: false }).waitFor();
+    await embedded.getByText('coach is not in yet', { exact: false }).waitFor();
     assert.equal(await embedded.locator('[data-run]').count(), 0);
     assert.equal(await embedded.locator('#ai-key').count(), 0);
     assert.deepEqual(policyErrors, []);

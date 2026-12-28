@@ -51,7 +51,7 @@
 .player-numbers > :last-child { width: 50px; }
 .match-focus > .small { margin-top: 10px; }
 .grade-basis { margin-top: 10px; font-size: 14px; font-weight: 600; }
-.player-numbers > :first-child { width: 62px; }
+.player-numbers > :first-child { width: 70px; white-space: nowrap; }
 .player-meta { display: flex; align-items: center; gap: 6px; min-height: 22px; color: var(--muted); font-size: 13px; font-weight: 400; flex-wrap: wrap; }
 [aria-expanded='true'] .truncate { white-space: normal; overflow-wrap: anywhere; }
 .player-meta .rank, .player-meta .tag { flex: none; }

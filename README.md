@@ -12,7 +12,7 @@ Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local Q
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **AI coach** can review both teams or a single hero through an optional site-funded service. No visitor credentials are requested.
+- **AI coach** walks a player through a few key moments of a match, one card at a time, through an optional site-funded service. No visitor credentials are requested.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -61,11 +61,11 @@ Players and offline data are stored per browser origin. A new hostname starts wi
 
 ### Site-funded reviews
 
-The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. When the service is configured, a user can choose a hero or both teams and request one review. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
+The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. When the service is configured, a user can choose a hero and request one review. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
 
-A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot. It retrieves public metadata itself and builds a fixed Claude prompt. No arbitrary questions, provider selection or model overrides are accepted. The prompt contains game statistics, builds, event times and movement estimates. It omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data.
+A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot. It retrieves public metadata itself, picks the key moments, fills in every number and asks Claude only for the coach's short lines. No arbitrary questions, provider selection or model overrides are accepted. It omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data.
 
-The candidate uses Claude Haiku 4.5, two attempts per network per UTC day and a global allowance of 250 ten-cent reservations per UTC month. The same network, match and selection are protected against repeat charges through the end of that month and for at least 24 hours. Uncertain outcomes consume their reservation. The $25 allowance is a local safety limit. Keep the service disabled until the provider hard cap, model pricing, hosting and release approval are verified independently.
+The candidate uses Claude Sonnet 5.6. It counts what every review costs and stops for good before a total of $50, with at most a twentieth of that a day and three reviews per network a day. It also stops on the end date the operator sets. Keep the service disabled until the provider hard cap, model pricing, hosting and release approval are verified independently.
 
 Set only the approved public HTTPS Worker origin in `COACH_ORIGIN` when building an enabled client. Leaving it unset creates a statistics-only build. Keep secrets in the Worker environment. Never add a secret to a URL, client file, build variable, test, chat or repository. The Pages build uses a static Content Security Policy because Vercel response headers do not carry over. Other projects on the same hostname share the browser origin. The coach is disabled in frames.
 

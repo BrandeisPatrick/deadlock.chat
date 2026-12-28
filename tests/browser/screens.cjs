@@ -48,7 +48,10 @@ const tests = {
     ok('Undo preserves the player position', await row.getAttribute('data-id') === id);
     const image = row.locator(`.avatar img[src="${avatar}"]`);
     await image.waitFor({ timeout: 3000 });
-    ok('Undo recovers the avatar without a reload', await image.evaluate(async (img) => { await img.decode(); return img.naturalWidth > 0; }));
+    // The list may be drawn again meanwhile, so look the picture up each time.
+    const loaded = () => image.evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false);
+    for (let i = 0; i < 20 && !await loaded(); i += 1) await p.waitForTimeout(150);
+    ok('Undo recovers the avatar without a reload', await loaded());
   },
   async scroll(p) {
     await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row', { timeout: 40000 }); await p.waitForTimeout(2500);
@@ -124,7 +127,7 @@ const tests = {
       await p.setViewportSize({ width, height: 844 });
       ok(width + 'px: coaching status is visible before expanding', await coach.locator('[data-state]').isVisible());
       await coach.click();
-      ok(width + 'px: coach explains availability without a key', /coaching is offline/.test(await p.innerText('.ai-main')) &&
+      ok(width + 'px: coach explains availability without a key', /coach is not in yet/.test(await p.innerText('.ai-main')) &&
         !await p.locator('[data-run], #ai-key, input[type=password]').count());
       ok(width + 'px: coach touch target is a finger high', (await coach.boundingBox()).height >= 44);
       await coach.click();

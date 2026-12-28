@@ -2,20 +2,27 @@ const { run, base, y } = require('./lib.cjs');
 const { out } = require('./engine.cjs');
 const ok = (name, v, x = '') => { if (!v) process.exitCode = 1; console.log(v ? 'ok  ' : 'FAIL', name, x); };
 const only = process.argv.slice(2);
-const LONG = '## Verdict\n' + Array.from({ length: 14 }, (_, i) => `- Point ${i}: a sentence that is long enough to wrap on a phone and take some room on the screen.`).join('\n');
+const REVIEW = {
+  verdict: 'A saved verdict that is long enough to wrap on a phone.', won: true, durationS: 1800, kda: '5/4/3', notes: [], grades: [],
+  moments: Array.from({ length: 5 }, (_, i) => ({ kind: 'good', at: 300 * (i + 1), title: 'Card ' + i, big: '3 kills', detail: 'A detail of this card.', heroes: [], item: null, line: 'A line.' })),
+  tip: { line: 'A saved tip.', ability: null, goal: 'A goal.' }
+};
 
 const tests = {
   async review(width) {
     await run(async (p) => {
       await p.goto(base + '#/');
-      await p.evaluate(async (text) => {
+      const focus = await p.evaluate(async (review) => {
         const { store } = await import('./js/core/store.js');
-        await store.set('ai:coach:v1:125632282:team', { text });
-      }, LONG);
-      await p.goto(base + '#/match/125632282');
+        const { match_info: { players } } = await (await fetch('https://api.deadlock-api.com/v1/matches/125632282/metadata')).json();
+        const { player_slot, account_id } = players.find((o) => o.account_id);
+        await store.set('ai:coach:v2:125632282:' + player_slot, { review });
+        return account_id;
+      }, REVIEW);
+      await p.goto(base + '#/match/125632282?focus=' + focus);
       await p.locator('.ai-review').waitFor({ state: 'attached', timeout: 60000 });
       await p.click('.ai summary');
-      ok(width + ': saved review is readable', await p.locator('.ai-review').isVisible() && await p.locator('.ai-review li').count() === 14);
+      ok(width + ': saved review is readable', await p.locator('.ai-review').isVisible() && await p.locator('.card').count() === 7);
       await p.click('.ai summary');
       const link = p.locator('a[href^="#/player/"]:visible').last();
       const row = p.locator('[data-open]:visible').nth(4); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(400); await link.scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
@@ -31,7 +38,7 @@ const tests = {
       const reloaded = await position();
       ok(width + ': reload keeps the same player in view', sameRow(reloaded), 'row ' + before.top + ' -> ' + reloaded.top);
       await p.click('.ai summary');
-      ok(width + ': reload keeps the review without a credential', await p.locator('.ai-review').getByText('Point 13:', { exact: false }).isVisible() && !await p.locator('[data-run], #ai-key').count());
+      ok(width + ': reload keeps the review without a credential', await p.locator('.card.is-on').getByText(/A saved verdict/).isVisible() && !await p.locator('[data-run], #ai-key').count());
     }, { width, mobile: width < 700 });
   },
   async toast() {
