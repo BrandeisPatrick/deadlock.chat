@@ -1,29 +1,23 @@
-/** The tiers of a match: each player against others on the same hero in matches of a similar rank. Pure functions. */
-import { badgeAt } from '../lib/dossier.js';
-import { judge, bandOf } from '../lib/tiers.js';
-import { isBrawl } from './words.js';
+/** The letters of the focus player: this match against their own earlier matches on the same hero. */
+import { getHistory, getMatchDamage } from '../core/deadlock.js';
+import { earlier, gradeMatch } from '../lib/tiers.js';
 
-/** Average rank of the match: as recorded, else from the players' ranks of today. Null when too few are known. */
-export function matchBadge({ before }) {
-    if (!before.rank) return null;
-    const [a, b] = before.rank.steps;
-    return badgeAt((a + b) / 2);
+/** Street Brawl, bots and private lobbies are not compared. */
+export const isGraded = ({ match }) => match.gameMode === 'Standard' && ['Ranked', 'Unranked'].includes(match.mode);
+
+/** The earlier matches, with damage where it is on record. onPartial gets them before the damage is here. */
+export async function loadPast({ id, startedAt }, { accountId, heroId }, { signal, onPartial }) {
+    const { data } = await getHistory(accountId, { signal });
+    const past = earlier(data, { heroId, matchId: Number(id), startMs: Date.parse(startedAt) });
+    onPartial(past);
+    if (!past.length) return past;
+    try {
+        const rows = new Map((await getMatchDamage(accountId, past.map((m) => m.matchId), { signal })).data.map((row) => [row.matchId, row]));
+        return past.map((m) => ({ ...m, damage: rows.get(m.matchId)?.damage, objective: rows.get(m.matchId)?.objective }));
+    } catch { return past; }
 }
 
-/** { kda, souls, damage, objective }, each { tier, standing, band } or null. Street Brawl has no fair comparison. */
-export function gradesOf(p, { dossier, tiers }) {
-    if (!tiers || isBrawl(dossier)) return {};
-    const minutes = dossier.match.durationS / 60;
-    const badge = matchBadge(dossier);
-    const grade = (metric, value) => judge(tiers, p.heroId, metric, value, badge);
-    const perMinute = (value) => (Number.isFinite(value) && minutes > 0 ? value / minutes : NaN);
-    const known = [p.kills, p.deaths, p.assists].every(Number.isFinite);
-    return {
-        kda: known ? grade('kda', (p.kills + p.assists) / Math.max(1, p.deaths)) : null,
-        souls: grade('souls', perMinute(p.souls)),
-        damage: grade('damage', perMinute(p.heroDamage)),
-        objective: grade('objective', perMinute(p.objectiveDamage))
-    };
+export function gradesOf(p, { dossier, own }) {
+    if (!own?.past || own.accountId !== p.accountId || !isGraded(dossier)) return {};
+    return gradeMatch({ ...p, damage: p.heroDamage, objective: p.objectiveDamage, durationS: dossier.match.durationS }, own.past);
 }
-
-export const matchBand = (dossier) => bandOf(matchBadge(dossier));

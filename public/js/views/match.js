@@ -1,6 +1,6 @@
 /** One match: the result, the AI review, both teams, and how the match went. */
 import { $, download, emptyBox, errorBox, fold, html, loadStyles, on, render, shareLinkOrCopy, skeleton, toast } from '../core/ui.js';
-import { ensureHeroes, ensureItems, hero, item, loadTiers, rank } from '../core/assets.js';
+import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { readMetadata } from '../core/match-record.js';
 import { gatherMatch, GATHER_STEPS } from '../core/gather.js';
@@ -8,6 +8,7 @@ import { savedPlayers } from '../core/players.js';
 import { go, keptHeight, replaceQuery, updateState } from '../core/router.js';
 import { headline, isBrawl, withFocus } from '../match/words.js';
 import { patch } from '../match/patch.js';
+import { isGraded, loadPast } from '../match/grades.js';
 import { mountLeadChart } from '../match/lead-chart.js';
 import { mountMovement } from '../match/movement.js';
 import { resultView } from '../match/result.js';
@@ -70,7 +71,7 @@ function showMatch(root, matchId, query, signal) {
     // Kept for the way back from a player or a matchup.
     const { open, folds, team = null, killers = null } = history.state ?? {};
     const state = {
-        match: null, metadata: null, dossier: null, tiers: null, steps: {}, focusId: Number(query.get('focus')) || null,
+        match: null, metadata: null, dossier: null, own: null, steps: {}, focusId: Number(query.get('focus')) || null,
         open: new Set(open), folds: new Set(folds), team, killers, sort: { key: 'souls', dir: 'descending' }
     };
     let review;
@@ -109,6 +110,7 @@ function showMatch(root, matchId, query, signal) {
             signal, matchPaths: state.metadata?.matchPaths ?? null
         });
         mountReview();
+        loadOwn();
     }
 
     function draw() {
@@ -117,6 +119,20 @@ function showMatch(root, matchId, query, signal) {
         for (const [name, section] of Object.entries(sections)) {
             const part = $(`[data-part="${name}"]`, root);
             if (part) patch(part, section(current));
+        }
+    }
+
+    /** The focus player's earlier matches on this hero, which the letters compare with. */
+    async function loadOwn() {
+        const { dossier, focus } = view();
+        if (!focus || !isGraded(dossier)) { state.own = null; return; }
+        if (state.own?.accountId === focus.accountId && !state.own.failed) return;
+        const own = { accountId: focus.accountId, hero: focus.hero };
+        state.own = own;
+        const show = (past) => { own.past = past; if (!signal.aborted && state.own === own) draw(); };
+        try { show(await loadPast(dossier.match, focus, { signal, onPartial: show })); } catch {
+            own.failed = true;
+            if (!signal.aborted && state.own === own) draw();
         }
     }
 
@@ -227,6 +243,7 @@ function showMatch(root, matchId, query, signal) {
         state.killers = null;
         replaceQuery({ focus: accountId });
         change();
+        loadOwn();
         focusMovement?.(accountId);
         const ready = mountReview();
         if (fromReview) {
@@ -276,7 +293,6 @@ function showMatch(root, matchId, query, signal) {
         updateState({ folds: [...state.folds] });
     }, { capture: true, signal });
 
-    loadTiers().then((tiers) => { state.tiers = tiers; if (!signal.aborted) draw(); });
     start();
 }
 

@@ -185,16 +185,29 @@ export function getHeroStats(filters = {}, options = {}) {
 }
 
 /**
- * One player's damage per minute, per hero, over some of their Standard matches: { heroId, damage, objective }, each { mean, middle }.
+ * One player's average damage per minute, per hero, over some of their Standard matches: { heroId, damage, objective }.
  * The match history has no damage. from, to: match ids; mode: 'ranked' | 'unranked' | undefined for both.
  */
 export function getPlayerDamage(accountId, { heroId, mode, from, to }, options = {}) {
-    const pick = ({ avg, percentile50 }) => ({ mean: avg, middle: percentile50 });
     return cached('/analytics/player-stats/metrics', {
         account_ids: accountId, bucket: 'hero', hero_ids: heroId || undefined, match_mode: mode, min_unix_timestamp: 0, min_match_id: from, max_match_id: to
     }, {
         ttl: minutes(60),
-        trim: (rows) => rows.map((r) => ({ heroId: r.bucket, damage: pick(r.player_damage_per_min), objective: pick(r.boss_damage_per_min) })),
+        trim: (rows) => rows.map((r) => ({ heroId: r.bucket, damage: r.player_damage_per_min.avg, objective: r.boss_damage_per_min.avg })),
+        ...options
+    });
+}
+
+/** One player's damage in single matches: { matchId, damage, objective }. Matches that are not collected are left out. */
+export function getMatchDamage(accountId, matchIds, options = {}) {
+    return cached('/matches/metadata', {
+        account_ids: accountId, match_ids: [...matchIds].sort((a, b) => a - b), only_filtered_players: true, include_player_final_stats: true, limit: matchIds.length
+    }, {
+        ttl: minutes(24 * 60),
+        trim: (rows) => rows.map(({ match_id: matchId, players }) => {
+            const stats = players?.find((p) => p.account_id === accountId)?.final_stats;
+            return { matchId, damage: stats?.player_damage, objective: stats?.boss_damage };
+        }),
         ...options
     });
 }

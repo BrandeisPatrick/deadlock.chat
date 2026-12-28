@@ -46,12 +46,11 @@
 
 .player-columns, .player-row { display: flex; align-items: center; gap: 10px; }
 .player-columns { justify-content: space-between; padding-bottom: 6px; color: var(--muted); font-size: 12px; }
-.player-numbers { flex: none; display: grid; justify-items: end; gap: 4px; }
-.player-kda { font-weight: 700; }
-.player-souls { display: inline-block; min-width: 38px; color: var(--muted); text-align: right; }
-.player-tiers { display: grid; grid-template-columns: repeat(4, 32px); text-align: center; }
-.player-tiers .tier { vertical-align: top; }
-.graded { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.player-numbers { flex: none; display: flex; gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.player-numbers > * { width: 40px; }
+.player-numbers > :last-child { width: 46px; }
+.grade-basis { margin-top: 10px; font-size: 14px; font-weight: 600; }
+.player-numbers > :first-child { width: 62px; }
 .player-meta { display: flex; align-items: center; gap: 6px; min-height: 22px; color: var(--muted); font-size: 13px; font-weight: 400; flex-wrap: wrap; }
 [aria-expanded='true'] .truncate { white-space: normal; overflow-wrap: anywhere; }
 .player-meta .rank, .player-meta .tag { flex: none; }

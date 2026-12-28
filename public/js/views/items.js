@@ -7,7 +7,7 @@ import { replaceQuery } from '../core/router.js';
 import { load, minutes, onStatus } from '../core/sync.js';
 import { clock, compact, num, pct, points } from '../lib/format.js';
 import { LOW_SAMPLE } from '../lib/stats.js';
-import { rankTiers, RULE } from '../lib/tiers.js';
+import { LIST_RULE, rankTiers } from '../lib/tiers.js';
 import { apiFilters, countText, describe, filterQuery, RANK_MEANING, readFilters, searchField, select, timeAndRank } from '../stats/filters.js';
 import { COMMON_SHARE, itemNumbers, RARE_SHARE, TIERS, tierAverages, typicalOrder } from '../stats/item-numbers.js';
 import { announce, BUSY_TEXT, createLoader, freshText } from '../stats/loader.js';
@@ -75,7 +75,7 @@ function orderView(entries, name) {
 
 function meanings(averages, who) {
     return html`<details class="stats-more"><summary>What the numbers mean</summary><dl class="meanings">
-        <dt>Tiers</dt><dd>${RULE} They rank the items of one price by how many points they win more than its average.</dd>
+        <dt>Tiers</dt><dd>${LIST_RULE} They rank the items of one price by how many points they win more than its average.</dd>
         <dt>Against its price</dt><dd>The item's win rate minus the average of all items of its price bought ${who}, in points. ${averages ? `Those averages are ${TIERS.map((tier) => `${pct(averages.get(tier))} for ${price(tier)}`).join(', ')}.` : ''} Green and red mean the difference is larger than chance would explain.</dd>
         <dt>It is a comparison, not proof</dt><dd>Some items are bought because a match is going well or badly. Metal Skin, for example, is near the bottom for almost every hero, most likely because players buy it when an enemy gun is already winning.</dd>
         <dt>Bought in</dt><dd>Share of matches in which the item was bought at least once: of the hero's matches when a hero is chosen, otherwise of all matches played by all players.</dd>

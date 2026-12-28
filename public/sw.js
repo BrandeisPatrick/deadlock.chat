@@ -18,9 +18,9 @@ const IMAGE_LIMIT = 500;
 const ENTRY = `${ROOT}js/app.js`;
 const SHELL = [
     '', 'styles/base.css', 'icon.svg', 'manifest.json',
-    'data/heroes.json', 'data/items.json', 'data/ranks.json', 'data/tiers.json',
+    'data/heroes.json', 'data/items.json', 'data/ranks.json',
     'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
-    'art/paper.webp', 'art/seal.webp', 'art/plate-dark.webp', 'art/button-red.webp'
+    'art/paper.webp', 'art/plate-dark.webp', 'art/button-red.webp'
 ].map((path) => ROOT + path);
 
 /** Saves the entry module and everything it imports, with view styles, by following the source. */

@@ -1,8 +1,8 @@
 /** Both teams: a team switch and tappable rows on phones, one sortable table on wide screens. */
-import { heroIcon, html, icon, rankTag, segmented, tierMark } from '../core/ui.js';
+import { heroIcon, html, icon, rankTag, segmented } from '../core/ui.js';
 import { clock, compact, num } from '../lib/format.js';
 import { detailsView } from './details.js';
-import { gradesOf } from './grades.js';
+import { isGraded } from './grades.js';
 import { isBrawl, isPrivate } from './words.js';
 
 /** Awards shown after the match. Phones have room for the first one only. */
@@ -13,7 +13,7 @@ const rankOf = (p) => p.rankOnDay ?? p.rank;
 
 const kdaOf = (p) => (p.kills + p.assists) / Math.max(1, p.deaths);
 
-/** Columns of the wide table: [key, label, value to sort by, text]. The last four carry a tier. */
+/** Columns of the wide table: [key, label, value to sort by, text]. */
 const COLUMNS = [
     ['rank', 'Rank', (p) => rankOf(p)?.badge ?? 0],
     ['kda', 'K/D/A', kdaOf, (p) => [p.kills, p.deaths, p.assists].map(num).join('/')],
@@ -37,13 +37,9 @@ function rankCell(p, steps) {
     return p.rankKnown ? rankTag(null) : html`<span class="rank">${steps.ranks === 'pending' ? 'Loading' : 'Unknown'}</span>`;
 }
 
-/** The four tiers in a row; a dash keeps the place of a missing one. */
-const TIER_HEADS = [['kda', 'KDA'], ['souls', 'Souls'], ['damage', 'Dmg'], ['objective', 'Obj']];
-
 function phoneRow(p, view) {
     const open = view.open.has(p.slot);
     const brawl = isBrawl(view.dossier);
-    const grades = gradesOf(p, view);
     return html`<li data-key="${p.slot}" class="${p.focus ? 'is-focus' : ''}">
         <button type="button" class="list-row player-row" data-open="${p.slot}" aria-expanded="${String(open)}" aria-controls="player-${p.slot}">
             ${heroIcon(p.heroId, 'md')}
@@ -52,8 +48,7 @@ function phoneRow(p, view) {
                 <span class="player-meta">${p.hero}${tags(p, false)}</span>
             </span>
             <span class="player-numbers">
-                <span class="mono"><span class="player-kda">${[p.kills, p.deaths, p.assists].map(num).join('/')}</span> <span class="player-souls">${compact(brawl ? p.heroDamage : p.souls)}</span></span>
-                ${brawl ? '' : html`<span class="player-tiers">${TIER_HEADS.map(([key, label]) => html`<span><span class="sr-only">${label} </span>${tierMark(grades[key], 'sm') || '–'}</span>`)}</span>`}
+                <b>${[p.kills, p.deaths, p.assists].map(num).join('/')}</b>${brawl ? '' : html`<span><span class="sr-only">Souls </span>${compact(p.souls)}</span>`}<span><span class="sr-only">Damage </span>${compact(p.heroDamage)}</span>
             </span>
         </button>
         <div id="player-${p.slot}" ${open ? '' : html`hidden`}>${open ? detailsView(p, view) : ''}</div>
@@ -64,20 +59,19 @@ function phone(view, order) {
     const { dossier, team } = view;
     return html`<div class="match-seg">${segmented('team', order.map((t) => [t, teamTitle(dossier.teams[t])]), team, 'Team')}</div>
         <div>
-            <div class="player-columns" aria-hidden="true"><span>Player</span>${isBrawl(dossier) ? html`<span>K/D/A, damage</span>` : html`<span class="player-tiers">${TIER_HEADS.map(([, label]) => html`<span>${label}</span>`)}</span>`}</div>
+            <div class="player-columns" aria-hidden="true"><span>Player</span><span class="player-numbers"><span>K/D/A</span>${isBrawl(dossier) ? '' : html`<span>Souls</span>`}<span>Damage</span></span></div>
             <ul class="list">${dossier.players.filter((p) => p.team === team).sort((a, b) => b.souls - a.souls || b.heroDamage - a.heroDamage).map((p) => phoneRow(p, view))}</ul>
         </div>`;
 }
 
 function wideRow(p, view, columns) {
-    const grades = gradesOf(p, view);
     const open = view.open.has(p.slot);
     return html`<tr data-key="${p.slot}" data-open="${p.slot}" class="${p.focus ? 'is-focus' : ''}">
             <td><button type="button" class="player-cell" aria-expanded="${String(open)}" aria-controls="player-${p.slot}">
                 ${icon('chevron', 16)}${heroIcon(p.heroId, 'sm')}
                 <span class="stack-tight"><strong class="truncate">${p.name}</strong><span class="player-meta">${p.hero}${tags(p, true)}</span></span>
             </button></td>
-            ${columns.map(([key, , , format]) => html`<td class="${key === 'rank' ? 'words' : ''}">${key === 'rank' ? rankCell(p, view.steps) : html`<span class="graded">${format(p)}${tierMark(grades[key], 'sm')}</span>`}</td>`)}
+            ${columns.map(([key, , , format]) => html`<td class="${key === 'rank' ? 'words' : ''}">${key === 'rank' ? rankCell(p, view.steps) : format(p)}</td>`)}
         </tr>
         <tr data-key="open-${p.slot}" id="player-${p.slot}" class="open-row" ${open ? '' : html`hidden`}><td colspan="${columns.length + 1}">${open ? detailsView(p, view) : ''}</td></tr>`;
 }
@@ -117,6 +111,7 @@ export function scoreboardView(view) {
     const note = rankNote(view.dossier);
     return html`<div class="section-head"><h2>Scoreboard</h2><p>${view.wide ? 'Select' : 'Tap'} a player for more</p></div>
         ${view.wide ? wide(view, teamOrder(view)) : phone(view, teamOrder(view))}
+        ${!view.focus && isGraded(view.dossier) ? html`<p class="small muted">Open a player and choose "Focus on this player" to grade their match.</p>` : ''}
         ${note && view.wide ? html`<p class="small muted">${note}</p>` : ''}`;
 }
 

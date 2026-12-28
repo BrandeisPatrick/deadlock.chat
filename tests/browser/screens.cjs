@@ -138,7 +138,7 @@ const tests = {
     await p.goto(base + '#/match/159225071?focus=187900814');
     await p.locator('.match-focus .tier').nth(3).waitFor({ timeout: 60000 });
     const hero = await p.locator('.match-focus').innerText();
-    ok('exact hero damage and souls visible before expanding', hero.includes('41,837') && hero.includes('33,700'));
+    ok('exact hero damage and souls visible before expanding', hero.includes('41,837') && hero.includes('941'));
     ok('details start closed', await p.locator('[data-fold][open]').count() === 0);
     for (const part of await p.locator('[data-fold]').evaluateAll((all) => all.map((e) => e.dataset.fold))) {
       await unfold(p, part);
@@ -162,15 +162,17 @@ const tests = {
   async tiers(p) {
     const letters = (where) => p.locator(where + ' .tier').allInnerTexts().then((all) => all.map((t) => t.replace(/tier/i, '').trim()));
     const valid = (all) => all.length > 0 && all.every((t) => /^[SABCD]$/.test(t));
-    await p.goto(base + '#/player/187900814'); await p.waitForSelector('.record'); await p.waitForFunction(() => document.querySelectorAll('[data-summary] .grade .tier').length === 4, null, { timeout: 40000 });
-    ok('player: four graded numbers', valid(await letters('[data-summary]')), (await letters('[data-summary]')).join(''));
-    await p.click('.rule:not([data-filter-box]) summary'); ok('player: the rule is one tap away', /top 10%/.test(await p.innerText('[data-summary]')));
+    await p.goto(base + '#/player/187900814'); await p.waitForSelector('.record'); await p.waitForFunction(() => document.querySelectorAll('.match-row .tier').length > 4, null, { timeout: 40000 });
+    ok('player: matches carry letters, averages do not', valid(await letters('.match-row')) && !(await letters('[data-summary]')).length, (await letters('.match-row')).join(''));
+    await p.click('.rule:not([data-filter-box]) summary'); ok('player: the rule is one tap away', /own last 20 matches on the same hero/.test(await p.innerText('[data-history]')));
     await p.click('[data-filter-box] summary'); await p.selectOption('[data-filter="mode"]', 'brawl'); await p.waitForTimeout(400);
     const brawl = [(await letters('[data-summary]')).length, await p.locator('.match-row .tier').count(), await p.locator('[data-summary] .grade').count(), await p.locator('[data-filter-box][open]').count()];
     ok('player: Street Brawl has two numbers and no letters', brawl.join() === '0,0,2,1', brawl.join());
     for (const tab of ['heroes', 'people', 'trend']) { await p.click(`[data-seg="show"][data-value="${tab}"]`); await p.waitForTimeout(200); ok('player: ' + tab + ' tab', await p.locator(`[data-tab="${tab}"]:not(#nav *)`).isVisible() && !await p.locator('[data-history]').isVisible()); }
     await p.goto(base + '#/match/159225071?focus=187900814'); await p.locator('.match-focus .tier').nth(3).waitFor({ timeout: 40000 });
-    ok('match: focus D D B D', (await letters('.match-focus')).join('') === 'DDBD', (await letters('.match-focus')).join(''));
+    await p.waitForFunction(() => /beats \d+ of 20/.test(document.querySelector('.match-focus').innerText)); ok('match: letters against the own last 20', valid(await letters('.match-focus')) && /own last 20 matches on /.test(await p.innerText('.grade-basis')), (await letters('.match-focus')).join('') + ' ' + (await p.innerText('.match-focus')).replace(/\n+/g, ' | '));
+    ok('letters: no badge, colour only on S', await p.evaluate(() => { const probe = (t) => { const e = document.createElement('span'); e.className = 'tier tier-' + t; document.body.append(e); const { color, backgroundImage: i, backgroundColor: b, boxShadow: s } = getComputedStyle(e); e.remove(); return { color, bare: i === 'none' && b === 'rgba(0, 0, 0, 0)' && s === 'none' }; }; const [s, ...rest] = [...'sabcd'].map(probe); return s.bare && rest.every((r) => r.bare && r.color === rest[0].color) && s.color !== rest[0].color; }));
+    ok('match: other players have numbers only', await p.locator('[data-part="scoreboard"] .tier').count() === 0);
     await p.goto(base + '#/match/157458131'); await p.waitForSelector('[data-part="scoreboard"] [data-open]'); await p.waitForTimeout(1500);
     ok('match: Street Brawl has no letters', await p.locator('.view .tier').count() === 0);
     for (const page of ['heroes', 'items']) { await p.goto(base + '#/' + page); await p.locator('h1', { hasText: new RegExp(page, 'i') }).waitFor(); await p.waitForSelector('[data-list] .tier', { timeout: 60000 }); const all = await letters('[data-list]'); ok(page + ': letters', valid(all) && all[0] === 'S', all.join('')); }

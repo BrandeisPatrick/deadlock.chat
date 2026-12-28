@@ -1,6 +1,6 @@
 /*
  * Deadlock Stats styles. Mobile first; the one breakpoint that changes the layout is 860px.
- * The look of the Deadlock card game: cream paper, black ink, a red seal, dark green plates with cut corners.
+ * The look of the Deadlock card game: cream paper, black ink, red accents, dark green plates with cut corners.
  * Saira for words and numbers, Saira Stencil One for titles and tiers.
  */
 
@@ -265,14 +265,10 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 
 /* ---------- Tiers ---------- */
 
-/* S is the red seal, A brass, B dark green, C paper, D faded. The letter always says it too. */
-.tier { --size: 38px; display: inline-grid; place-items: center; flex: none; width: var(--size); height: var(--size); border-radius: 50%; font: 400 calc(var(--size) * .52)/1 var(--display); }
-.tier-sm { --size: 24px; }
-.tier-s { background: url('../art/seal.webp') center / 100%; color: var(--on-accent); }
-.tier-a { background: #cf9a3c; box-shadow: inset 0 0 0 1.5px #7a5210; color: var(--text); }
-.tier-b { background: var(--plate); color: var(--on-plate); }
-.tier-c { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong); color: var(--text); }
-.tier-d { background: var(--surface-2); color: var(--muted); }
+/* Plain stencil letters. Only S has a colour. */
+.tier { flex: none; min-width: .7em; color: var(--text); font: 400 38px/1 var(--display); text-align: center; }
+.tier-sm { font-size: 22px; }
+.tier-s { color: var(--accent); }
 
 /* The few numbers that matter, each with its tier. */
 .grades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

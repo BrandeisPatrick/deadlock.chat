@@ -6,7 +6,7 @@ import { replaceQuery } from '../core/router.js';
 import { onStatus } from '../core/sync.js';
 import { compact, fixed, num, pct, points, safeUrl } from '../lib/format.js';
 import { LOW_SAMPLE } from '../lib/stats.js';
-import { rankTiers, RULE } from '../lib/tiers.js';
+import { LIST_RULE, rankTiers } from '../lib/tiers.js';
 import { apiFilters, countText, describe, filterQuery, RANK_MEANING, readFilters, searchField, select, timeAndRank } from '../stats/filters.js';
 import { averageHero, dailyResults, heroNumbers, matchCount, trendOf } from '../stats/hero-numbers.js';
 import { announce, BUSY_TEXT, createLoader, freshText } from '../stats/loader.js';
@@ -76,7 +76,7 @@ function meanings(trendDays) {
     const until = dayRange(1, 7);
     const before = dayRange(8, 14);
     return html`<details class="stats-more"><summary>What the numbers mean</summary><dl class="meanings">
-        <dt>Tiers</dt><dd>${RULE} They rank all heroes by win rate with the time and rank you chose.</dd>
+        <dt>Tiers</dt><dd>${LIST_RULE} They rank all heroes by win rate with the time and rank you chose.</dd>
         <dt>Win rate</dt><dd>Share of the hero's matches that were won. A figure such as ±2.1 appears when there are few matches: the true value is probably within that many points.</dd>
         <dt>Pick rate</dt><dd>Share of matches that had this hero in them, on either team. Each match has 12 heroes, so the average hero is in about ${pct(12 / heroList().length, 0)}.</dd>
         <dt>7-day change</dt><dd>Win rate of the last seven full days (${until}) minus the seven days before (${before}), in points. Grey changes are small enough to be chance. The line covers the last ${trendDays} days as a 7-day average, on the same scale for every hero.</dd>

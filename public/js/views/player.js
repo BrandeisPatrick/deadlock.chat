@@ -1,18 +1,18 @@
 /** Player profile: form, heroes, people played with, and match history. */
 import { getConnections, getHistory, getPlayerDamage, getProfiles, getRanks } from '../core/deadlock.js';
-import { ensureHeroes, hero, loadTiers } from '../core/assets.js';
+import { ensureHeroes, hero } from '../core/assets.js';
 import { isSaved, LIMIT, onPlayers, removePlayer, savedPlayers, savePlayer } from '../core/players.js';
 import { replaceQuery, updateState } from '../core/router.js';
 import { mountSearch, refreshRecent, shownName } from '../core/search.js';
 import { minutes, onStatus, status } from '../core/sync.js';
 import {
-    avatar, bandName, emptyBox, errorBox, gradeTile, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, tierMark, tierRule, toast, $, $$
+    avatar, emptyBox, errorBox, gradeTile, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, tierMark, tierRule, toast, $, $$
 } from '../core/ui.js';
 import { clock, fixed, num, pct, plural, safeUrl, timeAgo } from '../lib/format.js';
-import { byHero, kda, streak, summarize } from '../lib/history.js';
+import { byHero, streak, summarize } from '../lib/history.js';
 import { margin } from '../lib/stats.js';
 import { parseQuery, profileUrl } from '../lib/steam-id.js';
-import { bandOf, ENOUGH, judge, typical } from '../lib/tiers.js';
+import { earlier, gradeMatch, isStandard } from '../lib/tiers.js';
 
 export const title = 'Player';
 
@@ -90,8 +90,6 @@ function byDay(matches) {
 }
 
 const soulsPerMin = (m) => (m.durationS ? m.souls / (m.durationS / 60) : NaN);
-const isStandard = (m) => m.gameMode === 1 && [1, 4].includes(m.matchMode);
-const kdaOf = (m) => kda(m.kills, m.deaths, m.assists);
 const winLoss = ({ wins, losses }) => `${num(wins)}–${num(losses)}`;
 
 /* ---------- Redrawing in place ---------- */
@@ -247,11 +245,11 @@ function matchTable(days, accountId, fresh, gradesOf) {
     </table></div>`;
 }
 
-function heroRow(row, grades) {
+function heroRow(row) {
     return html`<li><a class="list-row" href="#/matchups/${row.heroId}" data-key="h${row.heroId}">
         ${heroIcon(row.heroId)}
         <span class="grow stack-tight"><strong class="truncate">${hero(row.heroId).name}</strong><span class="meta">${winLoss(row)}, ${pct(row.winRate, 0)} won</span></span>
-        <span class="match-numbers">${graded(html`<b>${fixed(row.kda, 1)}</b><span class="meta"> KDA</span>`, grades.kda)}${graded(html`<span class="meta">${num(row.soulsPerMin)} souls/min</span>`, grades.souls)}</span>
+        <span class="match-numbers"><span><b>${fixed(row.kda, 1)}</b><span class="meta"> KDA</span></span><span class="meta">${num(row.soulsPerMin)} souls/min</span></span>
     </a></li>`;
 }
 
@@ -294,10 +292,8 @@ export async function mount(root, { params, query, signal }) {
     let updatedAt = null;
     // True while saved matches are on screen and newer ones are on their way.
     let old = false;
-    let tiers = null;
     // Damage of the matches in the window: the request it belongs to, and its rows once they are here.
     let damage = { key: '' };
-    let filtersOpen = false;
     let syncing = false;
     let outcome = '';
     // Kept for the way back from a match or a player, which needs the same rows.
@@ -388,33 +384,21 @@ export async function mount(root, { params, query, signal }) {
         const selected = (yes) => (yes ? html`selected` : '');
         redraw($('[data-filters]', body), html`
             ${segmented('last', WINDOWS, filters.last, 'Matches counted')}
-            <details class="rule" data-filter-box ${filtersOpen ? html`open` : ''}><summary>${filters.mode ? MODES[filters.mode] : 'All modes'}, ${filters.hero ? hero(filters.hero).name : 'all heroes'}</summary><div class="player-selects">
+            <details class="rule" data-filter-box ${$('[data-filter-box]', body)?.open ? html`open` : ''}><summary>${filters.mode ? MODES[filters.mode] : 'All modes'}, ${filters.hero ? hero(filters.hero).name : 'all heroes'}</summary><div class="player-selects">
             ${modes.length > 1 ? html`<select class="select" data-filter="mode" data-key="mode" aria-label="Mode"><option value="">All modes</option>${modes.map((mode) => html`<option value="${mode}" ${selected(mode === filters.mode)}>${MODES[mode]}</option>`)}</select>` : ''}
             <select class="select" data-filter="hero" data-key="hero" aria-label="Hero"><option value="">All heroes</option>${heroes.map((row) => html`<option value="${row.heroId}" ${selected(row.heroId === filters.hero)}>${hero(row.heroId).name} (${row.matches})</option>`)}</select></div></details>`);
     }
 
-    /* Tiers */
+    /* Letters and damage */
 
-    /** Each match against others on the same hero at the rank of that match, or at today's rank when none was recorded. */
-    const grade = (m, metric, value) => (isStandard(m) ? judge(tiers, m.heroId, metric, value, m.badge || badge) : null);
-    const gradesOf = (m) => ({ kda: grade(m, 'kda', kdaOf(m)), souls: grade(m, 'souls', soulsPerMin(m)) });
+    /** Each match against this player's own matches on the hero before it, whatever the filters show. */
+    const gradesOf = (m) => (isStandard(m) ? gradeMatch(m, earlier(matches, m)) : {});
 
-    function typicalGrades(list) {
-        const grades = list.map(gradesOf);
-        const middleOf = (metric) => typical(grades.map((g) => g[metric] && { ...g[metric], weight: 1 }));
-        return { kda: middleOf('kda'), souls: middleOf('souls') };
-    }
-
-    /** { value: average per minute, grade } of 'damage' or 'objective' in the window, or null. */
+    /** Average per minute of 'damage' or 'objective' in the window, or NaN. */
     function damageOf(inWindow, metric) {
         const games = new Map(byHero(inWindow.filter(isStandard)).map((row) => [row.heroId, row.matches]));
-        const rows = (damage.rows ?? []).map((row) => ({ ...row, weight: games.get(row.heroId) ?? 0 })).filter((row) => row.weight && Number.isFinite(row[metric].mean));
-        const total = rows.reduce((sum, row) => sum + row.weight, 0);
-        if (!total) return null;
-        return {
-            value: rows.reduce((sum, row) => sum + row[metric].mean * row.weight, 0) / total,
-            grade: typical(rows.map((row) => ({ ...judge(tiers, row.heroId, metric, row[metric].middle, badge), weight: row.weight })))
-        };
+        const rows = (damage.rows ?? []).map((row) => ({ value: row[metric], weight: games.get(row.heroId) ?? 0 })).filter((row) => row.weight && Number.isFinite(row.value));
+        return rows.reduce((sum, row) => sum + row.value * row.weight, 0) / rows.reduce((sum, row) => sum + row.weight, 0);
     }
 
     async function loadDamage(inWindow) {
@@ -441,13 +425,11 @@ export async function mount(root, { params, query, signal }) {
         const now = summarize(inWindow);
         const [main] = byHero(inWindow);
         const card = safeUrl(hero(main.heroId).card);
-        const grades = typicalGrades(inWindow);
         const dealt = (metric) => {
             const found = damageOf(inWindow, metric);
-            return gradeTile(metric === 'damage' ? 'Damage' : 'Objectives', found ? num(found.value) : damage.pending ? '…' : '–', !found && !damage.pending ? 'Not on record' : metric === 'damage' ? 'a minute' : 'damage a minute', found?.grade);
+            return gradeTile(metric === 'damage' ? 'Damage' : 'Objectives', Number.isFinite(found) ? num(found) : damage.pending ? '…' : '–', !Number.isFinite(found) && !damage.pending ? 'Not on record' : metric === 'damage' ? 'a minute' : 'damage a minute');
         };
         const marks = inWindow.filter((m) => !m.notScored).slice(0, MARKS).reverse();
-        const band = bandOf(badge);
         redraw(section, html`<div class="record${card ? ' has-card' : ''}">
                 <div><p>${windowText(inWindow)}</p>
                     <p class="record-score">${now.scored ? html`${num(now.wins)}<small>won</small> ${num(now.losses)}<small>lost</small>` : 'Not scored'}</p>
@@ -456,11 +438,10 @@ export async function mount(root, { params, query, signal }) {
                 ${card ? html`<img src="${card}" alt="" width="280" height="380" decoding="async">` : ''}
             </div>
             <dl class="grades">
-                ${gradeTile('KDA', fixed(now.kda, 2), [now.kills, now.deaths, now.assists].map((v) => fixed(v, 1)).join(' / '), grades.kda)}
-                ${gradeTile('Souls', num(now.soulsPerMin), 'a minute', grades.souls)}
+                ${gradeTile('KDA', fixed(now.kda, 2), [now.kills, now.deaths, now.assists].map((v) => fixed(v, 1)).join(' / '))}
+                ${gradeTile('Souls', num(now.soulsPerMin), 'a minute')}
                 ${inWindow.some(isStandard) ? [dealt('damage'), dealt('objective')] : ''}
-            </dl>
-            ${tiers ? tierRule(`Each Standard match is compared with other matches on the same hero over the last 30 days, ${band.min ? `at a similar rank (${bandName(band)}, or the rank of that match)` : 'at all ranks, because the rank of this player is unknown'}. The big letters show the middle one of these matches and need at least ${ENOUGH}. Street Brawl gets no letters.`) : ''}`);
+            </dl>`);
     }
 
     /** What the summary leaves out: how the numbers moved, and how far to trust them. */
@@ -510,7 +491,7 @@ export async function mount(root, { params, query, signal }) {
         const rows = byHero(inWindow);
         const shown = allHeroes ? rows : rows.slice(0, TOP_HEROES);
         redraw(section, html`<div class="section-head"><h2>Heroes</h2><p>${windowText(inWindow)}</p></div>
-            ${rows.length ? html`<ul class="list">${shown.map((row) => heroRow(row, typicalGrades(inWindow.filter((m) => m.heroId === row.heroId))))}</ul>` : html`<p class="muted">No heroes in these matches.</p>`}
+            ${rows.length ? html`<ul class="list">${shown.map((row) => heroRow(row))}</ul>` : html`<p class="muted">No heroes in these matches.</p>`}
             ${rows.length > TOP_HEROES ? html`<button class="btn" type="button" data-all-heroes data-key="all-heroes" aria-expanded="${String(allHeroes)}">${allHeroes ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}`);
     }
 
@@ -523,6 +504,7 @@ export async function mount(root, { params, query, signal }) {
         const section = $('[data-history]', body);
         const days = byDay(list.slice(0, limit));
         redraw(section, html`<div class="section-head"><h2>Match history</h2><p>${plural(list.length, 'match', 'matches')}</p></div>
+            ${list.some(isStandard) ? tierRule('Each Standard match is measured against this player\'s own last 20 matches on the same hero before it, not against other players. Souls are compared per minute. Street Brawl gets no letters.') : ''}
             ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf) : html`<p class="muted">No matches fit these filters.</p>`}
             ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(PAGE, list.length - limit)} more</button>` : ''}`);
     }
@@ -722,9 +704,6 @@ export async function mount(root, { params, query, signal }) {
     });
     const stopStatus = onStatus(() => drawHead());
     const timer = setInterval(() => { drawHead(); keepCurrent(); }, 60_000);
-
-    body.addEventListener('toggle', ({ target }) => { if (target.matches('[data-filter-box]')) filtersOpen = target.open; }, { capture: true, signal });
-    loadTiers().then((table) => { tiers = table; if (!signal.aborted && matches?.length) drawBody(); });
 
     drawHead();
     loadProfile();

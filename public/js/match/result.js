@@ -1,8 +1,9 @@
 /** The answer first: who won, the score, and how the focus player did. */
-import { bandName, gradeTile, heroIcon, html, icon, tierRule } from '../core/ui.js';
+import { gradeTile, heroIcon, html, icon, tierRule } from '../core/ui.js';
 import { hero } from '../core/assets.js';
 import { clock, compact, num, pct, plural, safeUrl } from '../lib/format.js';
-import { gradesOf, matchBand } from './grades.js';
+import { gradesOf, isGraded } from './grades.js';
+import { ENOUGH } from '../lib/tiers.js';
 import { headline, isBrawl, modeText, teamName } from './words.js';
 
 /** Two teams facing each other. rows: [{ label, values: [team 1, team 2], note }]; words: heading per team. */
@@ -19,6 +20,18 @@ export function versus(rows, { words = [teamName(0), teamName(1)], caption }) {
     </table>`;
 }
 
+/** What the letters compare with, in one line. */
+function comparison(p, { dossier, own }) {
+    if (isBrawl(dossier)) return html`<p class="small muted">No letters: they compare Standard matches, and this was a Street Brawl.</p>`;
+    if (!isGraded(dossier)) return html`<p class="small muted">No letters: they compare ranked and unranked matches only.</p>`;
+    if (own?.failed) return html`<p class="small muted">No letters: the earlier matches of this player did not load.</p>`;
+    if (!own?.past) return html`<p class="small muted">Comparing with earlier ${p.hero} matches.</p>`;
+    const count = own.past.length;
+    if (count < ENOUGH) return html`<p class="small muted">No letters yet: ${count ? `only ${plural(count, 'earlier match', 'earlier matches')}` : 'no earlier matches'} on ${p.hero}. They start after ${ENOUGH}.</p>`;
+    return html`<p class="grade-basis">Compared with this player's own last ${count} matches on ${p.hero}</p>
+        ${tierRule(`Each number is measured against the same player's Standard matches on ${p.hero} before this one, up to 20 of them, not against other players. Souls and damage are compared per minute, so long and short matches count the same.`)}`;
+}
+
 /** The four numbers people ask about. Everything else about a player opens from the scoreboard. */
 function reportCard(p, view) {
     const { dossier } = view;
@@ -26,16 +39,15 @@ function reportCard(p, view) {
     const grades = gradesOf(p, view);
     const minutes = dossier.match.durationS / 60;
     const perMinute = (value) => (Number.isFinite(value) && minutes > 0 ? `${num(value / minutes)} a minute` : '');
-    const graded = Object.values(grades).some(Boolean);
+    const tile = (label, value, note, grade) => gradeTile(label, value, grade ? `beats ${grade.beaten} of ${grade.of}` : note, grade);
     return html`<div class="match-focus">
         <dl class="grades">
-            ${gradeTile('K/D/A', [p.kills, p.deaths, p.assists].map(num).join('/'), Number.isFinite(p.killParticipation) ? `${pct(p.killParticipation, 0)} of kills` : '', grades.kda)}
-            ${brawl ? gradeTile('Healing', num(p.healing), perMinute(p.healing)) : gradeTile('Souls a minute', num(p.soulsPerMin), `${num(p.souls)} total`, grades.souls)}
-            ${gradeTile('Damage', num(p.heroDamage), perMinute(p.heroDamage), grades.damage)}
-            ${gradeTile('Objectives', num(p.objectiveDamage), 'damage dealt', grades.objective)}
+            ${tile('K/D/A', [p.kills, p.deaths, p.assists].map(num).join('/'), Number.isFinite(p.killParticipation) ? `${pct(p.killParticipation, 0)} of kills` : '', grades.kda)}
+            ${brawl ? tile('Healing', num(p.healing), perMinute(p.healing)) : tile('Souls a minute', num(p.soulsPerMin), `${num(p.souls)} total`, grades.souls)}
+            ${tile('Damage', num(p.heroDamage), perMinute(p.heroDamage), grades.damage)}
+            ${tile('Objectives', num(p.objectiveDamage), 'damage dealt', grades.objective)}
         </dl>
-        ${graded ? tierRule(`Compared with other ${p.hero} players in single Standard matches over the last 30 days, ${matchBand(dossier).min ? `at a similar rank (${bandName(matchBand(dossier))})` : 'at all ranks, because the rank of this match is unknown'}. Souls and damage are compared per minute, so long and short matches count the same.`)
-            : brawl ? html`<p class="small muted">No tiers: they are based on Standard matches, and this was a Street Brawl.</p>` : ''}
+        ${comparison(p, view)}
     </div>`;
 }
 

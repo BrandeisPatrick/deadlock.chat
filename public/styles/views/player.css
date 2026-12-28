@@ -17,6 +17,7 @@
 .player-actions .icon-btn { color: var(--text); }
 .player-sync { order: -1; flex: 1; color: var(--muted); }
 .player-save { order: -2; margin-right: 8px; }
+@media (max-width: 359px) { .player-actions { flex-wrap: wrap; } .player-sync { order: 1; flex-basis: 100%; } }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (min-width: 860px) {
     .player-head { grid-template: 'picture title actions' auto / auto minmax(0, 1fr) auto; }

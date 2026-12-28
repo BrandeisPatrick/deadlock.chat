@@ -1,7 +1,7 @@
 /** Shared UI pieces. Functions return html`` fragments unless noted. */
 import { html, trusted, safeUrl, points, timeAgo, esc } from '../lib/format.js';
 import { hero, heroList, item, rank } from './assets.js';
-import { RULE } from '../lib/tiers.js';
+import { OWN_RULE } from '../lib/tiers.js';
 
 export { html };
 
@@ -131,14 +131,9 @@ export function gradeTile(label, value, note, grade) {
     return html`<div class="grade"><dt>${label}</dt><dd class="grade-value">${value}</dd>${note ? html`<dd class="grade-note">${note}</dd>` : ''}${grade?.tier ? html`<dd class="grade-tier">${tierMark(grade)}</dd>` : ''}</div>`;
 }
 
-/** Names of the ranks in a band: "Acolyte to Sentinel". */
-export function bandName({ min, max }) {
-    return min ? [min, max].map((badge) => rank(badge)?.name.replace(/ \d+$/, '')).filter((name, i, all) => name && all.indexOf(name) === i).join(' to ') : 'all ranks';
-}
-
 /** What the letters mean, one tap away. text: what is compared with what. */
 export function tierRule(text) {
-    return html`<details class="rule"><summary>What S to D mean</summary><div class="stack"><p>${RULE}</p><p>${text}</p></div></details>`;
+    return html`<details class="rule"><summary>What S to D mean</summary><div class="stack"><p>${text}</p><p>${OWN_RULE}</p></div></details>`;
 }
 
 /** Closed by default: a title, and what waits behind it. */

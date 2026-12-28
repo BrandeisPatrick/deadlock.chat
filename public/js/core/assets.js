@@ -36,13 +36,6 @@ export function loadAssets() {
     return ready;
 }
 
-let tiers;
-/** How matches spread per hero and rank, for lib/tiers.js. Null when it does not load: the numbers then stand alone. */
-export function loadTiers() {
-    tiers ??= snapshot('tiers').catch(() => { tiers = undefined; return null; });
-    return tiers;
-}
-
 /** Fetches heroes the snapshot does not know yet. */
 export async function ensureHeroes(ids) {
     const missing = [...new Set(ids)].filter((id) => id && !heroes.has(id));
