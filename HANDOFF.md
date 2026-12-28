@@ -1,5 +1,7 @@
 # Deadlock Stats · Maintainer handoff
 
+> **28 December 2026.** Patrick chose to replace the old site at batlock.vercel.app with this version, under MIT, with coaching off. That overrides the GitHub Pages target, the Vercel retirement and the license question below. Coaching and its budget are still Patrick's to switch on.
+
 **Ready with gates · 27 December 2026.** A maintainer with private repository access can reproduce the static app and continue QA from this page. Patrick owns the project. Public release and paid coaching are on hold. **The old Vercel site still responds.** See [what needs action](#what-needs-action) before changing a host.
 
 | Reference | Verified checkpoint |

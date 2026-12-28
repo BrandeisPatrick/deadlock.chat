@@ -1,17 +1,9 @@
 {
-  "git": {
-    "deploymentEnabled": false
-  },
+  "buildCommand": "npm run build",
+  "outputDirectory": "_site",
   "functions": {
     "api/steam-user.mjs": {
       "maxDuration": 10
-    },
-    "api/deadlock-proxy.mjs": {
-      "maxDuration": 10
-    },
-    "api/analyze.mjs": {
-      "maxDuration": 60,
-      "includeFiles": "public/data/**"
     }
   },
   "headers": [
@@ -33,7 +25,7 @@
       ]
     },
     {
-      "source": "/api/((?!analyze).*)",
+      "source": "/api/(.*)",
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",

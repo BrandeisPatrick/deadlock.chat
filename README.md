@@ -2,7 +2,11 @@
 
 **Player search, match breakdowns and hero matchups for Deadlock.** Site-funded Claude reviews are optional and disabled by default.
 
-The release target is a static GitHub Pages project at `/deadlock.chat/`. Only the contents of `_site/` belong on the public host.
+The site is live at [batlock.vercel.app](https://batlock.vercel.app). A push to `main` updates it. Only the contents of `_site/` and the Steam link lookup in `api/steam-user.mjs` go online.
+
+To go back to an earlier version, revert it on `main`. The site before this redesign is commit `2793baa`.
+
+The [MIT license](LICENSE) covers the code.
 
 Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local QA, owner decisions and outstanding release approvals.
 
@@ -55,9 +59,9 @@ npm run dev        # edit and test the source at http://localhost:5173/
 
 Build with Node.js 22 or newer. The static build requires no package installation or credentials. Run the [browser checks](tests/browser/README.md) against the preview before publication. Publish only the contents of `_site/`. The repository contains historical files, tests and server functions that are intentionally absent from this directory. A Pages deployment can expose all uploaded files even if the repository is private.
 
-The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. Automatic Vercel deployments from Git are disabled in `vercel.json`. This setting does not pause a site that is already live.
+The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. Vercel does not need this: it builds `_site/` from `vercel.json`, and `.vercelignore` keeps the retired functions offline.
 
-Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. The old Vercel version predates that share feature, so those players may need to be added again.
+Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. On batlock.vercel.app the players of the old site carry over, because the address is the same.
 
 ### Site-funded reviews
 

@@ -48,4 +48,11 @@ if (origin) {
         .replace("connect-src 'self'", `connect-src 'self' ${origin}`);
     await writeFile(index, page);
 }
+// Vercel also runs api/steam-user.mjs, so custom Steam links work there. Plain static hosts say they cannot.
+if (process.env.VERCEL) {
+    const index = join(output, 'index.html');
+    const page = await readFile(index, 'utf8');
+    if (!page.includes('<html lang="en" data-static>')) throw new Error('No data-static mark to remove');
+    await writeFile(index, page.replace(' data-static', ''));
+}
 console.log('Prepared ' + files.size + ' static files in _site/');
