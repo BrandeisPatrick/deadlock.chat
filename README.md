@@ -2,7 +2,7 @@
 
 **Player search, match breakdowns and hero matchups for Deadlock.** Site-funded Claude reviews are optional and disabled by default.
 
-The site is live at [batlock.vercel.app](https://batlock.vercel.app). A push to `main` updates it. Only the contents of `_site/` and the Steam link lookup in `api/steam-user.mjs` go online.
+The site belongs at [batlock.vercel.app](https://batlock.vercel.app), built from `main`. On 28 December 2026 Vercel did not build pushes from this repository, so that address still showed the old site. Check the project's Git connection in Vercel first. Only the contents of `_site/` and the Steam link lookup in `api/steam-user.mjs` go online.
 
 To go back to an earlier version, revert it on `main`. The site before this redesign is commit `2793baa`.
 
