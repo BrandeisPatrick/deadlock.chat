@@ -1,0 +1,6 @@
+{
+  // The site itself: only the static files in _site/. The review service has its own settings in worker/.
+  "name": "deadlock-stats",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "_site" }
+}

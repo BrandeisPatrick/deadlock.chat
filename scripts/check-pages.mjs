@@ -18,7 +18,7 @@ let count = 0;
 for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const file = relative(root, join(entry.parentPath, entry.name));
-    if (!entry.isFile() || !/^(?:LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|art\/[\w-]+\.webp|data\/[a-z]+\.json)$/.test(file)) {
+    if (!entry.isFile() || !/^(?:_headers|LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|art\/[\w-]+\.webp|data\/[a-z]+\.json)$/.test(file)) {
         throw new Error('Unexpected public file: ' + file);
     }
     if (/^js\/ai\/(?:providers|keys|claude|prompt|movement|sse)\.js$/.test(file)) throw new Error('Unexpected provider or prompt code in ' + file);

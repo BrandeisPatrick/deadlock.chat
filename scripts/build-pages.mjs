@@ -11,7 +11,7 @@ const source = fileURLToPath(new URL('../public/', import.meta.url));
 const output = fileURLToPath(new URL('../_site/', import.meta.url));
 const files = new Set([
     'LICENSE.txt', 'fonts/OFL.txt',
-    'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
+    '_headers', 'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
     'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
     'art/paper.webp', 'art/plate-dark.webp', 'art/button-red.webp',
     'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',
@@ -48,7 +48,7 @@ if (origin) {
         .replace("connect-src 'self'", `connect-src 'self' ${origin}`);
     await writeFile(index, page);
 }
-// A preview can carry reviews written ahead of time, from a file outside the repository. See js/ai/site.js.
+// The site can carry reviews written ahead of time, for trying the coach while it is off. See js/ai/site.js.
 if (process.env.READY_REVIEWS) {
     const index = join(output, 'index.html');
     await copyFile(process.env.READY_REVIEWS, join(output, 'data/reviews.json'));

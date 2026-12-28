@@ -2,9 +2,9 @@
 
 **Player search, match breakdowns and hero matchups for Deadlock.** Site-funded Claude reviews are optional and disabled by default.
 
-The site belongs at [batlock.vercel.app](https://batlock.vercel.app), built from `main`. On 28 December 2026 Vercel did not build pushes from this repository, so that address still showed the old site. Check the project's Git connection in Vercel first. Only the contents of `_site/` and the Steam link lookup in `api/steam-user.mjs` go online.
+The site is live at [deadlock-stats.derby-night.workers.dev](https://deadlock-stats.derby-night.workers.dev), on Cloudflare. Pushing to GitHub does not update it. From a clean checkout of `main`, with a signed-in Wrangler, run `npm run deploy`.
 
-To go back to an earlier version, revert it on `main`. The site before this redesign is commit `2793baa`.
+To go back to an earlier version, run `npx wrangler rollback`. The old site at batlock.vercel.app is a separate Vercel project that still runs its September 2025 version.
 
 The [MIT license](LICENSE) covers the code.
 
@@ -59,9 +59,9 @@ npm run dev        # edit and test the source at http://localhost:5173/
 
 Build with Node.js 22 or newer. The static build requires no package installation or credentials. Run the [browser checks](tests/browser/README.md) against the preview before publication. Publish only the contents of `_site/`. The repository contains historical files, tests and server functions that are intentionally absent from this directory. A Pages deployment can expose all uploaded files even if the repository is private.
 
-The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. Vercel does not need this: it builds `_site/` from `vercel.json`, and `.vercelignore` keeps the retired functions offline.
+The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. If Vercel is connected again, it builds `_site/` from `vercel.json`, and `.vercelignore` keeps the retired functions offline.
 
-Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. On batlock.vercel.app the players of the old site carry over, because the address is the same.
+Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. Players saved on the old site at batlock.vercel.app do not carry over.
 
 ### Site-funded reviews
 

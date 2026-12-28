@@ -5,7 +5,7 @@ export function coachOrigin() {
     return /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(origin) ? origin : '';
 }
 
-/** Reviews written ahead of time that a preview build carries, by "match:slot": { at, review }. None on the normal site. */
+/** Reviews written ahead of time that this build carries, by "match:slot": { at, review }. */
 export async function readyReviews(matchId) {
     if (!document.querySelector('meta[name="ready-reviews"]')?.content) return new Map();
     const rows = await fetch('./data/reviews.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}));
