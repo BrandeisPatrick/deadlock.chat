@@ -4,7 +4,7 @@ import { clock, compact, esc, html, plural, points, safeUrl, signed, timeAgo } f
 import { parseOldQuery, parseQuery, toAccountId, toSteamId64 } from '../../public/js/lib/steam-id.js';
 import { normalizeHistory, streak, summarize, byHero } from '../../public/js/lib/history.js';
 import { counterRows, createDraftModel, expectedAgainst, heroRates, PRIOR_MATCHES, shrink, synergyRows } from '../../public/js/lib/stats.js';
-import { abilityText } from '../../public/js/lib/slim.js';
+import { abilityText, slimHero, slimItem } from '../../public/js/lib/slim.js';
 
 test('html escapes interpolated values, attributes and nested arrays', () => {
     const name = '<img src=x onerror="alert(1)">`\'';
@@ -122,4 +122,19 @@ test('ability text is plain and short', () => {
     assert.equal(abilityText({ description: { desc: '<b>Dash</b> forward,\n\n gaining {s:Speed} speed .' } }), 'Dash forward, gaining speed.');
     assert.ok(abilityText({ description: { desc: 'word '.repeat(100) } }).length <= 201);
     assert.equal(abilityText({}), '');
+});
+
+test('a broken picture address is passed over for the next one', () => {
+    const at = (name) => `https://assets-bucket.deadlock-api.com/images/${name}`;
+    const broken = at('panorama:""');
+    assert.equal(slimItem({ id: 1, name: 'Toughness', shop_image_webp: broken, image_webp: at('health.webp') }).icon, at('health.webp'));
+    assert.equal(slimItem({ id: 1, name: 'Toughness', shop_image_webp: broken }).icon, '');
+    assert.equal(slimHero({ id: 1, name: 'Haze', images: { icon_image_small_webp: broken, minimap_image_webp: at('haze_mm.webp') } }).icon, at('haze_mm.webp'));
+});
+
+test('an event item without a name gets a readable one and stays out of the shop list', () => {
+    const row = slimItem({ id: 1, name: 'upgrade_ghost_of_christmas_yet_to_come', shopable: true });
+    assert.equal(row.name, 'Ghost of Christmas yet to Come');
+    assert.equal(row.shopable, false);
+    assert.equal(slimItem({ id: 2, name: 'Extra Regen', shopable: true }).name, 'Extra Regen');
 });

@@ -3,7 +3,8 @@
  * (js/core/store.js), so only app files and images are handled here.
  *
  * App files: network first, so a deploy shows up on the next load; the saved copy is used offline.
- * Game images: saved copy first, because their URLs change when their content does.
+ * Game images: saved copy first, then a check for newer art, which shows the next time. A game update
+ * can replace a picture without changing its address.
  *
  * The build writes VERSION from the app files (scripts/stamp-version.mjs). A new version makes the
  * browser install this file again, which saves all app files as one matching set.
@@ -15,6 +16,8 @@ const PREFIX = `app-deadlock:${ROOT}:`;
 const APP = `${PREFIX}${VERSION}`;
 const IMAGES = `images-deadlock:${ROOT}:v3`;
 const IMAGE_LIMIT = 500;
+/** Pictures already checked since this worker started. The browser keeps its own copy for an hour on top. */
+const checked = new Set();
 const ENTRY = `${ROOT}js/app.js`;
 const SHELL = [
     '', 'styles/base.css', 'icon.svg', 'manifest.json',
@@ -79,20 +82,26 @@ async function networkFirst(request) {
     }
 }
 
-async function imageFirst(request) {
-    const cache = await caches.open(IMAGES);
-    const saved = await cache.match(request.url);
-    if (saved) return saved;
+async function loadImage(cache, request) {
     // Ask with CORS: without it the response is opaque, and browsers count each opaque
     // response as several MB, which could push the app's saved data out of storage.
     const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' }).catch(() => null);
-    if (!response) return fetch(request);
-    if (response.ok) {
+    if (response?.ok) {
+        checked.add(request.url);
         await save(cache, request.url, response.clone());
         const keys = await cache.keys();
         if (keys.length > IMAGE_LIMIT) await Promise.all(keys.slice(0, keys.length - IMAGE_LIMIT).map((old) => cache.delete(old)));
     }
     return response;
+}
+
+async function imageFirst(event) {
+    const { request } = event;
+    const cache = await caches.open(IMAGES);
+    const saved = await cache.match(request.url);
+    if (!saved) return await loadImage(cache, request) ?? fetch(request);
+    if (!checked.has(request.url)) event.waitUntil(loadImage(cache, request));
+    return saved;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -103,6 +112,6 @@ self.addEventListener('fetch', (event) => {
         if (!url.pathname.startsWith(ROOT) || url.pathname.startsWith(ROOT + 'api/')) return;
         event.respondWith(networkFirst(request));
     } else if (url.hostname === 'assets-bucket.deadlock-api.com' && request.destination === 'image') {
-        event.respondWith(imageFirst(request));
+        event.respondWith(imageFirst(event));
     }
 });
