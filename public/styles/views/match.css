@@ -48,7 +48,7 @@
 .player-columns { justify-content: space-between; padding-bottom: 6px; color: var(--muted); font-size: 12px; }
 .player-numbers { flex: none; display: flex; gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
 .player-numbers > * { width: 40px; }
-.player-numbers > :last-child { width: 46px; }
+.player-numbers > :last-child { width: 50px; }
 .match-focus > .small { margin-top: 10px; }
 .grade-basis { margin-top: 10px; font-size: 14px; font-weight: 600; }
 .player-numbers > :first-child { width: 62px; }
