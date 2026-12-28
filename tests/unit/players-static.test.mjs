@@ -27,3 +27,21 @@ test('new visitors and the old samples get no notice', () => {
         ['profile_garbage', 'Garbage', 'https://steamcommunity.com/id/some_sample']);
     assert.deepEqual(strandedOldPlayers(), []);
 });
+
+test('replaced examples give way to the new ones, but a player somebody saved stays', () => {
+    const [frog, quandale, bat, mykey] = [1876440473, 192707193, 1906485033, 146312110];
+    const ids = () => savedPlayers().map((p) => p.accountId);
+    assert.ok(ids().includes(quandale) && ids().includes(mykey) && !ids().includes(frog) && !ids().includes(bat));
+    const list = (...players) => saved.set('deadlock_players_v2', JSON.stringify(players.map(([accountId, sample]) => ({ accountId, label: 'Name', avatar: '', ...(sample ? { sample } : {}) }))));
+    list([1, true], [frog, true], [2, true], [bat, true]);
+    assert.deepEqual(ids(), [1, quandale, 2, mykey]);
+    assert.ok(savedPlayers().every((p) => p.sample));
+    list([frog], [mykey], [bat, true]);
+    assert.deepEqual(ids(), [frog, mykey]);
+    // Taking a new example off the list is final.
+    list([1, true], [mykey, true]);
+    assert.deepEqual(ids(), [1, mykey]);
+    saved.clear();
+    old(['profile_frog', 'Frog', 'https://steamcommunity.com/profiles/76561199836706201'], ['profile_2', 'Friend', 'https://steamcommunity.com/profiles/76561198116037141']);
+    assert.deepEqual(ids(), [quandale, 155771413]);
+});

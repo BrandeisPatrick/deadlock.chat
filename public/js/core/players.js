@@ -27,10 +27,13 @@ const OLD_SAMPLE_IDS = /^profile_(m_vestappen|anthony_bourdain|frog|garbage|pept
 const DEFAULTS = [
     ['76561198148166542', 'M Vestappen'],
     ['76561198116037140', 'Anthony Bourdain Swag'],
-    ['76561199836706201', 'Frog'],
+    ['76561198152972921', 'Quandale'],
     ['76561198043706926', 'Pepto-Bismol'],
-    ['76561199866750761', 'Bat']
+    ['76561198106577838', 'mykey']
 ].map(([id, label]) => ({ accountId: toAccountId(id), label, avatar: '', sample: true }));
+/** Examples that were shown before, by account id, and the example that took the place of each. */
+const REPLACED = new Map([['76561199836706201', 'Quandale'], ['76561199866750761', 'mykey']]
+    .map(([id, label]) => [toAccountId(id), DEFAULTS.find((p) => p.label === label)]));
 const LEGACY_VANITY = { thedolanizor: '76561198116037140', fisting_300_bucks: '76561198043706926' };
 
 const events = new EventTarget();
@@ -70,7 +73,7 @@ function oldPlayers() {
         const { accountId, vanity } = parseOldQuery(profile?.query);
         const known = LEGACY_VANITY[vanity?.toLowerCase()];
         const id = known ? toAccountId(known) : accountId;
-        const sample = OLD_SAMPLE_IDS.test(profile?.id) && DEFAULTS.some((p) => p.accountId === id);
+        const sample = OLD_SAMPLE_IDS.test(profile?.id) && (REPLACED.has(id) || DEFAULTS.some((p) => p.accountId === id));
         return { label: String(profile?.name ?? '').slice(0, 60), accountId: id, vanity: known ? null : vanity, sample };
     }).filter((p) => p.accountId || p.vanity);
 }
@@ -146,10 +149,23 @@ export function moveOldPlayers() {
 /** Saved players: [{ accountId, label, avatar }], most recently added first. */
 export function savedPlayers() {
     const saved = read(KEY);
-    if (Array.isArray(saved)) return saved.filter((p) => Number.isInteger(p?.accountId));
-    const initial = migrate();
+    if (Array.isArray(saved)) {
+        const players = saved.filter((p) => Number.isInteger(p?.accountId));
+        const current = currentSamples(players);
+        if (current !== players) write(current);
+        return current;
+    }
+    const initial = currentSamples(migrate());
     write(initial);
     return initial;
+}
+
+/** Swaps replaced examples for the new ones. A player the visitor saved stays, whoever it is. */
+function currentSamples(players) {
+    const replaced = (p) => p.sample && REPLACED.has(p.accountId);
+    if (!players.some(replaced)) return players;
+    const swapped = players.map((p) => (replaced(p) ? REPLACED.get(p.accountId) : p));
+    return swapped.filter((p, i) => p === players[i] || !players.some((other) => other.accountId === p.accountId));
 }
 
 function write(players) {
