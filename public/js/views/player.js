@@ -1,4 +1,5 @@
 /** Player profile: form, heroes, people played with, and match history. */
+import { readyMatches } from '../ai/site.js';
 import { getConnections, getHistory, getPlayerDamage, getProfiles, getRanks } from '../core/deadlock.js';
 import { ensureHeroes, hero } from '../core/assets.js';
 import { isSaved, LIMIT, onPlayers, removePlayer, savedPlayers, savePlayer } from '../core/players.js';
@@ -217,27 +218,27 @@ function dayScore(matches) {
 /** One number with its small tier, for the lists. */
 const graded = (text, grade) => html`<span class="graded">${text}${tierMark(grade, 'sm')}</span>`;
 
-function matchRows(days, accountId, fresh, gradesOf) {
+function matchRows(days, accountId, fresh, gradesOf, reviewed) {
     return days.map(({ key, matches }) => html`<section class="day" data-place="day-${key}">
         <h3><span>${dayName(matches[0].startMs)}</span><small class="muted">${dayScore(matches)}</small></h3>
         <ul class="list">${matches.map((m) => html`<li data-place="${m.matchId}"><a class="list-row match-row" href="${matchHref(m, accountId)}" data-key="m${m.matchId}">
             ${heroIcon(m.heroId)}
             <span class="grow stack-tight">
                 <span class="row match-line">${resultWord(m)}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}</span>
-                <span class="meta truncate">${modeOf(m) === 'unranked' ? '' : `${MODES[modeOf(m)]} · `}${clock(m.durationS)}${m.abandoned ? ' · left early' : ''}</span>
+                <span class="meta truncate">${modeOf(m) === 'unranked' ? '' : `${MODES[modeOf(m)]} · `}${clock(m.durationS)}${m.abandoned ? ' · left early' : ''}${reviewed.has(m.matchId) ? html` · <span class="has-review">${icon('spark', 12)} <span class="sr-only">AI </span>review</span>` : ''}</span>
             </span>
             <span class="match-numbers"><span class="sr-only">Kills, deaths, assists: </span>${graded(html`<b>${kdaText(m)}</b>`, gradesOf(m).kda)}${graded(html`<span class="meta">${num(soulsPerMin(m))} souls/min</span>`, gradesOf(m).souls)}</span>
         </a></li>`)}</ul>
     </section>`);
 }
 
-function matchTable(days, accountId, fresh, gradesOf) {
+function matchTable(days, accountId, fresh, gradesOf, reviewed) {
     return html`<div class="table-wrap"><table class="table match-table">
         <thead><tr><th scope="col">Hero</th><th scope="col">Result</th><th scope="col">K/D/A</th><th scope="col">Souls a minute</th><th scope="col">Length</th><th scope="col">Mode</th><th scope="col">Time</th></tr></thead>
         ${days.map(({ key, matches }) => html`<tbody data-place="day-${key}">
             <tr class="day-row"><th colspan="7" scope="rowgroup"><span>${dayName(matches[0].startMs)}</span><small>${dayScore(matches)}</small></th></tr>
             ${matches.map((m) => html`<tr class="match-link" data-place="${m.matchId}">
-                <td><a href="${matchHref(m, accountId)}" data-key="m${m.matchId}">${heroIcon(m.heroId, 'sm')}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}</a></td>
+                <td><a href="${matchHref(m, accountId)}" data-key="m${m.matchId}">${heroIcon(m.heroId, 'sm')}<span class="truncate">${hero(m.heroId).name}</span>${fresh.has(m.matchId) ? html`<span class="tag">New</span>` : ''}${reviewed.has(m.matchId) ? html`<span class="tag">${icon('spark', 12)}AI review</span>` : ''}</a></td>
                 <td class="words wrap">${resultWord(m)}</td><td>${graded(kdaText(m), gradesOf(m).kda)}</td><td>${graded(num(soulsPerMin(m)), gradesOf(m).souls)}</td><td>${clock(m.durationS)}</td>
                 <td class="words wrap muted">${MODES[modeOf(m)]}${m.abandoned ? ', left early' : ''}</td><td class="words muted">${timeOfDay(m.startMs)}</td>
             </tr>`)}
@@ -298,6 +299,12 @@ export async function mount(root, { params, query, signal }) {
     let outcome = '';
     // Kept for the way back from a match or a player, which needs the same rows.
     const { state: left } = history;
+    let reviewed = new Set();
+    readyMatches(accountId).then((found) => {
+        if (signal.aborted || !found.size) return;
+        reviewed = found;
+        if (matches?.length) drawBody();
+    });
     let limit = left?.limit ?? PAGE;
     let allHeroes = Boolean(left?.allHeroes);
     const fresh = new Set();
@@ -505,7 +512,7 @@ export async function mount(root, { params, query, signal }) {
         const days = byDay(list.slice(0, limit));
         redraw(section, html`<div class="section-head"><h2>Match history</h2><p>${plural(list.length, 'match', 'matches')}</p></div>
             ${list.some(isStandard) ? tierRule('Each Standard match is measured against this player\'s own last 20 matches on the same hero before it, not against other players. Souls are compared per minute. Street Brawl gets no letters.') : ''}
-            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf) : html`<p class="muted">No matches fit these filters.</p>`}
+            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf, reviewed) : html`<p class="muted">No matches fit these filters.</p>`}
             ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(PAGE, list.length - limit)} more</button>` : ''}`);
     }
 

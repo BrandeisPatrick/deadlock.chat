@@ -28,11 +28,11 @@ const DEFAULTS = [
     ['76561198148166542', 'M Vestappen'],
     ['76561198116037140', 'Anthony Bourdain Swag'],
     ['76561198152972921', 'Quandale'],
-    ['76561198043706926', 'Pepto-Bismol'],
+    ['76561198061739639', 'Landers'],
     ['76561198106577838', 'mykey']
 ].map(([id, label]) => ({ accountId: toAccountId(id), label, avatar: '', sample: true }));
 /** Examples that were shown before, by account id, and the example that took the place of each. */
-const REPLACED = new Map([['76561199836706201', 'Quandale'], ['76561199866750761', 'mykey']]
+const REPLACED = new Map([['76561199836706201', 'Quandale'], ['76561199866750761', 'mykey'], ['76561198043706926', 'Landers']]
     .map(([id, label]) => [toAccountId(id), DEFAULTS.find((p) => p.label === label)]));
 const LEGACY_VANITY = { thedolanizor: '76561198116037140', fisting_300_bucks: '76561198043706926' };
 

@@ -42,6 +42,11 @@ test('kills in a won fight, deaths to one hero, a late item and a hard lane are 
     assert.equal(found({ ...won, me: died([910, 5]) }, 'A fight your team won'), undefined);
     assert.equal(found({ ...won, objectives: [{ team: 1, at: 912, kind: 'walker' }] }, 'A fight your team won'), undefined);
     assert.equal(found({ ...won, mates: died([888, 5]) }, 'A fight your team won'), undefined);
+    // An objective lost soon after the fight is told too, and a trade that was not a gain is no win.
+    const trade = (...own) => found({ ...won, objectives: [{ team: 0, at: 950, kind: 'walker' }, { team: 0, at: 960, kind: 'shrine' }, ...own.map((kind) => ({ team: 1, at: 980, kind }))] }, 'A fight your team won');
+    assert.match(trade('guardian').detail, /Walker and Shrine followed\. The enemy team took Guardian\.$/);
+    assert.equal(trade('guardian', 'walker'), undefined);
+    assert.equal(trade('patron-shield'), undefined);
     const abrams = found({ me: died([300, 5], [600, 5], [1200, 5], [1500, 6]) }, 'Abrams had your number');
     assert.equal(abrams.detail, '3 of your 4 deaths were to Abrams: 5:00, 10:00, 20:00.');
     assert.equal(abrams.goal, 'Die to Abrams at most once.');

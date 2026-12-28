@@ -112,3 +112,5 @@
 .match-table tbody tr:last-child > * { border-bottom: 1px solid var(--line); }
 .match-link { cursor: pointer; }
 @media (hover: hover) { .match-link:hover > td { background: var(--surface-2); } }
+.has-review { color: var(--text); font-weight: 600; }
+.has-review svg { display: inline-block; vertical-align: -1px; }

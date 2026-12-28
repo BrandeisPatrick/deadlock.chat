@@ -14,7 +14,7 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
     const [, stored, ready] = await Promise.all([loadStyles('ai'), player && store.get(key), readyReviews(matchId)]);
     if (signal.aborted) return;
     const live = Boolean(coachOrigin()) && window.self === window.top;
-    const saved = stored?.data?.review ? stored : ready.get(slot);
+    const saved = stored?.data?.review ? stored : ready.get(player?.accountId);
     const availability = saved ? 'Saved review' : live ? 'Free' : ready.size ? 'Choose a hero' : 'Not enabled';
     render(container, html`<details class="ai" ${expanded ? html`open` : ''}>
         <summary>${icon('spark', 18)}<strong>AI review</strong><span data-state>${availability}</span>${icon('chevron', 16)}</summary>
@@ -42,7 +42,7 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
 
     if (saved) return display(saved);
     if (!live) {
-        render(main, html`<p class="muted">${ready.size ? `Ready for ${players.filter((p) => ready.has(p.slot)).map((p) => p.hero).join(' and ')} in this match.` : 'The coach is not in yet. Your letters and stats are below.'}</p>`);
+        render(main, html`<p class="muted">${ready.size ? `Ready for ${players.filter((p) => ready.has(p.accountId)).map((p) => p.hero).join(' and ')} in this match.` : 'The coach is not in yet. Your letters and stats are below.'}</p>`);
         return;
     }
     if (!player) return;

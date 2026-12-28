@@ -36,6 +36,11 @@ test('replaced examples give way to the new ones, but a player somebody saved st
     list([1, true], [frog, true], [2, true], [bat, true]);
     assert.deepEqual(ids(), [1, quandale, 2, mykey]);
     assert.ok(savedPlayers().every((p) => p.sample));
+    const [pepto, landers] = [83441198, 101473911];
+    list([pepto, true], [2, true]);
+    assert.deepEqual(ids(), [landers, 2]);
+    list([pepto], [2, true]);
+    assert.deepEqual(ids(), [pepto, 2]);
     list([frog], [mykey], [bat, true]);
     assert.deepEqual(ids(), [frog, mykey]);
     // Taking a new example off the list is final.

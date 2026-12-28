@@ -69,11 +69,11 @@ function findMoments({ match, players, lanes, objectives }, p, own) {
     const brawl = match.gameMode === 'Street Brawl';
     const down = (team, at) => players.filter((o) => o.team === team && o.deathLog.some((d) => d.at <= at && d.back > at)).length;
     const usualDeaths = own?.past.length >= 5 ? Math.round(middle(own.past.map((m) => m.deaths))) : null;
-    const goalDeaths = usualDeaths > 0 && usualDeaths < p.deaths ? `Your usual is ${times(usualDeaths, 'death')}. Get back to it.` : usualDeaths === null && p.deaths > 3 ? `Die at most ${Math.ceil(p.deaths / 2)} times.` : brawl ? 'Stay alive in the next big fight.' : 'Be alive when your base is attacked.';
+    const goalDeaths = usualDeaths > 0 && usualDeaths < p.deaths ? `Your usual is ${times(usualDeaths, 'death')}. Get back to it.` : usualDeaths === null && p.deaths > 3 ? `Die at most ${Math.ceil(p.deaths / 2)} times.` : brawl ? 'Stay alive in the next big fight.' : p.deaths > 1 ? `Die at most ${p.deaths < 4 ? 'once' : `${Math.ceil(p.deaths / 2)} times`}.` : 'Stay alive in the next big fight.';
     const known = match.deathLogComplete && Number.isFinite(p.deaths);
 
     if (known) {
-        const kills = players.filter((o) => o.team !== p.team).flatMap((o) => o.deathLog.filter((d) => d.by === p.slot).map((d) => ({ at: d.at, hero: o })));
+        const kills = players.filter((o) => o.team !== p.team).flatMap((o) => o.deathLog.filter((d) => d.by === p.slot).map((d) => ({ at: d.at, hero: o }))).sort((a, b) => a.at - b.at);
         // Not the player's doing when the fight was lost already, or when they were back by then.
         const costly = match.objectivesKnown ? p.deathLog.filter((d) => down(p.team, d.at) <= 2)
             .map((d) => ({ d, lost: objectives.filter((o) => o.team !== p.team && o.at - d.at >= AT_ONCE_S && o.at - d.at <= SOON_S && o.at <= d.back - 5 && down(p.team, o.at) <= 2) })).filter((c) => c.lost.length).sort((a, b) => b.lost.length - a.lost.length || b.d.at - a.d.at).slice(0, 2) : [];
@@ -88,12 +88,13 @@ function findMoments({ match, players, lanes, objectives }, p, own) {
             const died = p.deathLog.some((d) => d.at >= f.from && d.at <= f.to);
             const score = `Your team lost ${us}, the enemy team lost ${them}.`;
             const taken = match.objectivesKnown ? objectives.filter((o) => o.team === p.team && o.at >= f.to && o.at - f.to <= USE_S) : [];
-            const hit = objectives.filter((o) => o.team !== p.team && o.at >= f.from && o.at <= f.to).length;
+            // What the player's own team lost in the fight or just as soon after it. The card says so too.
+            const gone = objectives.filter((o) => o.team !== p.team && o.at >= f.from && o.at - f.to <= USE_S), hit = gone.some((o) => /Patron/.test(OBJECTIVE_NAMES[o.kind])) ? Infinity : gone.length;
             if (!died && hit <= Math.max(0, taken.length - 1) && them > us && (mine.length > 1 || (mine.length && them - us > 1))) {
-                add('good', 25 + 12 * mine.length + 5 * (them - us) + 8 * taken.length, f.to, 'A fight your team won', times(mine.length, 'kill'), `${score}${taken.length ? ` ${objectivesText(taken)} followed.` : ''}`, 'You showed up when the fight started.', taken.length ? 'Do it again: win the fight, then take the objective.' : 'After a won fight, take the nearest objective.', { heroes: [...new Set(mine.map((k) => k.hero.heroId))] });
+                add('good', 25 + 12 * mine.length + 5 * (them - us) + 8 * taken.length, f.to, 'A fight your team won', times(mine.length, 'kill'), `${score}${taken.length ? ` ${objectivesText(taken)} followed.` : ''}${hit ? ` The enemy team took ${objectivesText(gone)}.` : ''}`, 'You showed up when the fight started.', taken.length ? 'Do it again: win the fight, then take the objective.' : 'After a won fight, take the nearest objective.', { heroes: [...new Set(mine.map((k) => k.hero.heroId))] });
             } else if (!died && !hit && them > us && match.objectivesKnown && !taken.length && f.from > 600 && match.durationS - f.to > USE_S && OPEN_S.every((after) => down(1 - p.team, f.to + after) - down(p.team, f.to + after) > 1)) {
                 add('missed', 25 + 8 * (them - us), f.to, 'An open map', 'No objective', `${score} You were alive, and your team took nothing in the next ${USE_S} seconds.`, 'The map was open after that fight.', 'After a won fight, take the nearest objective.');
-            } else if (died && us - them > 1 && !costly.some(({ d }) => d.at >= f.from && d.at <= f.to)) {
+            } else if (died && p.deaths > 1 && us - them > 1 && !costly.some(({ d }) => d.at >= f.from && d.at <= f.to)) {
                 add('cost', 15 + 7 * (us - them), f.to, 'A lost fight', `${us} players lost`, `${score} You were one of them.`, 'That fight went the wrong way.', goalDeaths);
             }
         }
@@ -196,14 +197,16 @@ Rules for every line:
 - Plain coach talk beats wit. At most one light joke in a review, and none on a costly card or after a loss. No image of open doors, bills, fashion or personal grudges, and no stock lines such as "kept finding you", "extra respect", "recurring problem", "the good stuff" or "hurt beyond the respawn".
 - A long life only means the player did not die. Do not call it a good, calm or careful start.
 - When someone left, you may say so. Do not say what that did to the match, or what lost or won it.
-- B is an ordinary match for this player, never praise. Below that, say plainly which part was weaker.
+- B is an ordinary match for this player: never praise it and never call it weak, low or behind. Only C and D are weaker parts; say plainly which.
+- Tip abilities: one that pulls enemies closer or holds the player in place is no way to escape.
+- Vary your words. Do not write that something "deserves a plan", and no lines about respawning.
 - Plain words. No exclamation marks in a row, no emoji, no quotes.`;
 
 export function reviewRequest({ hero, moments, abilities, enemies, summary, brawl }) {
     const kinds = { good: 'WELL PLAYED', missed: 'MISSED CHANCE', cost: 'COSTLY' };
     const tell = (all) => all.map((a) => `- ${a.name}: ${a.text}`).join('\n');
     const content = `The player was ${hero} and ${summary.won ? 'won' : 'lost'}.${brawl ? ' It was Street Brawl, a mode of short rounds without lanes.' : ''}
-${summary.grades.length ? `Against the player's own last matches on ${hero} (S among their best, B usual, D among their weakest): ${summary.grades.map((g) => `${g.label} ${g.tier} (${g.value}, usual ${g.usual})`).join(', ')}.` : `There are too few earlier matches on ${hero} to compare with.`}${summary.notes.length ? `\n${summary.notes.join(' ')} The site shows this too. Take it into account, also when a player left.` : ''}
+${summary.grades.length ? `Against the player's own last matches on ${hero} (S among their best, B usual, D among their weakest): ${summary.grades.map((g) => `${g.label} ${g.tier} (${g.tier === 'B' ? 'their usual' : `${g.value}, usual ${g.usual}`})`).join(', ')}.` : `There are too few earlier matches on ${hero} to compare with.`}${summary.notes.length ? `\n${summary.notes.join(' ')} The site shows this too. Take it into account, also when a player left.` : ''}
 
 Cards to choose from, in time order:
 ${moments.map((m, i) => `${i + 1}. [${kinds[m.kind]}] ${m.title}. ${m.big}. ${m.detail}`).join('\n')}

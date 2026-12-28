@@ -5,12 +5,24 @@ export function coachOrigin() {
     return /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(origin) ? origin : '';
 }
 
-/** Reviews written ahead of time that this build carries, by "match:slot": { at, review }. */
+let ready;
+/** Reviews written ahead of time that this build carries: { match, account, at, review }. */
+function readyRows() {
+    if (!document.querySelector('meta[name="ready-reviews"]')?.content) return Promise.resolve([]);
+    ready ??= fetch('./data/reviews.json').then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+        .then((rows) => rows.filter((row) => isId(row?.match) && isId(row.account) && Number.isFinite(row.at) && isReview(row.review)))
+        .catch(() => { ready = undefined; return []; });
+    return ready;
+}
+
+/** The ready reviews of one match, by account id. */
 export async function readyReviews(matchId) {
-    if (!document.querySelector('meta[name="ready-reviews"]')?.content) return new Map();
-    const rows = await fetch('./data/reviews.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}));
-    return new Map(Object.entries(rows).filter(([key, row]) => key.startsWith(`${matchId}:`) && Number.isFinite(row?.at) && isReview(row.review))
-        .map(([key, row]) => [Number(key.split(':')[1]), { at: row.at, data: { review: row.review } }]));
+    return new Map((await readyRows()).filter((row) => row.match === matchId).map((row) => [row.account, { at: row.at, data: { review: row.review } }]));
+}
+
+/** The matches of one player that have a ready review. */
+export async function readyMatches(accountId) {
+    return new Set((await readyRows()).filter((row) => row.account === accountId).map((row) => row.match));
 }
 
 const failures = {
