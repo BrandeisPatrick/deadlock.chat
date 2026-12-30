@@ -69,7 +69,7 @@
 .form-marks .loss { align-self: end; background: var(--neg); }
 .saved-failed { padding-top: 12px; justify-content: space-between; }
 @media (min-width: 1100px) {
-    .saved-link { grid-template: 'picture name last form' auto / 44px minmax(0, 1fr) minmax(0, 270px) 130px; column-gap: 16px; }
+    .saved-link { grid-template: 'picture name last form' auto / 44px minmax(0, 1fr) minmax(0, 270px) 165px; column-gap: 16px; }
     .saved-label, .saved-last { align-self: center; }
     .saved-last { gap: 8px; font-size: 14px; }
     .saved-hero { display: block; }

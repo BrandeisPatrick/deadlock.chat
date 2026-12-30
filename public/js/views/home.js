@@ -10,6 +10,7 @@ import { num, pct, plural, timeAgo } from '../lib/format.js';
 export const title = '';
 
 const FORM_LENGTH = 10;
+const RANKED = 4;
 const TOP_HEROES = 5;
 const TOP_HERO_MATCHES = 1000;
 const LOAD_AT_ONCE = 3;
@@ -32,15 +33,16 @@ export async function mount(root, { signal }) {
 
 /* ---------- Saved players ---------- */
 
-/** Last ten results as marks, oldest on the left. Wins stand on the line and losses hang below it, so colour is not needed to read them. */
+/** Last ten ranked results as marks, oldest on the left. Wins stand on the line and losses hang below it, so colour is not needed to read them. */
 function formMarks(matches) {
-    const recent = matches.filter((m) => !m.notScored).slice(0, FORM_LENGTH);
+    const recent = matches.filter((m) => m.matchMode === RANKED && !m.notScored).slice(0, FORM_LENGTH);
+    if (!recent.length) return html`<span class="saved-form">No ranked</span>`;
     const wins = recent.filter((m) => m.win).length;
     const losses = recent.length - wins;
     return html`<span class="saved-form">
         <span class="form-marks" aria-hidden="true">${[...recent].reverse().map((m) => html`<i class="${m.win ? 'win' : 'loss'}"></i>`)}</span>
-        <span class="mono" aria-hidden="true">${wins}–${losses}</span>
-        <span class="sr-only">Last ${plural(recent.length, 'match', 'matches')}: ${plural(wins, 'win')}, ${plural(losses, 'loss', 'losses')}</span>
+        <span aria-hidden="true">Ranked <span class="mono">${wins}–${losses}</span></span>
+        <span class="sr-only">Last ${plural(recent.length, 'ranked match', 'ranked matches')}: ${plural(wins, 'win')}, ${plural(losses, 'loss', 'losses')}</span>
     </span>`;
 }
 
