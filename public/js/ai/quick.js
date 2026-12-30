@@ -5,7 +5,7 @@ import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages,
 import { savedPlayers } from '../core/players.js';
 import { activity, shownName } from '../core/search.js';
 import { counterRows, heroRates } from '../lib/stats.js';
-import { heroAverages, styleNumbers, styleOf } from '../lib/style.js';
+import { heroAverages, STYLE, styleNumbers, styleOf } from '../lib/style.js';
 import { itemLifts } from '../matchups/insight.js';
 import { itemNumbers, typicalOrder } from '../stats/item-numbers.js';
 
@@ -46,6 +46,12 @@ const HABITS = {
     'On a losing streak': ['On a losing streak. Press early.', ['push', 'Take the first objective']]
 };
 
+/** What to say about a player whose habits are like everybody's: the hero to get ready for. */
+function expected({ mains: [most], all }) {
+    const { name } = hero(most.heroId), share = most.matches / all.matches;
+    return share >= STYLE.main ? `Nearly always on ${name}. Get ready for that.` : share >= 0.3 ? `Most often on ${name}. Get ready for that.` : `Plays many heroes, ${name} the most.`;
+}
+
 /** How a player plays, from their public matches. */
 async function scout({ accountId, name, picture }, signal) {
     // The averages only add to the answer, so it does not wait long for them.
@@ -55,7 +61,7 @@ async function scout({ accountId, name, picture }, signal) {
     const numbers = styleNumbers(style), mains = style?.mains.map((row) => row.heroId) ?? [];
     const habits = numbers.tags.map((tag) => HABITS[tag]).filter(Boolean);
     return answer({
-        reply: !style ? 'No matches to go by.' : habits.length ? habits[0][0] : mains[0] ? `Expect ${hero(mains[0]).name}. No clear weak spot.` : 'No strong habit.',
+        reply: !style ? 'No regular matches to look at.' : habits.length ? habits[0][0] : expected(style),
         steps: habits.flatMap(([, ...steps]) => steps).slice(0, 3).map(([sign, text]) => ({ sign, text })),
         players: [{ name, accountId, picture, unsure: false, heroId: null, side: 'unknown', ...numbers, counter: null, mains }],
         next: mains[0] ?? null

@@ -302,6 +302,7 @@ counters: one for each player marked "[counter]", by the number in the list, the
 Rules for all of it:
 - Facts about players are habits from their last matches, not promises.
 - For what an ability or item does, use only the listed descriptions. One that pulls enemies closer or holds the player in place is no way to escape.
+- When nothing stands out about a player, do not say so. Say what to expect from the hero they play.
 - Talk about the play, never about the person. No blame for teammates, no mockery, no talk of cheating. Call players by their hero or name, never he or she.
 - A question that is not about Deadlock gets one short friendly sentence that says so, and all lists stay empty.
 - Plain coach talk beats wit. At most one light joke. No emoji, and no exclamation marks in a row.
@@ -318,7 +319,7 @@ function playerFacts({ name, heroId, side, unsure, accountId, style, failed }) {
     if (!style) return `${who} ${failed ? 'The search did not work right now.' : accountId ? 'Found, but without Standard matches that could be read.' : 'Not found: nobody has this name in the public data, or too many do.'}`;
     const { tags, all, mains, onHero } = style;
     return [
-        who, tags.length ? `Style: ${tags.join(', ')}.` : 'No strong habit stands out.',
+        who, tags.length && `Style: ${tags.join(', ')}.`,
         `Last ${all.matches} matches: ${results(all)}, ${num(all.soulsPerMin)} souls a minute, ${score(all)} kills/deaths/assists.`,
         all.usual && `All players on the same heroes: ${num(all.usual.souls)} souls a minute, ${score(all.usual)}.`,
         `Plays ${mains.map((m) => `${heroName(m.heroId)} (${m.matches})`).join(', ')}.`,

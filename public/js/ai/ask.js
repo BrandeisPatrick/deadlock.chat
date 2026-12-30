@@ -65,7 +65,7 @@ function recall({ reply, steps, heroes, matchups, items, players, phases = [] })
     const names = (list) => list.map(({ id }) => item(id)?.name).filter(Boolean).join(', ');
     return [reply, ...steps.map((s) => s.text), ...heroes.map((h) => `${hero(h.heroId).name} wins ${(h.rate * 100).toFixed(1)}%`), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
         items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
-        ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.counter].filter(Boolean).join('. ') || (p.accountId ? 'no strong habit' : 'not found')}`)
+        ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`)
     ].filter(Boolean).join('\n').slice(0, 4000);
 }
 
