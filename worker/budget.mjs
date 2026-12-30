@@ -24,7 +24,7 @@ const MINUTE = 60_000;
 /** What one visitor may do. Questions have a digest of their own per visitor, so neither kind counts against the other. */
 const KINDS = {
     review: { hold: HOLD, daily: 3, gap: MINUTE, once: true },
-    question: { hold: HOLD_QUESTION, daily: 10, gap: 10_000, once: false }
+    question: { hold: HOLD_QUESTION, daily: 30, gap: 10_000, once: false }
 };
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const amount = value => Number.isSafeInteger(value) && value >= 0;

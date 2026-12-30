@@ -148,4 +148,8 @@ test('kinds of heroes come from what players make on them', async () => {
     assert.deepEqual([who('carry'), who('tank'), who('support')], [[7, 8, 9], [1, 2], [10]]);
     assert.deepEqual([who('easy'), who('hard')], [[1, 5, 9], [3, 4, 7, 8]]);
     for (const nothing of [null, undefined, [], [null]]) assert.deepEqual(heroKinds(heroes, nothing).get(1), ['easy']);
+    // When the averages do not load, the kinds saved with the heroes stand in. Otherwise the newest numbers count.
+    const saved = heroes.map((hero) => ({ ...hero, kinds: ['tank', 'nonsense'] }));
+    assert.deepEqual(heroKinds(saved, null).get(1), ['tank', 'easy']);
+    assert.deepEqual(heroKinds(saved, rows), kinds);
 });

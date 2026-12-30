@@ -48,8 +48,8 @@ const TASTE = 'What do you like to play?';
 /** Which hero to play: first a question back, then the heroes of that kind that win most. */
 async function play(kind, signal) {
     if (!Object.hasOwn(LIKES, kind)) return answer({ reply: TASTE, choice: { text: TASTE, kind: 'play', options: Object.keys(LIKES).map((like) => ({ text: KIND_NAMES[like], picture: like })) } });
-    const [stats, averages] = await Promise.all([getHeroStats({}, { signal }), getPlayerAverages({ signal })]);
-    const kinds = heroKinds(heroList(), averages.data);
+    const [stats, averages] = await Promise.all([getHeroStats({}, { signal }), getPlayerAverages({ signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) }).catch(() => null)]);
+    const kinds = heroKinds(heroList(), averages?.data);
     const heroes = [...heroRates(stats.data)].filter(([id]) => kinds.get(id)?.includes(kind)).sort((a, b) => b[1] - a[1]).slice(0, PICKS).map(([heroId, rate]) => ({ heroId, rate, kinds: kinds.get(heroId) }));
     return answer({ heroes, reply: heroes.length ? LIKES[kind] : 'The numbers for that are not there right now.' });
 }

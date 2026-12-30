@@ -15,7 +15,7 @@ const most = (rows, share, value) => new Set(rows.filter((row) => Number.isFinit
 
 /**
  * The kinds of every hero that can be played, as a Map of hero id -> keys of KIND_NAMES.
- * heroes: from public/data. rows: /analytics/player-stats/metrics?bucket=hero; without them only what is easy or hard is known.
+ * heroes: from public/data. rows: /analytics/player-stats/metrics?bucket=hero; without them the kinds saved with the heroes stand in.
  */
 export function heroKinds(heroes, rows) {
     const playable = new Map(heroes.filter((hero) => hero.playable).map((hero) => [hero.id, hero]));
@@ -24,7 +24,8 @@ export function heroKinds(heroes, rows) {
     const supports = new Set(known.filter(helps).map((row) => row.bucket));
     const carries = most(known.filter((row) => !helps(row)), CARRIES, (row) => row.net_worth_per_min?.avg);
     const tanks = most(known, TANKS, (row) => row.player_damage_taken_per_min?.avg);
-    return new Map([...playable.values()].map(({ id, complexity }) => [id, [
-        carries.has(id) && 'carry', tanks.has(id) && 'tank', supports.has(id) && 'support', complexity === 1 && 'easy', complexity >= 3 && 'hard'
+    const is = (kind, found, { id, kinds }) => (known.length ? found.has(id) : kinds?.includes(kind)) && kind;
+    return new Map([...playable.values()].map((hero) => [hero.id, [
+        is('carry', carries, hero), is('tank', tanks, hero), is('support', supports, hero), hero.complexity === 1 && 'easy', hero.complexity >= 3 && 'hard'
     ].filter(Boolean)]));
 }

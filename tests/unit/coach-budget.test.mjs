@@ -198,7 +198,7 @@ test('raw identifiers, broken storage records and a clock moving backwards fail 
 test('questions have a hold and visitor limits of their own, and share the money with reviews', async t => {
     const { budget, saved, advance, restart } = fixture(t, '2028-02-12T00:00:00Z');
     const ask = (visitor, n) => budget.reserve(id(visitor), id(n), 'question');
-    assert.deepEqual(await ask(1, 101), { ok: true, left: 9 });
+    assert.deepEqual(await ask(1, 101), { ok: true, left: 29 });
     assert.deepEqual(saved(), { total: HOLD_QUESTION, rows: [[Date.now(), id(1), id(101), HOLD_QUESTION]] });
     assert.deepEqual(await ask(1, 102), denied('busy', 10));
     // A price only replaces a hold of its own kind.
@@ -208,7 +208,7 @@ test('questions have a hold and visitor limits of their own, and share the money
     assert.equal(saved().total, 40_000);
     // The same question again is fine. The Worker gives reviews another visitor digest, here 2.
     advance(10_000);
-    assert.deepEqual(await ask(1, 101), { ok: true, left: 8 });
+    assert.deepEqual(await ask(1, 101), { ok: true, left: 28 });
     assert.deepEqual(await budget.reserve(id(2), id(201)), ok);
     assert.equal(saved().total, 40_000 + HOLD_QUESTION + HOLD);
     for (const kind of ['', 'reviews', 'toString', null, 5]) assert.deepEqual(await budget.reserve(id(3), id(301), kind), denied('busy', 60));

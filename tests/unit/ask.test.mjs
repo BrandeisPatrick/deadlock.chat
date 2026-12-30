@@ -674,15 +674,15 @@ test('questions and reviews share the real budget, each with limits of their own
     fake.settle = (...args) => budget.settle(...args);
     answers({ reply: 'Fine.' });
     const lefts = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 30; i++) {
         const response = await send();
         lefts.push((await response.json()).left);
         if (!i) await denied(await send(), 429, 'busy');
         now += 10_000;
     }
-    assert.deepEqual(lefts, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    assert.deepEqual(lefts, Array.from({ length: 30 }, (_, i) => 29 - i));
     await denied(await send(), 429, 'daily');
     assert.equal((await send(lobby, { headers: { 'CF-Connecting-IP': '192.0.2.43' } })).status, 200);
-    assert.equal(saved.total, 11 * 28_000);
+    assert.equal(saved.total, 31 * 28_000);
     assert.ok(saved.rows.every((r) => r.length === 4), 'the ledger keeps its form');
 });

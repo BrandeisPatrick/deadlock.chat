@@ -9,20 +9,25 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { getJson } from '../public/js/core/http.js';
+import { heroKinds } from '../public/js/lib/kinds.js';
 import { abilityText, itemText, slimHero, slimItem, slimRank } from '../public/js/lib/slim.js';
 
-const API = 'https://api.deadlock-api.com/v1/assets';
+const API = 'https://api.deadlock-api.com/v1/assets', AVERAGES = 'https://api.deadlock-api.com/v1/analytics/player-stats/metrics?bucket=hero';
 const OUT = fileURLToPath(new URL(process.argv.includes('--pages') ? '../_site/data/' : '../public/data/', import.meta.url));
 
 // A partial answer must never replace a good snapshot.
 const MINIMUM = { heroes: 30, abilities: 100, items: 100, ranks: 10 };
 
 async function gather() {
-    const [heroes, items, abilities, ranks] = await Promise.all([
-        getJson(`${API}/heroes`), getJson(`${API}/items/by-type/upgrade`), getJson(`${API}/items/by-type/ability`), getJson(`${API}/ranks`)
+    const [heroes, items, abilities, ranks, averages] = await Promise.all([
+        getJson(`${API}/heroes`), getJson(`${API}/items/by-type/upgrade`), getJson(`${API}/items/by-type/ability`), getJson(`${API}/ranks`), getJson(AVERAGES)
     ]);
     const byClass = new Map(abilities.map((a) => [a.class_name, a]));
     const slimHeroes = heroes.map((h) => slimHero(h, byClass)).sort((a, b) => a.id - b.id);
+    if (averages.length < MINIMUM.heroes) throw new Error(`averages of only ${averages.length} heroes returned`);
+    // What kind of hero each one is, for when the averages do not load. What is easy or hard is in complexity.
+    const kinds = heroKinds(slimHeroes, averages);
+    for (const h of slimHeroes) h.kinds = (kinds.get(h.id) ?? []).filter((kind) => !['easy', 'hard'].includes(kind));
     const used = new Set(slimHeroes.filter((h) => h.playable).flatMap((h) => h.abilities.map((a) => a.id)));
     // Alternate forms (e.g. Silver) can upgrade skills outside their four default slots.
     // Both the browser and the Worker resolve those records via the item lookup.

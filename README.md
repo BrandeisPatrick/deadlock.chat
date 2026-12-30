@@ -70,7 +70,7 @@ Only the contents of `_site/` go online. Tests, the Worker and historical files 
 
 The three quick questions need nothing but public data. Screenshots, typed questions and match reviews go to a [Cloudflare Worker](worker/README.md), which asks Claude Sonnet 5.6 on the site's account. Visitors never enter a key.
 
-- **Limits.** Ten questions and three reviews a day for each visitor, $2.50 a day and $50 in all. After that the rest of the site goes on without it.
+- **Limits.** 30 questions and three reviews a day for each visitor, $2.50 a day and $50 in all. After that the rest of the site goes on without it.
 - **Privacy.** A question, its screenshots and the talk so far go to Anthropic. Player names on a screenshot go to the public Deadlock API. The Worker keeps neither. The talk, without its pictures, stays in the visitor's own browser tab until it is closed. For a review the browser only sends the match number and the player's slot.
 - **Mistakes.** The coach can be wrong. Numbers that are not in the facts are taken out, but no check catches every sentence.
 
