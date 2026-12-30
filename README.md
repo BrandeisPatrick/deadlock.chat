@@ -6,7 +6,7 @@
 
 | Players | A match | Stats | Coach |
 |---|---|---|---|
-| <img src="docs/screenshots/home.webp" width="200" alt="The home page with example players and their last ten ranked matches"> | <img src="docs/screenshots/match.webp" width="200" alt="A match with letters from S to D for four numbers"> | <img src="docs/screenshots/heroes.webp" width="200" alt="Heroes by win rate"> | <img src="docs/screenshots/coach.webp" width="200" alt="The coach answers how to beat Haze as Abrams, with three short steps"> |
+| <img src="docs/screenshots/home.webp" width="200" alt="The home page with example players and their last ten ranked matches"> | <img src="docs/screenshots/match.webp" width="200" alt="A match with letters from S to D for four numbers"> | <img src="docs/screenshots/heroes.webp" width="200" alt="Heroes by win rate"> | <img src="docs/screenshots/coach.webp" width="200" alt="The coach shows what a player is good and bad at: six letters, with the weakest marked"> |
 
 Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve. The [MIT license](LICENSE) covers the code.
 
