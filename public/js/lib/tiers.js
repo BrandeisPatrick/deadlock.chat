@@ -9,7 +9,8 @@ export const ENOUGH = 5;
 export const OWN_RULE = `S beats at least 9 in 10 of those matches, A at least 7 in 10. B is a usual game, C beats fewer than 3 in 10 and D fewer than 1 in 10. A letter needs at least ${ENOUGH} earlier matches.`;
 export const LIST_RULE = 'S is the top 10%, A the top 25%, B the top half, C the next quarter and D the bottom quarter.';
 
-const letter = (place, [s, a, b, c]) => (place >= s ? 'S' : place >= a ? 'A' : place >= b ? 'B' : place >= c ? 'C' : 'D');
+/** A place from 0 to 100 as a letter. The four numbers are where S, A, B and C begin. */
+export const letter = (place, [s, a, b, c]) => (place >= s ? 'S' : place >= a ? 'A' : place >= b ? 'B' : place >= c ? 'C' : 'D');
 
 /** Only Standard matches found by the game, ranked or not, are compared. */
 export const isStandard = (m) => m.gameMode === 1 && [1, 4].includes(m.matchMode);

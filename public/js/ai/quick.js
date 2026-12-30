@@ -1,11 +1,11 @@
 /** The common questions, answered from public match data alone: no AI, no waiting, no cost. Same shape as an answer of the coach. */
 import { $, $$, avatar, debounce, html, on, openSheet, pickHero, rankTag, render } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
-import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, getRanks, searchPlayers } from '../core/deadlock.js';
+import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, getPlayerMetrics, getRanks, searchPlayers } from '../core/deadlock.js';
 import { savedPlayers } from '../core/players.js';
 import { activity, shownName } from '../core/search.js';
 import { counterRows, heroRates } from '../lib/stats.js';
-import { heroAverages, STYLE, styleNumbers, styleOf } from '../lib/style.js';
+import { heroAverages, strongest, STYLE, styleNumbers, styleOf, traitSpan, traitsOf, weakest } from '../lib/style.js';
 import { itemLifts } from '../matchups/insight.js';
 import { itemNumbers, typicalOrder } from '../stats/item-numbers.js';
 
@@ -46,6 +46,27 @@ const HABITS = {
     'On a losing streak': ['On a losing streak. Press early.', ['push', 'Take the first objective']]
 };
 
+/** The same for the letters: how the trait is called, what to do when it is the weakest, and when it is the strongest. */
+const LETTERS = {
+    aim: ['aim', ['fight', 'Fight from range, keep moving'], ['avoid', 'No duels in the open']],
+    damage: ['damage', ['fight', 'Take the long fights'], ['save', 'Keep an escape ready']],
+    farm: ['farming', ['farm', 'Stay ahead on souls'], ['push', 'Push before they are rich']],
+    objectives: ['objectives', ['group', 'Leave your lane and help'], ['defend', 'Never leave your lane empty']],
+    survival: ['staying alive', ['fight', 'Start your fights on them'], ['avoid', 'Go for their friends first']],
+    denies: ['denying souls', ['farm', 'Farm your lane in peace'], ['farm', 'Secure your souls at once']]
+};
+
+/** The weakest and the strongest side of a player, in words and as orders; null without letters. */
+function sides(traits) {
+    const weak = weakest(traits), strong = strongest(traits);
+    if (!traits.length) return null;
+    const best = strong ? ` Strong at ${LETTERS[strong.key][0]}.` : '';
+    return {
+        reply: !weak ? 'Good at everything. Expect a hard game.' : `${weak.place < 25 ? 'Weak spot:' : 'Weakest at'} ${LETTERS[weak.key][0]}.${best}`,
+        steps: [weak && LETTERS[weak.key][1], strong && LETTERS[strong.key][2]].filter(Boolean)
+    };
+}
+
 /** What to say about a player whose habits are like everybody's: the hero to get ready for. */
 function expected({ mains: [most], all }) {
     const { name } = hero(most.heroId), share = most.matches / all.matches;
@@ -56,13 +77,14 @@ function expected({ mains: [most], all }) {
 async function scout({ accountId, name, picture }, signal) {
     // The averages only add to the answer, so it does not wait long for them.
     const soon = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
-    const [history, averages] = await Promise.all([getHistory(accountId, { signal }), getPlayerAverages({ signal: soon }).catch(() => null)]);
-    const style = styleOf(history.data, null, heroAverages(averages?.data), (id) => hero(id).name);
+    const averages = getPlayerAverages({ signal: soon }).catch(() => null), history = (await getHistory(accountId, { signal })).data, span = traitSpan(history);
+    const [all, own] = await Promise.all([averages, span && getPlayerMetrics(accountId, span, { signal: soon }).catch(() => null)]);
+    const style = styleOf(history, null, heroAverages(all?.data), (id) => hero(id).name, traitsOf(history, own?.data, all?.data));
     const numbers = styleNumbers(style), mains = style?.mains.map((row) => row.heroId) ?? [];
-    const habits = numbers.tags.map((tag) => HABITS[tag]).filter(Boolean);
+    const habits = numbers.tags.map((tag) => HABITS[tag]).filter(Boolean), both = sides(numbers.traits);
     return answer({
-        reply: !style ? 'No regular matches to look at.' : habits.length ? habits[0][0] : expected(style),
-        steps: habits.flatMap(([, ...steps]) => steps).slice(0, 3).map(([sign, text]) => ({ sign, text })),
+        reply: !style ? 'No regular matches to look at.' : both?.reply ?? habits[0]?.[0] ?? expected(style),
+        steps: [...(both?.steps ?? []), ...habits.flatMap(([, ...steps]) => steps)].slice(0, 3).map(([sign, text]) => ({ sign, text })),
         players: [{ name, accountId, picture, unsure: false, heroId: null, side: 'unknown', ...numbers, counter: null, mains }],
         next: mains[0] ?? null
     });

@@ -9,6 +9,7 @@ import { store } from './store.js';
 import { packMetadata, readMetadata } from './match-record.js';
 import { normalizeHistory } from '../lib/history.js';
 import { normalizeMeta } from '../lib/match.js';
+import { METRICS } from '../lib/style.js';
 
 export const API = 'https://api.deadlock-api.com/v1';
 const DAY_S = 86400;
@@ -198,13 +199,19 @@ export function getPlayerDamage(accountId, { heroId, mode, from, to }, options =
     });
 }
 
+/** Only the averages that lib/style.js reads. */
+const onlyUsed = (rows) => rows.map((row) => Object.fromEntries([['bucket', row.bucket], ...METRICS.map((field) => [field, { avg: row[field]?.avg }])]));
+
 /** What all players make on each hero, one row per hero (see lib/style.js). */
 export function getPlayerAverages(options = {}) {
-    return cached('/analytics/player-stats/metrics', { bucket: 'hero' }, {
-        ttl: minutes(6 * 60),
-        trim: (rows) => rows.map(({ bucket, net_worth_per_min, kills, deaths, assists }) => ({ bucket, net_worth_per_min, kills, deaths, assists })),
-        ...options
-    });
+    // Its own key, so that copies from before the traits, which hold less, are not used.
+    return cached('/analytics/player-stats/metrics', { bucket: 'hero' }, { ttl: minutes(6 * 60), trim: onlyUsed, key: 'metrics:all', ...options });
+}
+
+/** The same for the matches of one player between two match ids. */
+export function getPlayerMetrics(accountId, { from, to }, options = {}) {
+    return cached('/analytics/player-stats/metrics', { account_ids: accountId, bucket: 'hero', min_unix_timestamp: 0, min_match_id: from, max_match_id: to },
+        { ttl: minutes(60), trim: onlyUsed, key: `metrics:${accountId}:${from}:${to}`, ...options });
 }
 
 /** One player's damage in single matches: { matchId, damage, objective }. Matches that are not collected are left out. */

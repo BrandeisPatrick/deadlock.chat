@@ -136,7 +136,16 @@
 .pic-who h3 { font-size: 17px; line-height: 1.2; }
 .pic-mains { display: flex; }
 .pic-mains .hero-icon + .hero-icon { margin-left: -8px; }
+@media (max-width: 359.98px) { .pic-mains .hero-icon + .hero-icon { display: none; } }
 .pic-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Six letters, three beside each other where they fit. */
+.pic-traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: 6px; }
+.pic-traits li { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 4px; border-radius: var(--round-in); }
+.pic-traits .is-weak { background: #e58c45; color: var(--ink); }
+.pic-traits div { display: grid; min-width: 0; line-height: 1.2; }
+.pic-traits b { font-size: 13px; }
+.pic-traits small { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pic-traits .is-weak small { color: inherit; }
 .pic-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .pic-meters dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
 @media (max-width: 339.98px) { .pic-meters { gap: 8px; } .pic-meters dt { font-size: 11px; letter-spacing: -.02em; } }

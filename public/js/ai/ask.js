@@ -1,5 +1,6 @@
 /** Questions for the coach, with screenshots. */
 import { hero, item } from '../core/assets.js';
+import { TRAIT_NAMES, traitTier } from '../lib/style.js';
 import { coachOrigin } from './site.js';
 
 export const MAX_IMAGES = 3;
@@ -47,6 +48,7 @@ const isId = (value) => Number.isSafeInteger(value) && value > 0;
 const isNumber = (value) => value === null || (Number.isFinite(value) && value >= 0);
 
 const isRate = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+const isTrait = (t) => Object.hasOwn(TRAIT_NAMES, t?.key) && Number.isFinite(t.place) && t.place >= 0 && t.place <= 100 && Number.isFinite(t.value) && t.value >= 0;
 const isList = (value, most, fits) => Array.isArray(value) && value.length <= most && value.every(fits);
 
 /** Only the known shape reaches the page. */
@@ -55,7 +57,7 @@ export function isAnswer(a) {
         isList(a.heroes, 4, (h) => isId(h?.heroId) && isRate(h.rate)) && isList(a.matchups, 4, (m) => isId(m?.heroId) && isId(m.enemyId) && isRate(m.rate)) &&
         isList(a.items, 4, (i) => isId(i?.id) && (i.edge === null || (Number.isFinite(i.edge) && Math.abs(i.edge) < 1))) &&
         isList(a.players, 8, (p) => isText(p?.name, 100) && (p.accountId === null || isId(p.accountId)) && typeof p.unsure === 'boolean' &&
-            (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
+            (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && (p.traits === undefined || isList(p.traits, 6, isTrait)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
             [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100))) &&
         (a.against === undefined || a.against === null || isId(a.against));
 }
@@ -65,7 +67,7 @@ function recall({ reply, steps, heroes, matchups, items, players, phases = [] })
     const names = (list) => list.map(({ id }) => item(id)?.name).filter(Boolean).join(', ');
     return [reply, ...steps.map((s) => s.text), ...heroes.map((h) => `${hero(h.heroId).name} wins ${(h.rate * 100).toFixed(1)}%`), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
         items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
-        ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`)
+        ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.traits?.length && p.traits.map((t) => `${TRAIT_NAMES[t.key].toLowerCase()} ${traitTier(t)}`).join(', '), p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`)
     ].filter(Boolean).join('\n').slice(0, 4000);
 }
 

@@ -10,7 +10,7 @@ import abilityRows from '../public/data/abilities.json' with { type: 'json' };
 import { fixed, num, pct } from '../public/js/lib/format.js';
 import { normalizeHistory } from '../public/js/lib/history.js';
 import { counterRows, heroRates } from '../public/js/lib/stats.js';
-import { heroAverages, score, styleNumbers, styleOf } from '../public/js/lib/style.js';
+import { heroAverages, score, styleNumbers, styleOf, TRAIT_NAMES, traitSpan, traitsOf, traitTier, weakest } from '../public/js/lib/style.js';
 import { itemLifts } from '../public/js/matchups/insight.js';
 import { itemNumbers, RARE_SHARE, TIERS } from '../public/js/stats/item-numbers.js';
 
@@ -251,7 +251,7 @@ async function lookUp(reading, fetchJson) {
     }
     let stats;
     const heroStats = () => (stats ??= get('/analytics/hero-stats', MB));
-    const averages = players.length ? get('/analytics/player-stats/metrics?bucket=hero', 2 * MB).then(heroAverages) : null;
+    const averages = players.length ? get('/analytics/player-stats/metrics?bucket=hero', 2 * MB).then(rowsOf) : null;
     const matchups = facing && playing && named.length ? Promise.all([get('/analytics/hero-counter-stats?same_lane_filter=false', 4 * MB), heroStats()])
         .then(([rows, all]) => counterRows(rowsOf(rows), heroRates(rowsOf(all)), playing).filter((row) => named.includes(row.heroId) && !row.lowSample)
             .sort((a, b) => Math.abs(b.rate - b.expected) - Math.abs(a.rate - a.expected)).slice(0, MATCHUPS)).catch(() => []) : [];
@@ -265,7 +265,9 @@ async function lookUp(reading, fetchJson) {
         const history = normalizeHistory(await get(`/players/${account.accountId}/match-history`, 3 * MB));
         // A guess has to have played the hero in the picture.
         if (account.unsure && (!history.length || (player.heroId && !history.some((m) => m.heroId === player.heroId)))) return none;
-        return { ...player, ...account, style: styleOf(history, player.heroId, await averages, (id) => heroById.get(id)?.name) };
+        const span = player.side !== 'ally' && traitSpan(history), all = await averages;
+        const own = span ? await get(`/analytics/player-stats/metrics?${new URLSearchParams({ account_ids: account.accountId, bucket: 'hero', min_unix_timestamp: 0, min_match_id: span.from, max_match_id: span.to })}`, 2 * MB).catch(() => null) : null;
+        return { ...player, ...account, style: styleOf(history, player.heroId, heroAverages(all), (id) => heroById.get(id)?.name, traitsOf(history, own, all)) };
     }
     const found = await Promise.all(players.map((player) => about(player).catch(() => ({ ...player, accountId: null, unsure: false, style: null }))));
     return { players: found, matchups: await matchups, offer: await offer, best: await best };
@@ -302,6 +304,7 @@ counters: one for each player marked "[counter]", by the number in the list, the
 Rules for all of it:
 - Facts about players are habits from their last matches, not promises.
 - For what an ability or item does, use only the listed descriptions. One that pulls enemies closer or holds the player in place is no way to escape.
+- The letters of a player compare them with others on the same heroes: S is the top tenth, D the bottom quarter. The card shows them, so never write a letter. Build the plan and the counter on what they are weakest or strongest at.
 - When nothing stands out about a player, do not say so. Say what to expect from the hero they play.
 - Talk about the play, never about the person. No blame for teammates, no mockery, no talk of cheating. Call players by their hero or name, never he or she.
 - A question that is not about Deadlock gets one short friendly sentence that says so, and all lists stay empty.
@@ -314,12 +317,16 @@ const countered = (player) => ['enemy', 'unknown'].includes(player.side) && Bool
 const SIDE_NAMES = { enemy: 'enemy', ally: 'teammate of the visitor', you: 'the visitor', unknown: 'side not known' };
 const results = (s) => (s.scored ? `won ${s.wins} of ${s.scored} (${pct(s.winRate, 0)})` : 'no scored result');
 
+/** The traits in words that stand in a sentence. */
+const SKILLS = { ...Object.fromEntries(Object.entries(TRAIT_NAMES).map(([key, name]) => [key, name.toLowerCase()])), survival: 'staying alive', denies: 'denying souls' };
+
 function playerFacts({ name, heroId, side, unsure, accountId, style, failed }) {
     const who = `${JSON.stringify(name)} (${SIDE_NAMES[side]}, ${heroId ? `on ${heroName(heroId)}` : 'hero not known'})${unsure ? ', a guess by a similar or shared name' : ''}.`;
     if (!style) return `${who} ${failed ? 'The search did not work right now.' : accountId ? 'Found, but without Standard matches that could be read.' : 'Not found: nobody has this name in the public data, or too many do.'}`;
-    const { tags, all, mains, onHero } = style;
+    const { tags, traits, all, mains, onHero } = style, weak = weakest(traits);
     return [
         who, tags.length && `Style: ${tags.join(', ')}.`,
+        traits.length && `Letters: ${traits.map((t) => `${SKILLS[t.key]} ${traitTier(t)}`).join(', ')}.${weak ? ` Weakest at ${SKILLS[weak.key]}.` : ''}`,
         `Last ${all.matches} matches: ${results(all)}, ${num(all.soulsPerMin)} souls a minute, ${score(all)} kills/deaths/assists.`,
         all.usual && `All players on the same heroes: ${num(all.usual.souls)} souls a minute, ${score(all.usual)}.`,
         `Plays ${mains.map((m) => `${heroName(m.heroId)} (${m.matches})`).join(', ')}.`,

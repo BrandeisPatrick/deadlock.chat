@@ -1,7 +1,8 @@
 /** What the coach shows instead of saying it: players, matchups like the feed in the game, items like cards in the shop, and orders with a sign. */
-import { avatar, heroIcon, html, icon, itemIcon } from '../core/ui.js';
+import { avatar, heroIcon, html, icon, itemIcon, tierMark } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
 import { num, pct, plural, points } from '../lib/format.js';
+import { TRAIT_NAMES, traitTier, weakest } from '../lib/style.js';
 
 /** The most dangerous players come first. The others wait behind a button. */
 const OPEN = 2;
@@ -13,6 +14,18 @@ function meter(label, value, usual, digits = 0) {
     return html`<div><dt>${label}</dt><dd><b>${digits ? value.toFixed(digits) : num(value)}</b><span class="usual-bar" aria-hidden="true"><i style="width:${Math.min(100, (value / usual) * 50).toFixed(0)}%"></i></span><small class="sr-only">usual ${digits ? usual.toFixed(digits) : num(usual)}</small></dd></div>`;
 }
 
+/** How the number of a trait is read. */
+const AMOUNTS = {
+    aim: (n) => pct(n, 0), damage: (n) => `${num(n)} a min`, farm: (n) => `${num(n)} a min`, objectives: (n) => `${num(n)} a min`,
+    survival: (n) => `${n.toFixed(1)} deaths`, denies: (n) => `${n.toFixed(1)} a match`
+};
+
+/** What a player is good and bad at, a letter each. The weakest is marked. */
+function traitList(traits) {
+    const weak = weakest(traits);
+    return html`<ul class="pic-traits">${traits.map((t) => html`<li class="${t === weak ? 'is-weak' : ''}">${tierMark({ tier: traitTier(t) }, 'sm')}<div><b>${TRAIT_NAMES[t.key]}</b><small>${AMOUNTS[t.key](t.value)}</small>${t === weak ? html`<span class="sr-only">, the weakest</span>` : ''}</div></li>`)}</ul>`;
+}
+
 function playerCard(p) {
     const name = p.accountId ? html`<a href="#/player/${p.accountId}">${p.name}</a>` : p.name;
     const about = [p.heroId ? hero(p.heroId).name : '', SIDES[p.side], p.matches ? `last ${plural(p.matches, 'match', 'matches')}` : '', p.winRate !== null ? `${pct(p.winRate, 0)} won` : ''].filter(Boolean).join(' · ');
@@ -22,7 +35,7 @@ function playerCard(p) {
         <div class="pic-who"><h3>${name}</h3><p class="muted small">${about}</p></div>
         ${p.mains?.length ? html`<div class="pic-mains">${p.mains.map((id) => heroIcon(id, 'sm', { label: true }))}</div>` : ''}
         ${p.tags.length ? html`<p class="pic-tags">${p.tags.map((tag) => html`<span class="ticket">${tag}</span>`)}</p>` : ''}
-        ${meters.length ? html`<dl class="pic-meters">${meters}</dl>` : ''}
+        ${p.traits?.length ? traitList(p.traits) : meters.length ? html`<dl class="pic-meters">${meters}</dl>` : ''}
         ${p.counter ? html`<p class="pic-counter">${icon('aim', 18)}${p.counter}</p>` : ''}
         ${!p.accountId ? html`<p class="muted small">Not found in the public data.</p>` : p.unsure ? html`<p class="muted small">Maybe somebody else with this name.</p>` : ''}
     </li>`;
@@ -47,17 +60,19 @@ const shelf = (title, content) => html`<section class="pic"><h3 class="pic-title
 /** The pictures of an answer; '' when it has none. */
 export function pictures({ steps, heroes, matchups, items, players, phases = [], heroId = null }) {
     const [first, rest] = players.length > OPEN + 1 ? [players.slice(0, OPEN), players.slice(OPEN)] : [players, []];
-    return html`${steps.length ? html`<ul class="pic-steps">${steps.map(order)}</ul>` : ''}
+    const orders = steps.length ? html`<ul class="pic-steps">${steps.map(order)}</ul>` : '', alone = players.length === 1;
+    return html`${alone ? '' : orders}
         ${heroes.length ? html`<ul class="pic-wanted">${heroes.map(wanted)}</ul>` : ''}
         ${matchups.length ? html`<ul class="pic-feed">${matchups.map(feedRow)}</ul>` : ''}
         ${items.length ? shelf('Buy', html`<ul class="pic-shop">${items.map(itemCard(heroId))}</ul>`) : ''}
         ${phases.map((phase) => shelf(phase.label, html`<ul class="pic-shop">${phase.items.map(itemCard(heroId))}</ul>`))}
-        ${first.length ? html`<ul class="pic-players">${first.map(playerCard)}</ul>` : ''}
+        ${first.length ? html`<ul class="pic-players">${first.map(playerCard)}</ul>` : ''}${alone ? orders : ''}
         ${rest.length ? html`<details class="pic-more"><summary>${plural(rest.length, 'more player')}${icon('chevron', 16)}</summary><ul class="pic-players">${rest.map(playerCard)}</ul></details>` : ''}`;
 }
 
 /** What the small numbers on the pictures mean, only for those that are there. */
 export function legend({ items, players, phases = [], against = null }) {
     const rated = phases.length || items.some(({ edge }) => edge !== null);
-    return [!rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.usualSouls) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
+    return [!rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.traits?.length) ? 'The letters compare the last 50 matches with other players on the same heroes. S is the top tenth, D the bottom quarter. The weakest is orange.' : '',
+        players.some((p) => p.usualSouls && !p.traits?.length) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
 }

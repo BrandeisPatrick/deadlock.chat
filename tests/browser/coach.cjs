@@ -15,7 +15,7 @@ const ANSWER = {
     matchups: [{ heroId: 7, enemyId: 13, rate: 0.462, expected: 0.471 }, { heroId: 7, enemyId: 25, rate: 0.541, expected: 0.522 }],
     items: [{ id: ITEMS[0].id, edge: 0.027 }, { id: ITEMS[1].id, edge: null }],
     players: [
-        player('Night Owl', { accountId: 101473911, heroId: 13, tags: ['Farms heavily', 'Hard to kill'], matches: 20, winRate: 0.55, kda: '6.1/3.2/9.4', soulsPerMin: 1612, usualSouls: 1320, fights: 15.5, usualFights: 15.1, deaths: 3.2, usualDeaths: 6.8, counter: 'Meet them in their own jungle early.' }),
+        player('Night Owl', { accountId: 101473911, heroId: 13, tags: ['Farms heavily', 'Hard to kill'], matches: 20, winRate: 0.55, traits: [['aim', 12, 0.48], ['damage', 40, 842], ['farm', 60, 1137], ['objectives', 80, 210], ['survival', 95, 3.2], ['denies', 24, 1.2]].map(([key, place, value]) => ({ key, place, value })), kda: '6.1/3.2/9.4', soulsPerMin: 1612, usualSouls: 1320, fights: 15.5, usualFights: 15.1, deaths: 3.2, usualDeaths: 6.8, counter: 'Meet them in their own jungle early.' }),
         player('a very long name that never ends <b>x</b>', { accountId: 101473912, unsure: true, heroId: 25, tags: ['Dies often'], matches: 14, winRate: 0.43, kda: '4.0/9.8/7.7', soulsPerMin: 1102, usualSouls: 1290, fights: 11.7, usualFights: 14, deaths: 9.8, usualDeaths: 7, counter: 'Start fights on them.' }),
         player('Ghost', { heroId: 1 }),
         player('Me', { side: 'you', accountId: 5, heroId: 7 })
@@ -72,7 +72,7 @@ async function quick(name) {
     await page.locator('dialog [data-player]').first().waitFor();
     await page.locator('dialog [data-player]').first().click();
     await page.locator('.pic-player').waitFor({ timeout: 30000 });
-    assert.equal(await page.locator('.pic-meters > *').count(), 3);
+    assert.equal(await page.locator('.pic-traits li').count(), 6);
     await page.getByRole('button', { name: /^Beat (?!a hero)/ }).click();
     await page.locator('.talk-you').nth(3).waitFor();
     await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 });
@@ -157,6 +157,11 @@ async function run(name) {
     await page.getByText('Not found in the public data.').waitFor();
     await page.getByText('Maybe somebody else with this name.').waitFor();
     await page.getByText('2 questions left today.').waitFor();
+    // Letters where they are known, with the weakest marked, and bars where they are not.
+    assert.deepEqual(await page.locator('.pic-traits .tier').evaluateAll((all) => all.map((e) => e.lastChild.textContent)), ['D', 'C', 'B', 'A', 'S', 'D']);
+    assert.match(await page.locator('.pic-traits .is-weak').innerText(), /Aim\s+48%/);
+    assert.equal(await page.locator('.pic-meters').count(), 1);
+    assert(await page.locator('.pic-traits b').evaluateAll((all) => all.every((e) => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1)), 'every trait fits on its line');
     assert.equal(await box.inputValue(), '');
     await page.waitForTimeout(500);
     await shot('answer'); await wideEnough('answer');

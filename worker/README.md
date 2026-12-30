@@ -30,7 +30,7 @@ There are one to nine turns, alternating, the first and the last from the visito
 
 1. **Read.** Claude reports in a fixed JSON form what the pictures show, which players and heroes are on them, whether the question is about Deadlock, and what it is about: opponents, items, a mistake, a matchup, the strongest heroes or something else. When it is not about Deadlock, the visitor gets a fixed sentence and nothing else is called.
 2. **Look up.** Plain code asks the public Deadlock API for what the question is about and leaves out the rest.
-   - Opponents: it searches at most eight of the names, six of them enemies, and reads their match histories. For a mistake it only looks up the visitor.
+   - Opponents: it searches at most eight of the names, six of them enemies, and reads their match histories. From their last 50 matches it works out six letters against other players on the same heroes: aim, damage, farming, objectives, survival and denies. The cuts, and what was left out because it is mostly chance, are in [style.js](../public/js/lib/style.js). For a mistake it only looks up the visitor.
    - Opponents or a matchup: how the visitor's hero does against the other heroes. The three furthest from what is expected are shown.
    - Items: the best 14 against the enemy when the question is about one enemy hero, on the visitor's hero when that is known. Otherwise, or when nothing stands out, the best 14 on the visitor's hero among those that at least 5% of its players buy. The items the question names are added. Claude also gets what each of them does.
    - The strongest heroes: the four with the highest win rate.

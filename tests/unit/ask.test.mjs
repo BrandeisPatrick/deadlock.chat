@@ -48,7 +48,7 @@ function fixture(t) {
         models: [() => message(READING), () => message(ANSWER)],
         search: { 'night owl': [profile(11, 'Night Owl')], me: [profile(33, 'me')] },
         history: { 11: matches(30), 33: matches(12, { hero_id: ABRAMS, net_worth: 36_000, player_deaths: 7 }) },
-        heroStats: () => Response.json([]), items: () => Response.json([]),
+        heroStats: () => Response.json([]), items: () => Response.json([]), metrics: () => Response.json([]),
         heroTotals: [[ABRAMS, 5000], [HAZE, 5200], [SEVEN, 4900]],
         counters: [{ hero_id: ABRAMS, enemy_hero_id: HAZE, wins: 4710, matches_played: 10_000 }],
         api: null, reserve: () => ({ ok: true, left: 7 }), settle: () => ({ ok: true })
@@ -65,7 +65,7 @@ function fixture(t) {
         if (fake.api) return fake.api(path);
         if (path === '/players/steam-search') { const found = fake.search[searchParams.get('search_query')]; return found ? Response.json(found) : new Response('{}', { status: 404 }); }
         if (path === '/players/hero-stats') return fake.heroStats(searchParams);
-        if (path === '/analytics/player-stats/metrics') return Response.json(averages);
+        if (path === '/analytics/player-stats/metrics') return searchParams.has('account_ids') ? fake.metrics(searchParams) : Response.json(averages);
         if (path === '/analytics/hero-stats') return Response.json(fake.heroTotals.map(([hero_id, wins]) => ({ hero_id, wins, matches: 10_000 })));
         if (path === '/analytics/hero-counter-stats') return Response.json(fake.counters);
         if (path === '/analytics/item-stats') return fake.items(searchParams);
@@ -113,9 +113,9 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     assert.equal(left, 7);
     assert.deepEqual(matchups.map((m) => ({ ...m, expected: Math.round(m.expected * 1000) / 1000 })), [{ heroId: ABRAMS, enemyId: HAZE, rate: 0.471, expected: 0.48 }]);
     assert.deepEqual(shown, { reply: REPLY, steps: STEPS, heroes: [], items: [], against: null, players: [
-        { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
-        { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
-        { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
+        { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], traits: [], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
+        { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], traits: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
+        { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], traits: [], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
     ] });
 
     assert.equal(prompts.length, 2);
@@ -144,6 +144,36 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     assert.equal(reserved[0][2], 'question');
     for (const digest of reserved[0].slice(0, 2)) assert.match(digest, /^[a-f0-9]{64}$/);
     assert.equal(new Set(calls).size, calls.length - 1, 'only Claude is asked twice');
+});
+
+test('letters: for opponents and the visitor, over their last 50 matches, told without a word about it', async (t) => {
+    const { asked, reading, said, prompts, calls, fake } = fixture(t);
+    reading({ players: [...READING.players, { name: 'Friend', hero: 'Seven', side: 'ally' }] });
+    fake.search.friend = [profile(44, 'Friend')];
+    fake.history[44] = matches(30, { hero_id: SEVEN });
+    fake.history[11] = matches(70);
+    const spans = [];
+    fake.metrics = (query) => {
+        spans.push(['account_ids', 'min_match_id', 'max_match_id', 'min_unix_timestamp', 'bucket'].map((key) => query.get(key)).join());
+        return Response.json([{ bucket: Number(query.get('account_ids')) === 11 ? HAZE : ABRAMS, net_worth_per_min: { avg: 1500 }, deaths: { avg: 10 } }]);
+    };
+    const [owl, , me] = (await asked()).players;
+    // The averages of the test know only two of the six.
+    assert.deepEqual(owl.traits.map(({ key, value }) => [key, value]), [['farm', 1500], ['survival', 10]]);
+    assert.ok(owl.traits[0].place >= 90 && owl.traits[1].place < 10);
+    assert.equal(me.traits.length, 2);
+    assert.deepEqual(spans.sort(), ['11,1000,1049,0,hero', '33,1000,1011,0,hero'], 'nothing is asked about a teammate');
+    // What a letter says is no tag any more.
+    assert.deepEqual(owl.tags, ['Mostly plays Haze']);
+    assert.match(said(1), /Style: Mostly plays Haze\. Letters: farming S, staying alive D\. Weakest at staying alive\. Last 20 matches/);
+    assert.doesNotMatch(said(1), /strong habit/);
+    assert.match(prompts[1].system, /never write a letter/);
+
+    // Without them everything else is still there.
+    fake.metrics = () => new Response('', { status: 504 });
+    const again = (await asked()).players[0];
+    assert.deepEqual([again.traits, again.tags, again.matches], [[], ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], 20]);
+    assert.ok(calls.length > 0);
 });
 
 test('a second question of the same visitor has the same visitor digest and a key of its own, both unlike those of a review', async (t) => {
