@@ -1,7 +1,7 @@
 /** App entry: shell, navigation, sync and routing. */
 import { loadAssets } from './core/assets.js';
 import { startRouter } from './core/router.js';
-import { errorBox, html, icon, render, sign, toast, watchAvatars, $ } from './core/ui.js';
+import { errorBox, html, icon, render, shareLinkOrCopy, sign, toast, watchAvatars, $ } from './core/ui.js';
 import { mountSyncPill } from './core/sync-panel.js';
 import { onPlayers, startBackgroundSync } from './core/players.js';
 import { store } from './core/store.js';
@@ -27,6 +27,9 @@ const subnav = $('#subnav');
 render(nav, TABS.map(([id, href, label]) => html`<a href="${href}" data-tab="${id}">${sign(id)}<span>${label}</span></a>`));
 render(subnav, STATS.map(([id, label]) => html`<a href="#/${id}" data-tab="${id}">${label}</a>`));
 render($('#settings-link'), icon('settings', 22));
+render($('#share'), icon('share', 22));
+// The home page goes out as the short address, every other page as itself.
+$('#share').addEventListener('click', () => shareLinkOrCopy(document.title, location.href.replace(/#\/?$/, '')));
 mountSyncPill($('#sync'));
 watchAvatars();
 // Following the link would change the hash, which is the route.

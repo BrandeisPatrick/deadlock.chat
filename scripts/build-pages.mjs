@@ -11,7 +11,7 @@ const source = fileURLToPath(new URL('../public/', import.meta.url));
 const output = fileURLToPath(new URL('../_site/', import.meta.url));
 const files = new Set([
     'LICENSE.txt', 'fonts/OFL.txt',
-    '_headers', 'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
+    '_headers', 'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'share.png',
     'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
     'art/paper.webp',
     'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',

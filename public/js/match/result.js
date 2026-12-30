@@ -81,7 +81,6 @@ export function resultView(view) {
                 <p>${focus ? html`${teamName(focus.team)}${nameless ? '' : html` · <bdi>${focus.name}</bdi>`}<br>` : ''}${clock(match.durationS)} · ${modeText(match)}<br><span class="match-date">${date}</span></p>
             </div>
             ${card ? html`<img class="match-card" src="${card}" alt="" width="280" height="380" decoding="async">` : ''}
-            <button class="icon-btn match-share" type="button" data-share aria-label="Share match">${icon('share')}</button>
         </header>
         ${warnings(dossier, focus)}
         <div class="match-score ${focus ? 'has-focus' : ''}">

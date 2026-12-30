@@ -11,8 +11,18 @@
     <meta name="description" content="Search Deadlock players by Steam name, break down matches, compare hero matchups and get an AI review of your game.">
     <meta name="theme-color" content="#fbf5e6">
     <meta name="color-scheme" content="light">
-    <meta property="og:title" content="Deadlock Stats">
-    <meta property="og:description" content="Player search, match breakdowns, hero matchups and AI match reviews for Deadlock.">
+    <!-- What chats and social sites show for a link. They need full addresses. The picture comes from scripts/share-picture.mjs. -->
+    <link rel="canonical" href="https://brandeispatrick.github.io/deadlock.chat/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Deadlock Stats">
+    <meta property="og:url" content="https://brandeispatrick.github.io/deadlock.chat/">
+    <meta property="og:title" content="Deadlock Stats: look up any player, ask the coach">
+    <meta property="og:description" content="See what a player is good and bad at, who beats which hero and what to buy. Free, no account.">
+    <meta property="og:image" content="https://brandeispatrick.github.io/deadlock.chat/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Deadlock Stats: look up any player, find who beats a hero, ask the coach. Free, no account.">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="./icon-192.png">
@@ -28,6 +38,7 @@
         <nav class="nav" id="nav" aria-label="Main"></nav>
         <div class="topbar-actions">
             <button class="sync-pill" id="sync" type="button" aria-haspopup="dialog"><i aria-hidden="true"></i><span>Loading</span></button>
+            <button class="icon-btn" id="share" type="button" aria-label="Share this page"></button>
             <a class="icon-btn" id="settings-link" href="#/settings" aria-label="Settings"></a>
         </div>
     </header>

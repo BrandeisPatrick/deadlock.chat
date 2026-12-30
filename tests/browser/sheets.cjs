@@ -39,6 +39,20 @@ async function run(name) {
     await page.goto(base + '#/coach');
     await page.getByRole('button', { name: 'Beat a hero' }).click(); await at('#/coach', 1);
     await page.goBack(); await at('#/coach', 0, 'Back closes the picker');
+
+    // The button at the top shares the page that is open, on a computer by copying its address.
+    if (name === 'wide') {
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        const shared = async (hash) => {
+            await page.goto(base + hash);
+            await page.locator('main h1').first().waitFor();
+            await page.getByRole('button', { name: 'Share this page' }).click();
+            await page.getByText('Link copied').waitFor();
+            return page.evaluate(() => navigator.clipboard.readText());
+        };
+        assert.equal(await shared('#/'), base);
+        assert.equal(await shared('#/matchups/13'), `${base}#/matchups/13`);
+    }
     assert.deepEqual(errors, []);
     await browser.close();
     console.log('ok   sheets and the history', name);

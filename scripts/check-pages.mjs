@@ -18,7 +18,7 @@ let count = 0;
 for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (entry.isDirectory()) continue;
     const file = relative(root, join(entry.parentPath, entry.name));
-    if (!entry.isFile() || !/^(?:_headers|LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|art\/[\w-]+\.webp|data\/[a-z]+\.json)$/.test(file)) {
+    if (!entry.isFile() || !/^(?:_headers|LICENSE\.txt|fonts\/OFL\.txt|index\.html|manifest\.json|sw\.js|icon(?:-192|-512)?\.(?:png|svg)|share\.png|js\/[\w/-]+\.js|styles\/[\w/-]+\.css|fonts\/[\w-]+\.woff2|art\/[\w-]+\.webp|data\/[a-z]+\.json)$/.test(file)) {
         throw new Error('Unexpected public file: ' + file);
     }
     if (/^js\/ai\/(?:providers|keys|claude|prompt|movement|sse)\.js$/.test(file)) throw new Error('Unexpected provider or prompt code in ' + file);
@@ -42,6 +42,7 @@ const coach = index.match(/name="coach-origin" content="([^"]*)"/)?.[1];
 if (coach !== (process.env.COACH_ORIGIN || '') || (coach && !index.includes(`connect-src 'self' ${coach} `))) {
     throw new Error('Unexpected coach destination');
 }
+if (!/property="og:image" content="https:\/\/[^"]+\/share\.png"/.test(index) || !(await read('share.png')).length) throw new Error('A shared link has no picture');
 if (/(?:href|src)="\//.test(index)) throw new Error('A path escapes the Pages project folder');
 if (!/const VERSION = '[0-9a-f]{12}';/.test(await read('sw.js'))) throw new Error('Unversioned service worker');
 console.log('Checked ' + count + ' Pages files, static security policy and service worker.');

@@ -7,7 +7,7 @@ import { replaceQuery, updateState } from '../core/router.js';
 import { mountSearch, refreshRecent, shownName } from '../core/search.js';
 import { minutes, onStatus, status } from '../core/sync.js';
 import {
-    avatar, emptyBox, errorBox, gradeTile, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, shareLinkOrCopy, skeleton, stat, tierMark, tierRule, toast, $, $$
+    avatar, emptyBox, errorBox, gradeTile, heroIcon, html, icon, loadStyles, on, rankTag, render, resultWord, segmented, skeleton, stat, tierMark, tierRule, toast, $, $$
 } from '../core/ui.js';
 import { clock, fixed, num, pct, plural, safeUrl, timeAgo } from '../lib/format.js';
 import { byHero, streak, summarize } from '../lib/history.js';
@@ -353,7 +353,6 @@ export async function mount(root, { params, query, signal }) {
             <div class="player-actions">
                 <button class="btn${known && !keep ? ' btn-primary' : ''} player-save" type="button" data-save data-key="save" aria-pressed="${String(keep)}" ${known ? '' : html`disabled`}>${icon('star')}${keep ? 'Saved' : 'Save'}</button>
                 <button class="icon-btn" type="button" data-refresh data-key="refresh" aria-label="Refresh" aria-busy="${String(syncing)}">${icon('sync')}</button>
-                <button class="icon-btn" type="button" data-share data-key="share" aria-label="Share this player">${icon('share')}</button>
                 <a class="icon-btn" href="${profileUrl(accountId)}" target="_blank" rel="noopener noreferrer" data-key="steam" aria-label="Steam profile, opens in a new tab">${icon('external')}</a>
                 <p class="player-sync small">${matches || syncing || outcome ? syncLine() : ''}</p>
             </div>`);
@@ -717,7 +716,6 @@ export async function mount(root, { params, query, signal }) {
         }
     });
     on(root, 'click', '[data-refresh]', refresh);
-    on(root, 'click', '[data-share]', () => shareLinkOrCopy(`${name()}: Deadlock stats`, location.href));
     // The hero cell holds the real link; the rest of the row is a larger target for the mouse, also to open a new tab.
     const openRow = (event, row) => {
         if (event.target.closest('a') || getSelection().toString()) return;

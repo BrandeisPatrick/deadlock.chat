@@ -1,5 +1,5 @@
 /** One match: the result, the AI review, both teams, and how the match went. */
-import { $, download, emptyBox, errorBox, fold, html, loadStyles, on, render, shareLinkOrCopy, skeleton, toast } from '../core/ui.js';
+import { $, download, emptyBox, errorBox, fold, html, loadStyles, on, render, skeleton, toast } from '../core/ui.js';
 import { ensureHeroes, ensureItems, hero, item, rank } from '../core/assets.js';
 import { getMatch } from '../core/deadlock.js';
 import { readMetadata } from '../core/match-record.js';
@@ -122,6 +122,8 @@ function showMatch(root, matchId, query, signal) {
     function draw() {
         if (!drawn()) return;
         const current = view();
+        // Also the name under which the page is shared.
+        document.title = `${headline(current.dossier, current.focus)} · Deadlock Stats`;
         for (const [name, section] of Object.entries(sections)) {
             const part = $(`[data-part="${name}"]`, root);
             if (part) patch(part, section(current));
@@ -290,7 +292,6 @@ function showMatch(root, matchId, query, signal) {
         state.sort = { key, dir: state.sort.key === key && state.sort.dir === first ? second : first };
         draw();
     });
-    on(root, 'click', '[data-share]', () => { const { dossier, focus } = view(); shareLinkOrCopy(`${headline(dossier, focus)}, match ${matchId}`, location.href); });
     on(root, 'click', '[data-export]', () => download(`deadlock-match-${matchId}.json`, JSON.stringify(withFocus(state.dossier, state.focusId), null, 2)));
     on(root, 'click', '[data-export-raw]', () => {
         if (state.metadata) download(`deadlock-match-${matchId}-metadata.json`, state.metadata.text);

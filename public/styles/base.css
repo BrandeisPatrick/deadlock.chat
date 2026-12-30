@@ -149,11 +149,17 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .sync-pill:is([data-state='offline'], [data-state='limited'], [data-state='idle']) i { background: var(--dim); }
 .sync-pill[data-state='error'] i { background: var(--neg); }
 
+/* On a phone the green dot is enough while all is well. The words come back when there is something to say. */
+@media (max-width: 859.98px) {
+    .sync-pill { justify-content: center; min-width: var(--tap); }
+    .sync-pill[data-state='synced'] span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
 /* The longest sync text needs this room on 360px phones. */
 @media (max-width: 379.98px) {
     .topbar { gap: 8px; }
     .brand { font-size: 16px; }
     .sync-pill { padding: 0 6px; }
+    .topbar-actions { gap: 0; }
 }
 
 /* ---------- Layout helpers ---------- */
