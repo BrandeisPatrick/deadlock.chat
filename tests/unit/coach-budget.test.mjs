@@ -3,7 +3,7 @@ import './cloudflare-runtime.mjs';
 import test from 'node:test';
 import { serialize } from 'node:v8';
 
-const { Budget, HOLD, capOf } = await import('../../worker/budget.mjs');
+const { Budget, HOLD, HOLD_QUESTION, capOf } = await import('../../worker/budget.mjs');
 
 // Model optimistic transactions. If a competing writer committed while the
 // callback was awaiting storage, discard the draft and run the callback again.
@@ -193,4 +193,38 @@ test('raw identifiers, broken storage records and a clock moving backwards fail 
         assert.deepEqual(await budget.settle(id(1), id(101), 5), busy);
         assert.equal(saved(), bad);
     }
+});
+
+test('questions have a hold and visitor limits of their own, and share the money with reviews', async t => {
+    const { budget, saved, advance, restart } = fixture(t, '2028-02-12T00:00:00Z');
+    const ask = (visitor, n) => budget.reserve(id(visitor), id(n), 'question');
+    assert.deepEqual(await ask(1, 101), { ok: true, left: 9 });
+    assert.deepEqual(saved(), { total: HOLD_QUESTION, rows: [[Date.now(), id(1), id(101), HOLD_QUESTION]] });
+    assert.deepEqual(await ask(1, 102), denied('busy', 10));
+    // A price only replaces a hold of its own kind.
+    assert.equal((await budget.settle(id(1), id(101), 5)).ok, false);
+    assert.deepEqual(await budget.settle(id(1), id(101), 40_000, 'question'), ok);
+    assert.deepEqual(await budget.settle(id(1), id(101), 40_000, 'question'), denied('busy', 60));
+    assert.equal(saved().total, 40_000);
+    // The same question again is fine. The Worker gives reviews another visitor digest, here 2.
+    advance(10_000);
+    assert.deepEqual(await ask(1, 101), { ok: true, left: 8 });
+    assert.deepEqual(await budget.reserve(id(2), id(201)), ok);
+    assert.equal(saved().total, 40_000 + HOLD_QUESTION + HOLD);
+    for (const kind of ['', 'reviews', 'toString', null, 5]) assert.deepEqual(await budget.reserve(id(3), id(301), kind), denied('busy', 60));
+    // $5 in all: a day may use 25 cents, one question, and a review waits for the next day too.
+    const small = restart('5');
+    assert.equal((await small.reserve(id(4), id(401), 'question')).reason, 'today');
+    advance(DAY);
+    assert.equal((await small.reserve(id(4), id(401), 'question')).ok, true);
+    assert.equal((await small.reserve(id(5), id(501))).reason, 'today');
+    assert.equal((await restart('0.80').reserve(id(6), id(601), 'question')).reason, 'spent');
+});
+
+test('concurrent questions of one visitor get one place, and a ledger with only reviews is still read', async t => {
+    const { budget, storage, saved } = fixture(t);
+    storage.data.set('ledger', { total: 1_234_567, rows: [[Date.now() - 5_000, id(1), id(101), 12_000]] });
+    const burst = await Promise.all(Array.from({ length: 8 }, (_, n) => budget.reserve(id(9), id(900 + n), 'question')));
+    assert.equal(burst.filter(r => r.ok).length, 1);
+    assert.deepEqual([saved().total, saved().rows.length], [1_234_567 + HOLD_QUESTION, 2]);
 });

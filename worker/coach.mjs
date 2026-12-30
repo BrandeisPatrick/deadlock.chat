@@ -1,4 +1,4 @@
-/** Server-funded match reviews. No browser keys, submitted prompts, SDK retries or fallback models. */
+/** Server-funded match reviews (/review) and questions for the coach (/ask). No browser keys, SDK retries or fallback models. */
 import heroes from '../public/data/heroes.json' with { type: 'json' };
 import items from '../public/data/items.json' with { type: 'json' };
 import ranks from '../public/data/ranks.json' with { type: 'json' };
@@ -8,7 +8,8 @@ import { buildDossier } from '../public/js/lib/dossier.js';
 import { normalizeHistory } from '../public/js/lib/history.js';
 import { earlier, gradeMatch, isStandard } from '../public/js/lib/tiers.js';
 import { readReview, reviewFacts, reviewRequest } from './review.mjs';
-import { capOf, HOLD } from './budget.mjs';
+import { answerQuestion, MAX_QUESTION_BYTES, parseQuestion } from './ask.mjs';
+import { capOf, HOLD, HOLD_QUESTION } from './budget.mjs';
 export { Budget } from './budget.mjs';
 
 const MODEL = 'claude-sonnet-5-6';
@@ -61,16 +62,17 @@ function clientAddress(headers) {
     return null;
 }
 
-/** The budget as this visitor and review see it. Only keyed digests reach it. */
-async function budgetFor(env, address, matchId, slot) {
+/** The budget as this visitor sees it, for one review, or for a question when there is none. Only keyed digests reach it. */
+async function budgetFor(env, address, review) {
     const key = await crypto.subtle.importKey('raw', encoder.encode(env.CLIENT_SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     async function digest(label) {
         const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode(label));
         return Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, '0')).join('');
     }
     const budget = env.BUDGET.get(env.BUDGET.idFromName('site-v1'));
-    const ids = [await digest(`client:${address}`), await digest(`review:${matchId}:${slot}`)];
-    return { reserve: () => budget.reserve(...ids), settle: (cost) => budget.settle(...ids, cost) };
+    const ids = review ? [await digest(`client:${address}`), await digest(`review:${review.matchId}:${review.slot}`)] : [await digest(`asker:${address}`), await digest(`question:${crypto.randomUUID()}`)];
+    const kind = review ? [] : ['question'];
+    return { reserve: () => budget.reserve(...ids, ...kind), settle: (cost) => budget.settle(...ids, cost, ...kind) };
 }
 
 class TooLarge extends Error {}
@@ -107,10 +109,11 @@ function parseRequest(text) {
     return { matchId, slot };
 }
 
-/** Public JSON from the community API, or null. Never throws, for data a review can do without. */
-async function optional(path, limit) {
+/** Public JSON from the community API, [] when it knows of nothing, or null when it failed. Never throws, for data an answer can do without. */
+async function optional(path, limit, signal = AbortSignal.timeout(8_000)) {
     try {
-        const response = await fetch(API + path, { redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8_000) });
+        const response = await fetch(API + path, { redirect: 'error', cache: 'no-store', credentials: 'omit', signal });
+        if (response.status === 404) return [];
         return response.status === 200 ? JSON.parse(await boundedText(response, limit)) : null;
     } catch { return null; }
 }
@@ -172,18 +175,21 @@ async function modelInput(raw, matchId, slot) {
     return { review, body: JSON.stringify({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages, output_config: { effort: 'medium', format } }) };
 }
 
-/** The text of one answer, '' when it did not follow the form, or null when the provider failed or did not finish. spend(cost) hears what it cost. */
-async function askClaude(body, env, signal, spend) {
+/** The text of one answer, '' when it did not follow the form, or null when it stopped early. Throws when the provider failed. spend(cost) hears what it cost, or hold when that is not known. */
+async function askClaude(body, env, signal, spend, hold) {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST', redirect: 'error', credentials: 'omit', signal,
         headers: { 'Content-Type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': env.ANTHROPIC_API_KEY },
         body
     });
     // An error of the provider is not billed.
-    if (response.status !== 200) return spend(0), null;
+    if (response.status !== 200) {
+        spend(0);
+        throw new Error('upstream');
+    }
     const answer = JSON.parse(await boundedText(response, 131_072));
     const { input_tokens: read, output_tokens: written } = answer.usage ?? {};
-    spend([read, written].every((n) => Number.isSafeInteger(n) && n >= 0) ? read * PRICE.input + written * PRICE.output : HOLD);
+    spend([read, written].every((n) => Number.isSafeInteger(n) && n >= 0) ? read * PRICE.input + written * PRICE.output : hold);
     if (answer.model === MODEL && answer.stop_reason === 'schema_enforcement_failed') return '';
     if (answer.model !== MODEL || answer.stop_reason !== 'end_turn' || !Array.isArray(answer.content)) return null;
     const blocks = answer.content.filter((block) => block.type !== 'thinking' && block.type !== 'redacted_thinking');
@@ -196,7 +202,7 @@ async function checkedReview({ review: facts, body }, env, settle) {
     try {
         for (; asked < ATTEMPTS;) {
             asked++;
-            const answer = await askClaude(body, env, signal, (more) => { cost += more; heard++; });
+            const answer = await askClaude(body, env, signal, (more) => { cost += more; heard++; }, HOLD);
             if (answer === null) return null;
             const { review } = readReview(answer, facts, names);
             const text = JSON.stringify(review);
@@ -209,11 +215,29 @@ async function checkedReview({ review: facts, body }, env, settle) {
     }
 }
 
+/** An answer for the page, or null when Claude gave none that can be shown. */
+async function checkedAnswer(turns, env, settle) {
+    const signal = AbortSignal.timeout(55_000);
+    let cost = 0, heard = 0, asked = 0;
+    const ask = (question) => {
+        asked++;
+        return askClaude(JSON.stringify({ model: MODEL, ...question }), env, signal, (more) => { cost += more; heard++; }, HOLD_QUESTION);
+    };
+    try {
+        const answer = await answerQuestion(turns, { ask, get: optional });
+        const text = JSON.stringify(answer);
+        return text.includes(env.ANTHROPIC_API_KEY) || text.includes(env.CLIENT_SALT) ? null : answer;
+    } finally {
+        if (heard === asked) await settle(Math.min(HOLD_QUESTION, cost)).catch(() => {});
+    }
+}
+
 async function handle(request, env) {
     const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
     const fail = (status, error) => Response.json({ error }, { status, headers });
     const url = new URL(request.url);
-    if (url.protocol !== 'https:' || url.href !== url.origin + '/review') return fail(404, 'not_found');
+    const asking = url.href === url.origin + '/ask';
+    if (url.protocol !== 'https:' || (!asking && url.href !== url.origin + '/review')) return fail(404, 'not_found');
     if (!allowedOrigin(env.ALLOWED_ORIGIN)) return fail(503, 'unavailable');
     if (request.headers.get('Origin') !== env.ALLOWED_ORIGIN) return fail(403, 'forbidden');
     headers.set('Access-Control-Allow-Origin', env.ALLOWED_ORIGIN);
@@ -234,7 +258,7 @@ async function handle(request, env) {
         request.headers.has('Content-Encoding')) return fail(400, 'bad_request');
     let input;
     try {
-        input = parseRequest(await boundedText(request, 128));
+        input = asking ? parseQuestion(await boundedText(request, MAX_QUESTION_BYTES)) : parseRequest(await boundedText(request, 128));
     } catch (error) {
         if (error instanceof TooLarge) return fail(413, 'too_large');
     }
@@ -242,23 +266,25 @@ async function handle(request, env) {
     const { matchId, slot } = input;
 
     let prepared;
-    try {
-        const response = await fetch(`${API}/matches/${matchId}/metadata`, {
-            redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12_000)
-        });
-        if (response.status === 404) return fail(404, 'not_found');
-        if (response.status !== 200) return fail(502, 'upstream');
-        prepared = await modelInput(JSON.parse(await boundedText(response, 4 * 1024 * 1024)), matchId, slot);
-        if (!prepared) return fail(404, 'not_found');
-        if (encoder.encode(prepared.body).byteLength > MAX_INPUT_BYTES) return fail(413, 'too_large');
-    } catch (error) {
-        return error instanceof TooLarge ? fail(413, 'too_large') : fail(502, 'upstream');
+    if (!asking) {
+        try {
+            const response = await fetch(`${API}/matches/${matchId}/metadata`, {
+                redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12_000)
+            });
+            if (response.status === 404) return fail(404, 'not_found');
+            if (response.status !== 200) return fail(502, 'upstream');
+            prepared = await modelInput(JSON.parse(await boundedText(response, 4 * 1024 * 1024)), matchId, slot);
+            if (!prepared) return fail(404, 'not_found');
+            if (encoder.encode(prepared.body).byteLength > MAX_INPUT_BYTES) return fail(413, 'too_large');
+        } catch (error) {
+            return error instanceof TooLarge ? fail(413, 'too_large') : fail(502, 'upstream');
+        }
     }
 
     // A failed or ambiguous reservation never authorizes a provider call. No refunds.
     let result, budget;
     try {
-        budget = await budgetFor(env, address, matchId, slot);
+        budget = await budgetFor(env, address, asking ? null : input);
         result = await budget.reserve();
     } catch { return fail(503, 'unavailable'); }
     if (result?.ok !== true) {
@@ -269,6 +295,12 @@ async function handle(request, env) {
         return fail(429, result.reason);
     }
     try {
+        if (asking) {
+            const answer = await checkedAnswer(input, env, budget.settle);
+            if (answer) return Response.json({ answer, left: result.left }, { headers });
+            if (input.some((turn) => turn.images.length)) return fail(422, 'unreadable');
+            return fail(502, 'upstream');
+        }
         const answer = await checkedReview(prepared, env, budget.settle);
         if (answer) return Response.json(answer, { headers });
     } catch { /* Never return or log provider details. */ }
