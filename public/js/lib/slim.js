@@ -25,8 +25,19 @@ export function slimHero(h, abilities) {
 }
 
 /** Plain-text ability description, cut at a sentence end near 200 characters. */
-export function abilityText(a) {
-    const text = String(a?.description?.desc ?? '').replace(/<[^>]*>/g, ' ').replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim();
+export const abilityText = (a) => textOf(a?.description?.desc);
+
+/** What an item does, and which values it raises, without how much: the numbers change with every patch. */
+export function itemText(i) {
+    const gives = (i?.tooltip_sections ?? []).filter((part) => part.section_type === 'innate').flatMap((part) => part.section_attributes ?? [])
+        .flatMap((row) => [...(row.elevated_properties ?? []), ...(row.properties ?? [])]).map((key) => i.properties?.[key])
+        .filter((value) => value?.label && Number.parseFloat(value.value)).map((value) => textOf(value.label));
+    const does = [...new Set(Object.values(i?.description ?? {}).map(textOf))].join(' ');
+    return [textOf(does), gives.length ? `Gives ${[...new Set(gives)].join(', ')}.` : ''].filter(Boolean).join(' ');
+}
+
+function textOf(raw) {
+    const text = String(raw ?? '').replace(/<[^>]*>/g, ' ').replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim();
     if (text.length <= 200) return text;
     const cut = text.slice(0, 200);
     return cut.includes('. ') ? cut.slice(0, cut.lastIndexOf('. ') + 1) : `${cut.slice(0, cut.lastIndexOf(' '))}…`;

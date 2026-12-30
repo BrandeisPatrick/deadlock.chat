@@ -89,6 +89,15 @@
 .feed .chip { position: absolute; z-index: 1; bottom: -13px; left: 54px; }
 @media (hover: hover) { .feed:hover .feed-for b, .shop-card:hover b { text-decoration: underline; text-underline-offset: 3px; } }
 
+/* The strongest heroes as wanted posters. */
+.pic-wanted { display: flex; flex-wrap: wrap; gap: 14px 12px; }
+.wanted { position: relative; isolation: isolate; display: grid; justify-items: center; gap: 6px; min-width: 108px; padding: 12px 10px 14px; color: var(--ink); font: 400 15px/1.1 var(--display); text-align: center; text-decoration: none; text-transform: uppercase; }
+.wanted::before { content: ''; position: absolute; z-index: -1; inset: 0; background: #fbf3df; clip-path: var(--torn); }
+.pic-wanted li:nth-child(odd) { rotate: -1.5deg; }
+.pic-wanted li:nth-child(even) { rotate: 1deg; }
+.wanted b { font-weight: 400; }
+@media (max-width: 519.98px) { .pic-wanted { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* Items as cards in the colour of their shelf. */
 .pic { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; }
 .pic-title { justify-self: start; padding: 7px 11px 6px; background: #fbf3df; color: var(--ink); font: 400 15px/1 var(--display); text-transform: uppercase; white-space: nowrap; clip-path: var(--torn-s); rotate: -3deg; }
@@ -105,12 +114,18 @@
 @media (min-width: 640px) { .pic-players:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pic-player { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 12px; align-content: start; align-items: center; padding: 14px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
 .pic-player > :not(.hero-icon, .avatar, .pic-who, .pic-mains) { grid-column: 1 / -1; }
+.pic-more summary { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 16px; border-radius: 22px; background: #0c1d17; color: var(--on-plate); font-weight: 700; cursor: pointer; list-style: none; }
+.pic-more summary::-webkit-details-marker { display: none; }
+.pic-more[open] summary { margin-bottom: 12px; }
+.pic-more .icon { transition: transform .15s; }
+.pic-more[open] .icon { transform: rotate(90deg); }
 .pic-who h3 { font-size: 17px; line-height: 1.2; }
 .pic-mains { display: flex; }
 .pic-mains .hero-icon + .hero-icon { margin-left: -8px; }
 .pic-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .pic-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .pic-meters dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
+@media (max-width: 339.98px) { .pic-meters { gap: 8px; } .pic-meters dt { font-size: 11px; letter-spacing: -.02em; } }
 .pic-meters dd { display: grid; gap: 4px; }
 .pic-meters b { font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pic-counter { display: flex; align-items: center; gap: 8px; font-weight: 700; line-height: 1.25; }

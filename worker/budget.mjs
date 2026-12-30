@@ -12,10 +12,10 @@ export const HOLD = 100_000;
  * Held for a question (ask.mjs), at $2 per million tokens in and $10 out:
  *   pictures      3 of at most 4,784 tokens                                                = 14,352 in
  *   conversation  8,000 bytes, a token has at least one                                    =  8,000 in
- *   the rest      2,000 to read (prompt and form), 7,000 to answer (the same, 5,000 with all facts, and the 2,000 of the reading)
+ *   the rest      2,000 to read (prompt and form), 8,500 to answer (the same, 6,500 with all facts, and the 2,000 of the reading)
  *   reading       14,352 + 8,000 + 2,000 = 24,352 in, 2,000 out                            =  68,704 micro-dollars
- *   answering     14,352 + 8,000 + 7,000 = 29,352 in, 2,500 out = 83,704, at most twice    = 167,408 micro-dollars
- * That is 236,112. What Claude thinks counts as out, so the limits on tokens hold for it too.
+ *   answering     14,352 + 8,000 + 8,500 = 30,852 in, 2,500 out = 86,704, at most twice    = 173,408 micro-dollars
+ * That is 242,112. What Claude thinks counts as out, so the limits on tokens hold for it too.
  */
 export const HOLD_QUESTION = 250_000;
 const MAX_RECORDS = 600;

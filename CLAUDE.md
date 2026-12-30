@@ -8,17 +8,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev      # public/ + api/ on http://localhost:5173, with the headers from vercel.json (CSP included)
 npm test         # unit tests (node --test, tests/unit)
 npm run gather   # refresh public/data/*.json from the Deadlock API
-npm run build    # create and check _site/ without any credentials
+npm run build    # create and check _site/ without the coach
+npm run build:site  # the same with the coach and the ready reviews: what goes online
 npm run preview:pages  # serve the built files at http://localhost:4173/deadlock.chat/
 ```
 
-Start with the [maintainer handoff](HANDOFF.md) for the current scope and release gates. See [setup](README.md) and [browser checks](tests/browser/README.md) for details.
+See [setup and addresses](README.md), [maintainer notes](HANDOFF.md) and [browser checks](tests/browser/README.md) for details.
 
 There is no bundler and no framework. The browser runs the ES modules in `public/js` as they are.
 
 ## Architecture
 
-The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old functions in `api/` stay out of that export. The Pages site accepts no keys. Site-funded reviews require a separately approved Worker and are disabled by default. Custom Steam URLs require a lookup server, so offer name search and numeric profile links on Pages.
+The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old functions in `api/` stay out of that export. The site accepts no keys. The coach is a separate Worker, and a build without `COACH_ORIGIN` works without it. Custom Steam URLs require a lookup server, so offer name search and numeric profile links on Pages.
 
 - `js/app.js` starts the shell, navigation, background sync and router.
 - `js/core/router.js` lists the routes and loads `js/views/<name>.js` on demand. A view exports `title` and `mount(root, { params, query, signal })`, which may return a cleanup function. After each `await`, check `signal.aborted`.
@@ -35,7 +36,7 @@ The hash-routed app in `public/` builds to `_site/` for GitHub Pages. The old fu
 ### Rules that matter
 
 - **Never write `innerHTML` outside `render()`**, and never use inline scripts or `on...` attributes (the CSP blocks them). Treat Steam names and AI output as untrusted text.
-- Never request a visitor key or put an operator key in a URL, browser, build, log or Git. Only the Worker may contact Claude. Fail closed if the budget or required operator checks are unavailable. Test with simulated answers unless a real call has separate approval.
+- Never request a visitor key or put an operator key in a URL, browser, build, log or Git. Only the Worker may contact Claude. Fail closed if the budget is unavailable. Test with simulated answers: a real call costs the owner money, so ask first.
 - Keep browser paths relative to the project folder. The CSP for Pages lives in `public/index.html`. The local development server also reads `vercel.json`. Image hosts that `sw.js` caches also need to be in `connect-src`. Localhost needs [manual registration](HANDOFF.md#check-a-real-match). The build stamps only `_site/sw.js`. Keep the source version at `dev`. A same-origin upgrade may still encounter the old cache-first service worker (`deadlock-analytics-v1`), so preserve distinct paths such as `base.css`. Pages and Vercel have separate origins and do not share workers or saved data.
 - Never show invented numbers. If data is missing, say so.
 - Design at 390px first. Tap targets are at least 44px and inputs use 16px text, so iOS does not zoom.
@@ -117,6 +118,7 @@ Provides game statistics including win rates, K/D/A, pick rates, and match data.
 `badge = tier * 10 + subrank`, with subrank 1 to 6. Examples: 33 = Acolyte 3, 71 = Emissary 1, 91 = Phantom 1. Filter with `min_average_badge` and `max_average_badge`.
 
 ### Things that are easy to get wrong
+- Send a `User-Agent` from servers and Workers. Without one the firewall answers every `/v1/players/...` request with 403.
 - **Timestamps must be aligned to midnight UTC** (`daysAgo()`). Arbitrary ones miss the API's cache and time out with 504. The default window is 30 days.
 - `hero-counter-stats` and `hero-synergy-stats` default to `same_lane_filter=true`. Pass `false` for whole-match numbers.
 - A match was won when `match_result === player_team`. With `player_match_outcome === 5` it was not scored and counts as neither a win nor a loss.

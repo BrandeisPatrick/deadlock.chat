@@ -3,6 +3,8 @@ import { avatar, heroIcon, html, icon, itemIcon } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
 import { num, pct, plural, points } from '../lib/format.js';
 
+/** The most dangerous players come first. The others wait behind a button. */
+const OPEN = 2;
 const SIDES = { enemy: 'Enemy', ally: 'Your team', you: 'You', unknown: '' };
 
 /** A bar whose middle is the usual. */
@@ -34,18 +36,24 @@ const feedRow = ({ heroId, enemyId, rate }) => html`<li><a class="feed" href="#/
 const itemCard = (heroId) => ({ id, edge }) => html`<li><a class="shop-card slot-${item(id)?.slot ?? 'none'}" href="#/items?${heroId ? `hero=${heroId}&` : ''}item=${id}">
     ${itemIcon(id)}<b>${item(id)?.name ?? 'Item'}</b>${edge === null ? '' : html`<span class="chip${edge < 0 ? ' chip-bad' : ''}">${points(edge)}</span>`}</a></li>`;
 
+/** One of the strongest heroes, as a wanted poster. */
+const wanted = ({ heroId, rate }) => html`<li><a class="wanted" href="#/matchups/${heroId}">${heroIcon(heroId, 'lg')}<b>${hero(heroId).name}</b><span class="chip">wins ${pct(rate)}</span></a></li>`;
+
 /** What to do, each with its sign. */
 const order = ({ sign, text }) => html`<li><i>${icon(sign === 'fight' ? 'swords' : sign, 20)}</i><span>${text}</span></li>`;
 
 const shelf = (title, content) => html`<section class="pic"><h3 class="pic-title">${title}</h3>${content}</section>`;
 
 /** The pictures of an answer; '' when it has none. */
-export function pictures({ steps, matchups, items, players, phases = [], heroId = null }) {
+export function pictures({ steps, heroes, matchups, items, players, phases = [], heroId = null }) {
+    const [first, rest] = players.length > OPEN + 1 ? [players.slice(0, OPEN), players.slice(OPEN)] : [players, []];
     return html`${steps.length ? html`<ul class="pic-steps">${steps.map(order)}</ul>` : ''}
+        ${heroes.length ? html`<ul class="pic-wanted">${heroes.map(wanted)}</ul>` : ''}
         ${matchups.length ? html`<ul class="pic-feed">${matchups.map(feedRow)}</ul>` : ''}
         ${items.length ? shelf('Buy', html`<ul class="pic-shop">${items.map(itemCard(heroId))}</ul>`) : ''}
         ${phases.map((phase) => shelf(phase.label, html`<ul class="pic-shop">${phase.items.map(itemCard(heroId))}</ul>`))}
-        ${players.length ? html`<ul class="pic-players">${players.map(playerCard)}</ul>` : ''}`;
+        ${first.length ? html`<ul class="pic-players">${first.map(playerCard)}</ul>` : ''}
+        ${rest.length ? html`<details class="pic-more"><summary>${plural(rest.length, 'more player')}${icon('chevron', 16)}</summary><ul class="pic-players">${rest.map(playerCard)}</ul></details>` : ''}`;
 }
 
 /** What the small numbers on the pictures mean, only for those that are there. */

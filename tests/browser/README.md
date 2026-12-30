@@ -65,7 +65,7 @@ Notes:
 | 125632282 | Partial ally tracking and conflicting checkpoint counters are labeled. |
 | 73741806 | Checkpoints and a death log remain available without paths. |
 
-## After an approved Pages release
+## After a release
 
 Keep the exact published `_site/` locally so the smoke check can verify the active worker. Run the following only after publication to the intended Pages project. The command never deploys. The checks never request a funded review. They cannot verify a real provider response or billing.
 

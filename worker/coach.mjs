@@ -21,6 +21,8 @@ const MAX_OUTPUT_TOKENS = 3000;
 /** A second answer is only asked for when the first one fails the check of its numbers and names. */
 const ATTEMPTS = 2;
 const API = 'https://api.deadlock-api.com/v1';
+/** A Worker sends no name of its own, and the API's firewall refuses players and their matches to clients without one. */
+const CLIENT = { 'User-Agent': 'deadlock-stats-coach/1.0' };
 const encoder = new TextEncoder();
 const byHero = new Map(heroes.map((hero) => [hero.id, hero]));
 const byItem = new Map(items.map((item) => [item.id, item]));
@@ -112,7 +114,7 @@ function parseRequest(text) {
 /** Public JSON from the community API, [] when it knows of nothing, or null when it failed. Never throws, for data an answer can do without. */
 async function optional(path, limit, signal = AbortSignal.timeout(8_000)) {
     try {
-        const response = await fetch(API + path, { redirect: 'error', cache: 'no-store', credentials: 'omit', signal });
+        const response = await fetch(API + path, { headers: CLIENT, redirect: 'error', cache: 'no-store', credentials: 'omit', signal });
         if (response.status === 404) return [];
         return response.status === 200 ? JSON.parse(await boundedText(response, limit)) : null;
     } catch { return null; }
@@ -238,9 +240,11 @@ async function handle(request, env) {
     const url = new URL(request.url);
     const asking = url.href === url.origin + '/ask';
     if (url.protocol !== 'https:' || (!asking && url.href !== url.origin + '/review')) return fail(404, 'not_found');
-    if (!allowedOrigin(env.ALLOWED_ORIGIN)) return fail(503, 'unavailable');
-    if (request.headers.get('Origin') !== env.ALLOWED_ORIGIN) return fail(403, 'forbidden');
-    headers.set('Access-Control-Allow-Origin', env.ALLOWED_ORIGIN);
+    // One address of the site, or a few with a space between them.
+    const origins = String(env.ALLOWED_ORIGIN ?? '').split(' '), origin = request.headers.get('Origin');
+    if (!origins.every(allowedOrigin)) return fail(503, 'unavailable');
+    if (!origins.includes(origin)) return fail(403, 'forbidden');
+    headers.set('Access-Control-Allow-Origin', origin);
     if (['Cookie', 'Authorization', 'Proxy-Authorization', 'X-API-Key', 'API-Key', 'X-Goog-Api-Key'].some((key) => request.headers.has(key))) return fail(403, 'forbidden');
 
     if (request.method === 'OPTIONS') {
@@ -269,7 +273,7 @@ async function handle(request, env) {
     if (!asking) {
         try {
             const response = await fetch(`${API}/matches/${matchId}/metadata`, {
-                redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12_000)
+                headers: CLIENT, redirect: 'error', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(12_000)
             });
             if (response.status === 404) return fail(404, 'not_found');
             if (response.status !== 200) return fail(502, 'upstream');

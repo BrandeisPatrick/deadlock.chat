@@ -145,7 +145,7 @@ test('fresh match, one redacted prompt, one global reservation, then only the pi
     assert.deepEqual(calls.map(c => c.url), [METADATA, HISTORY, CLAUDE]);
     const [match, history, provider] = calls.map(c => c.init);
     assert.equal(match.cache, 'no-store');
-    assert.equal(match.headers, undefined);
+    assert.deepEqual(match.headers, { 'User-Agent': 'deadlock-stats-coach/1.0' });
     for (const init of [match, history, provider]) {
         assert.equal(init.redirect, 'error');
         assert.equal(init.credentials, 'omit');

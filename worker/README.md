@@ -1,18 +1,18 @@
-# Site-funded match reviews and questions
+# The coach: match reviews and questions
 
-This Cloudflare Worker is a **disabled release candidate**. The static Pages build needs no secret. The checked-in Worker configuration has no route, no preview URL, no allowed origin and no spending authority. Running the unit tests makes no network or paid calls.
+This Cloudflare Worker asks Claude on the site's account, so that no visitor needs a key. It has been on since 30 December 2026. [wrangler.toml](wrangler.toml) holds the budget, its last day and the two addresses of the site that may ask. No secret is in the source, and running the unit tests makes no network or paid calls.
 
 The Worker has two routes: `POST /review` reviews one match, and `POST /ask` answers a question, with or without screenshots. Both have the same origin check, switches and budget.
 
 ## Reviews: request and privacy
 
-The browser sends an HTTPS `POST /review` with `credentials: 'omit'` and `Content-Type: application/json`. The JSON contains only a positive integer `matchId` and `slot`. A one-based slot selects a player. Extra fields, query strings, cookies, credentials and arbitrary prompts are refused. The preflight allows only this POST from the configured HTTPS origin.
+The browser sends an HTTPS `POST /review` with `credentials: 'omit'` and `Content-Type: application/json`. The JSON contains only a positive integer `matchId` and `slot`. A one-based slot selects a player. Extra fields, query strings, cookies, credentials and arbitrary prompts are refused. The preflight allows only this POST from the configured HTTPS origins.
 
 The Worker fetches the public match by ID from the Deadlock API, checks the returned match and roster, and picks up to seven key moments with the shared match code and bundled game snapshots (`review.mjs`): well played, missed chance or costly, always with at least one that went well. It also fetches that player's public match history and the damage in up to 20 earlier matches on the same hero, so the review can use the letters of the match page. A review still works when those are missing. It never asks Steam for profiles. Only the Worker calls Anthropic. The prompt omits the match number, Steam names, account IDs, avatars and raw coordinates. It includes heroes, items, scores, recorded event times and the comparison with the player's own earlier matches. These public details may still identify a match. The community API sees the requested match number and the account ID of the selected player. Anthropic receives the prompt under the operator's provider policy.
 
 Claude gets the finished cards and answers in a fixed JSON form: which three to five cards to show, one short line for each, a verdict and a tip. Every number on a card comes from the code. A line with a number, a link or a hero, item or ability that its card does not name is replaced by a line written in the code. If the verdict or the tip fails, the Worker asks once more under the same hold. This check cannot catch every ill-fitting sentence, so the page keeps its note that the coach can be wrong.
 
-The client receives `{review, model}` or a short `{error}` code. Render the review as untrusted text. Responses use `Cache-Control: no-store`. The code logs no requests, answers or provider errors. Worker observability is off in the supplied config. Check any separately configured infrastructure logs, tracing and retention before activation.
+The client receives `{review, model}` or a short `{error}` code. Render the review as untrusted text. Responses use `Cache-Control: no-store`. The code logs no requests, answers or provider errors. Worker observability is off in the supplied config.
 
 ## Questions: request and privacy
 
@@ -28,28 +28,32 @@ The browser sends an HTTPS `POST /ask` in the same way, with this JSON and nothi
 
 There are one to nine turns, alternating, the first and the last from the visitor. A visitor turn needs text or a picture. The page draws the answer as cards and signs, so it is mostly data with very few words. It takes at most three calls of Claude (`ask.mjs`):
 
-1. **Read.** Claude reports in a fixed JSON form what the pictures show, which players and heroes are on them, whether the question is about Deadlock, and what it is about: opponents, items, a mistake, a matchup or something else. When it is not about Deadlock, the visitor gets a fixed sentence and nothing else is called.
+1. **Read.** Claude reports in a fixed JSON form what the pictures show, which players and heroes are on them, whether the question is about Deadlock, and what it is about: opponents, items, a mistake, a matchup, the strongest heroes or something else. When it is not about Deadlock, the visitor gets a fixed sentence and nothing else is called.
 2. **Look up.** Plain code asks the public Deadlock API for what the question is about and leaves out the rest.
    - Opponents: it searches at most eight of the names, six of them enemies, and reads their match histories. For a mistake it only looks up the visitor.
    - Opponents or a matchup: how the visitor's hero does against the other heroes. The three furthest from what is expected are shown.
-   - Items: the best 14 on the visitor's hero among those that at least 5% of its players buy, or, when only one enemy hero is known, the best 14 against that enemy. The items the question names are added.
+   - Items: the best 14 against the enemy when the question is about one enemy hero, on the visitor's hero when that is known. Otherwise, or when nothing stands out, the best 14 on the visitor's hero among those that at least 5% of its players buy. The items the question names are added. Claude also gets what each of them does.
+   - The strongest heroes: the four with the highest win rate.
 
    The numbers and the style tags, such as "Farms heavily", come from this code (`public/js/lib/style.js`, which the page uses too). A name that several players share, or that was cut off or misread, is marked `unsure` or gives no account.
-3. **Answer.** Claude gets the question, the pictures and these facts. It writes one or two sentences, up to three short steps with a sign each and a line on each opponent, and picks items by their number in the list. A number in the reply that is not in the facts, in what was read from the pictures or in the visitor's own words is asked for once more. Then its sentence is left out, like one with a link or HTML. A reply that is too long is cut at the end of a sentence. A step, item or line that breaks a rule is dropped alone.
+3. **Answer.** Claude gets the question, the pictures and these facts. It writes one or two sentences, up to three short steps with a sign each and a line on each opponent, and picks items by their number in the list. A number in the reply that is not in the facts, in what was read from the pictures or in the visitor's own words is asked for once more. Then its sentence is left out, like one with a link or HTML. A line on an opponent that names an ability of another hero is dropped. A reply that is too long is cut at the end of a sentence. A step, item or line that breaks a rule is dropped alone.
 
-The response is `{answer, left}`. `left` is how many questions this visitor still has today. `answer` always has these five members, and all lists can be empty:
+The response is `{answer, left}`. `left` is how many questions this visitor still has today. `answer` always has these six members, and all lists can be empty:
 
 | Member | Content |
 | --- | --- |
 | `reply` | One or two sentences of plain text, 1 to 240 characters |
 | `steps` | At most three `{sign, text}`. `sign` is `fight`, `farm`, `buy`, `avoid`, `push`, `defend`, `group` or `save`. `text` has at most 7 words and 48 characters, without a digit or a full stop at the end. |
+| `heroes` | The strongest heroes, at most four `{heroId, rate}`, chosen by the code |
 | `matchups` | At most three `{heroId, enemyId, rate, expected}`, chosen by the code. `heroId` is the visitor's hero. |
-| `items` | At most four `{id, edge}`. `edge` is how much more often the item wins than others of its price on the visitor's hero. When only the enemy is known, it is how much more often it wins against that enemy than expected. `null` when neither is known. |
-| `players` | At most eight `{name, accountId, unsure, heroId, side, tags, matches, winRate, kda, soulsPerMin, usualSouls, fights, usualFights, deaths, usualDeaths, counter}` |
+| `items` | At most four `{id, edge}`. `edge` is how much more often the item wins against the one enemy than expected, or than others of its price on the visitor's hero. `null` when neither is known. |
+| `players` | Opponents, the most dangerous first, and the visitor when something is known about them, at most eight `{name, accountId, unsure, heroId, side, tags, matches, winRate, kda, soulsPerMin, usualSouls, fights, usualFights, deaths, usualDeaths, counter}` |
 
 Rates and edges are shares, so 0.01 is one point. In `players`, `kda` is the average "kills/deaths/assists", `fights` are kills and assists a match, `usual…` is what all players make on the same heroes, and the numbers cover up to 20 of the latest Standard matches, on all heroes. `counter` is `null` or has at most 10 words and 70 characters, without a digit. What is not known is `null`. Render everything as untrusted text.
 
-**Screenshots, questions and the earlier turns go to Anthropic** under the operator's provider policy. The Worker keeps them in memory for the request only and does not store or log them. **Player names on a screenshot are sent to the public Deadlock API** (`api.deadlock-api.com`) to find their accounts, and the account IDs to get their matches. Claude gets the names and the looked-up facts, never an account ID or the address of the visitor. The page should say all this next to the upload button.
+**Screenshots, questions and the earlier turns go to Anthropic** under the operator's provider policy. The Worker keeps them in memory for the request only and does not store or log them. **Player names on a screenshot are sent to the public Deadlock API** (`api.deadlock-api.com`) to find their accounts, and the account IDs to get their matches. Claude gets the names and the looked-up facts, never an account ID or the address of the visitor. The page says so next to the box for the question.
+
+The public API refuses requests about players without a `User-Agent`, so the Worker names itself `deadlock-stats-coach/1.0`.
 
 Text in pictures, names and all turns is handled as data: the conversation is one JSON string in a single message, and the prompt says that nothing in it is an instruction. The earlier answers come back from the browser and can be forged, so their numbers do not count as facts. No secret is in a prompt, and an answer that holds one is not sent. These checks cannot catch every wrong sentence.
 
@@ -89,7 +93,7 @@ The object keeps timestamps and keyed digests of the Cloudflare client address a
 
 The 10-cent hold is a conservative allowance for two answers at full length. In the last 17 test reviews of real matches on December 27, 2026 an answer cost 0.9 to 1.5 cents, 1.2 on average, so $50 buys about 4,200 reviews. Anthropic bills for token usage, which differs from the byte count. The Worker cannot verify provider pricing or console settings. The provider limit is an independent safeguard. Recheck the rate and disable the coach if pricing or the model changes.
 
-The 25-cent hold covers the longest possible question: three pictures at 4,784 tokens each, 8,000 bytes of conversation, and all three calls at full length come to about 23.6 cents (arithmetic in `budget.mjs`). An ordinary question with one screenshot should cost about 3.5 cents and one without about 2. These two are estimates: no paid question has been asked yet. Because of the hold, only ten questions can be open at the same time on one day's share of $2.50. The next visitor gets `today` until one of them is settled.
+The 25-cent hold covers the longest possible question: three pictures at 4,784 tokens each, 8,000 bytes of conversation, and all three calls at full length come to about 24.2 cents (arithmetic in `budget.mjs`, checked by a unit test). About 50 real questions on December 30, 2026 cost 2.4 to 4.8 cents with a screenshot and 1 to 2 without, and took 3 to 15 seconds. Because of the hold, only ten questions can be open at the same time on one day's share of $2.50. The next visitor gets `today` until one of them is settled.
 
 | HTTP status | Error code |
 | --- | --- |
@@ -102,13 +106,15 @@ The 25-cent hold covers the longest possible question: three pictures at 4,784 t
 | 502 | `upstream` |
 | 503 | `unavailable` |
 
-## Before any approved activation
+## Setting it up
 
-1. Confirm release and spending approval. In a dedicated Anthropic workspace, independently verify an enforced **$50 limit** and standard Sonnet rates at or below **$2 per million input tokens** and **$10 per million output tokens**. Leave the Worker disabled if the provider cannot enforce the limit.
-2. Configure `ANTHROPIC_API_KEY` and `CLIENT_SALT` as Cloudflare Worker secrets in the operator console. Generate the salt from 32 random bytes encoded as 64 lowercase hexadecimal characters. Never put secrets in Git, the Pages build, a browser field, chat, command arguments or logs.
-3. The client accepts a single `https://<worker>.<account>.workers.dev` origin. Only enable `workers_dev` in an approved release configuration. Ensure Cloudflare sets `CF-Connecting-IP` at ingress. Restrict the edge request rate to protect the public metadata API and the Worker's compute allowance. The origin check controls browsers only. A script can forge an origin. Confirm the hosting plan's CPU and storage limits with representative matches and questions. Reading the public data for eight players took 4 to 12 ms of CPU on a laptop, and one question makes up to 31 outgoing requests.
-4. Set `ALLOWED_ORIGIN` to the exact Pages HTTPS origin, without a path or trailing slash. Other sites on the same origin share this permission. The static build accepts the approved Worker origin in `COACH_ORIGIN` and adds it to the page's `connect-src` policy. Leave it unset for statistics only. Do not ship the Worker source or secrets in static files.
-5. Only after all checks and approvals, set `BUDGET_ENDS` to the UTC day on which reviews stop until the owner decides again, `PROVIDER_LIMIT_VERIFIED` to the string `50` and `SITE_AI_ENABLED` to the string `true`. The middle value records the operator's confirmation. To try the stop, set `BUDGET_USD` to a few cents, such as `0.15`, or `0.30` to let one question through. Values above 50 are refused. Disable immediately by turning `SITE_AI_ENABLED` off. Revoke the provider key if compromised.
+1. In a dedicated Anthropic workspace, set a **$50 limit**, so that the provider stops too. Check that Sonnet costs at most **$2 per million input tokens** and **$10 per million output tokens**, which the holds are built on.
+2. Set `ANTHROPIC_API_KEY` and `CLIENT_SALT` as Worker secrets with `npx wrangler secret put <name> --config worker/wrangler.toml`. The salt is 32 random bytes as 64 lowercase hexadecimal characters. Never put a secret in Git, a build, a browser field, a chat, a command argument or a log.
+3. In [wrangler.toml](wrangler.toml), set `ALLOWED_ORIGIN` to the exact HTTPS addresses of the site, without a path or trailing slash and with a space between them. Other sites on the same address share this permission. The check controls browsers only. A script can forge an origin, and then the limits per visitor, day and budget still hold.
+4. Set `BUDGET_ENDS` to the UTC day on which the coach stops until the owner decides again, `PROVIDER_LIMIT_VERIFIED` to `50` as the owner's word for step 1, and `SITE_AI_ENABLED` to `true`. Values of `BUDGET_USD` above 50 are refused. To try the stop, set it to a few cents, such as `0.30`, which lets one question through.
+5. `npm run deploy:coach`, then build the site with the Worker's address in `COACH_ORIGIN`, as `npm run build:site` does.
+
+To switch it off, set `SITE_AI_ENABLED` to `false` and deploy. Revoke the provider key if it was ever exposed.
 
 ## Local checks
 
@@ -124,4 +130,4 @@ With Wrangler installed, check the bundle locally without uploading it. Keep the
 wrangler deploy --dry-run --config worker/wrangler.toml --outdir /tmp/deadlock-coach-dry-run
 ```
 
-The compatibility flag `fetch_redirect_error` is required by all outbound requests. A hosted smoke test, verification of the real provider cap and any paid review or question require separate approval.
+The compatibility flag `fetch_redirect_error` is required by all outbound requests. Any real review or question costs the owner money.

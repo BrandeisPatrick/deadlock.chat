@@ -1,4 +1,4 @@
-# The retired review route and open proxy never go online. Tests, docs and the Worker are not part of the site.
+# The retired review route and the proxy never go online. Tests, docs and the Worker are not part of the site.
 api/analyze.mjs
 api/deadlock-proxy.mjs
 worker

@@ -3,7 +3,8 @@ import './cloudflare-runtime.mjs';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
-const [HEROES, ITEMS] = ['heroes', 'items'].map((name) => JSON.parse(readFileSync(new URL(`../../public/data/${name}.json`, import.meta.url), 'utf8')));
+const [HEROES, ITEMS, ABILITIES] = ['heroes', 'items', 'abilities'].map((name) => JSON.parse(readFileSync(new URL(`../../public/data/${name}.json`, import.meta.url), 'utf8')));
+const TEXTS = new Map(ABILITIES.map((row) => [row.id, row.text]));
 const { default: worker, Budget } = await import('../../worker/coach.mjs');
 const { figures, isJpeg, mend, parseQuestion } = await import('../../worker/ask.mjs');
 const { HOLD_QUESTION } = await import('../../worker/budget.mjs');
@@ -59,7 +60,7 @@ function fixture(t) {
         assert.ok(init.signal instanceof AbortSignal);
         if (url === CLAUDE) { prompts.push(JSON.parse(init.body)); return fake.models[Math.min(prompts.length, fake.models.length) - 1](init); }
         assert.ok(url.startsWith(API));
-        assert.equal(init.headers, undefined);
+        assert.deepEqual(init.headers, { 'User-Agent': 'deadlock-stats-coach/1.0' }, 'the API gets our name and nothing about the visitor');
         const { pathname, searchParams } = new URL(url), path = pathname.slice(3);
         if (fake.api) return fake.api(path);
         if (path === '/players/steam-search') { const found = fake.search[searchParams.get('search_query')]; return found ? Response.json(found) : new Response('{}', { status: 404 }); }
@@ -111,7 +112,7 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     const { left, answer: { matchups, ...shown } } = await response.json();
     assert.equal(left, 7);
     assert.deepEqual(matchups.map((m) => ({ ...m, expected: Math.round(m.expected * 1000) / 1000 })), [{ heroId: ABRAMS, enemyId: HAZE, rate: 0.471, expected: 0.48 }]);
-    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, items: [], players: [
+    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, heroes: [], items: [], players: [
         { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
         { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
         { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
@@ -119,7 +120,7 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
 
     assert.equal(prompts.length, 2);
     const [read, answer] = prompts;
-    for (const [request, effort, most] of [[read, 'low', 2000], [answer, 'medium', 2500]]) {
+    for (const [request, effort, most] of [[read, 'low', 2000], [answer, 'low', 2500]]) {
         const { system, messages, output_config, ...options } = request;
         assert.deepEqual(options, { model: MODEL, max_tokens: most });
         assert.equal(output_config.effort, effort);
@@ -131,10 +132,11 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
         assert.doesNotMatch(JSON.stringify(request), /only-a-mock-value|0123456789abcdef|192\.0\.2\.42|undefined|NaN/);
     }
     assert.match(said(1), /1\. \[counter\] "Night Owl" \(enemy, on Haze\)\. Style: Farms heavily, Hard to kill, Mostly plays Haze\. Last 20 matches: won 10 of 20 \(50%\), 1,500 souls a minute, 7\.0\/4\.0\/9\.0/);
-    assert.match(said(1), /2\. \[counter\] "Ghost" \(enemy, on Seven\)\. Not found/);
+    // Each opponent stands with the abilities of their own hero, and those are told only once.
+    assert.match(said(1), /7\.0\/4\.0\/9\.0 kills[^]*?\nAbilities of Haze:\n- [^]*?\n2\. \[counter\] "Ghost" \(enemy, on Seven\)\. Not found[^\n]*\nAbilities of Seven:\n- /);
+    assert.equal(said(1).match(/Abilities of (?:Haze|Seven|Abrams):/g).length, 3);
     assert.match(said(1), /3\. "Me" \(the visitor, on Abrams\)/);
     assert.match(said(1), /Abrams wins 47\.1% of matches against Haze\. From how strong both heroes are in general, 48\.0% would be expected/);
-    assert.match(said(1), /Abilities of Haze:\n- /);
     assert.doesNotMatch(said(1), /account|\b11\b.*personaname|Items to pick/);
     assert.ok(!calls.some((url) => url.includes('item-stats')), 'nobody asked about items');
     // Two answers of 4,000 tokens in and 600 out.
@@ -161,7 +163,7 @@ test('a public API that is down or answers nonsense still leaves an answer that 
     for (const api of [() => new Response(KEY, { status: 503 }), () => { throw new Error('offline'); }, () => new Response('no JSON'), () => Response.json({ rows: 5 }), () => Response.json([null, 5, {}])]) {
         fake.api = api;
         const { players, matchups, items } = await asked();
-        assert.deepEqual(players.map((p) => [p.accountId, p.matches, p.tags]), READING.players.map(() => [null, 0, []]));
+        assert.deepEqual(players.map((p) => [p.accountId, p.matches, p.tags]), [[null, 0, []], [null, 0, []]], 'nothing is known of the visitor, so there is no card');
         assert.deepEqual([matchups, items], [[], [{ id: ECHO_SHARD, edge: null }]]);
         assert.match(said(1), /"Night Owl" \(enemy, on Haze\)\. (?:The search did not work right now|Not found)/);
         assert.doesNotMatch(said(1), /undefined|NaN/);
@@ -217,7 +219,7 @@ test('at most eight players are looked up, six of them enemies, enemies first', 
     const { asked, reading, calls } = fixture(t);
     const side = (n, name) => Array.from({ length: n }, (_, i) => ({ name: `${name} ${i}`, hero: 'unknown', side: name }));
     reading({ players: [...side(5, 'ally'), ...side(7, 'enemy'), ...side(9, 'ally')], playing: 'unknown' });
-    assert.deepEqual((await asked()).players.map((p) => p.side), [...Array(6).fill('enemy'), 'ally', 'ally']);
+    assert.deepEqual((await asked()).players.map((p) => p.side), Array(6).fill('enemy'), 'teammates get no card');
     assert.equal(calls.filter((url) => url.includes('steam-search')).length, 8);
     assert.ok(!calls.some((url) => url.includes('counter-stats')), 'without the hero of the visitor there is no matchup to fetch');
 });
@@ -227,9 +229,9 @@ test('a question without pictures, and one that has nothing to do with the game'
     const plain = { turns: [{ role: 'user', text: 'What does Echo Shard cost?' }] };
     reading({ about: ['other'], shows: '', playing: 'unknown', players: [], heroes: ['Haze', 'unknown'], items: ['echo shard', 'No Such Item'] });
     answers({ reply: 'It costs 6,400 souls.', steps: [], items: [1], counters: [{ line: 'Nobody here.', player: 1 }] });
-    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], players: [] });
+    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], heroes: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], players: [] });
     assert.equal(prompts[0].messages[0].content.length, 1);
-    assert.match(said(1), /Echo Shard: tier 4 spirit item, 6,400 souls/);
+    assert.match(said(1), /Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\. [A-Z][a-z]+/, 'with what it does');
     assert.match(said(1), /Abilities of Haze/);
     assert.ok(calls.every((url) => url === CLAUDE), 'no player, no lookup');
 
@@ -237,7 +239,7 @@ test('a question without pictures, and one that has nothing to do with the game'
     const { reply, ...lists } = await asked({ turns: [{ role: 'user', text: 'Write my essay on Rome.' }] });
     assert.match(reply, /only know Deadlock/);
     assert.ok(reply.length < 70);
-    assert.deepEqual(lists, { steps: [], matchups: [], items: [], players: [] });
+    assert.deepEqual(lists, { steps: [], heroes: [], matchups: [], items: [], players: [] });
     assert.equal(prompts.length, 1);
     assert.equal(settled.at(-1)[2], 14_000);
 });
@@ -267,6 +269,11 @@ test('the same gates as for a review: origin, credentials, preflight, method, ad
     const preflight = await send(null, { method: 'OPTIONS', headers });
     assert.equal(preflight.status, 204);
     assert.equal(preflight.headers.get('access-control-allow-origin'), ORIGIN);
+    // The site may have a second address. Each only ever hears its own name.
+    const second = 'https://second.example', config = { ALLOWED_ORIGIN: `${ORIGIN} ${second}` };
+    for (const origin of [ORIGIN, second]) assert.equal((await send(null, { method: 'OPTIONS', headers: { ...headers, Origin: origin }, config })).headers.get('access-control-allow-origin'), origin);
+    await denied(await send(null, { method: 'OPTIONS', headers: { ...headers, Origin: 'https://third.example' }, config }), 403, 'forbidden');
+    for (const wrong of [`${ORIGIN} *`, `${ORIGIN} `, `${ORIGIN},${second}`]) await denied(await send(lobby, { config: { ALLOWED_ORIGIN: wrong } }), 503, 'unavailable');
     for (const path of ['/ask?x=1', '/ask?', '/ask/', '/asks', '/ASK']) await denied(await send(lobby, { path }), 404, 'not_found');
     for (const extra of [{ Origin: 'https://other.example' }, { Origin: null }, { Cookie: 'a=b' }, { Authorization: 'x' }, { 'X-API-Key': 'x' }, { 'CF-Connecting-IP': null }]) await denied(await send(lobby, { headers: extra }), 403, 'forbidden');
     for (const extra of [{ 'Content-Type': 'text/plain' }, { 'Content-Encoding': 'gzip' }]) await denied(await send(lobby, { headers: extra }), 400, 'bad_request');
@@ -357,8 +364,57 @@ test('items for a hero: the best that are bought often enough, picked by their n
     const listed = said(1).match(/Items to pick from:\n([^]*?)\n\n/)[1].split('\n');
     assert.equal(listed.length, 16);
     assert.match(listed[0], /^1\. .+: tier 3 \w+ item, [\d,]+ souls.*\. Wins \d\.\d points more than other items of its price on Abrams\.$/);
-    assert.match(listed[14], /^15\. Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\.$/);
+    assert.match(listed[14], /^15\. Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\. .+$/);
+    assert.doesNotMatch(listed[14], /points/);
     assert.match(listed[15], /points less than other items/, 'an item the question names has its edge, good or bad');
+});
+
+test('items against one enemy on the hero of the visitor, also for a matchup, and the usual ones when none stands out', async (t) => {
+    const { asked, reading, answers, said, calls, fake } = fixture(t);
+    const ids = ITEMS.filter((item) => item.shopable && item.tier < 5).slice(0, 25).map((item) => item.id);
+    let special = ids[7];
+    fake.items = (query) => {
+        assert.equal(query.get('hero_id'), String(ABRAMS));
+        return Response.json(ids.map((id) => sales(id, query.has('enemy_hero_ids') ? (id === special ? 55 : 48) : 50, 100_000)));
+    };
+    answers({ items: [1], counters: [] });
+    for (const about of [['matchup'], ['items']]) {
+        reading({ about, heroes: ['Haze'], players: [] });
+        assert.deepEqual((await asked()).items.map((item) => item.id), [special]);
+        assert.match(said(1), /Wins \d\.\d points more than expected against Haze\./);
+    }
+    special = null;
+    calls.length = 0;
+    fake.heroTotals = [[ABRAMS, 5000]];
+    await asked();
+    assert.match(said(1), /points (?:more|less) than other items of its price on Abrams/);
+    assert.equal(calls.filter((url) => url.includes('item-stats')).length, 3);
+});
+
+test('the strongest heroes, only when the question is about them', async (t) => {
+    const { asked, reading, said, fake } = fixture(t);
+    const ids = HEROES.filter((hero) => hero.playable).slice(0, 6).map((hero) => hero.id);
+    fake.heroTotals = [...ids.map((id, i) => [id, 5000 + i * 100]), [99_999, 9000]];
+    reading({ about: ['strongest'], players: [], playing: 'unknown' });
+    assert.deepEqual((await asked()).heroes, [5, 4, 3, 2].map((i) => ({ heroId: ids[i], rate: 0.5 + i / 100 })));
+    assert.match(said(1), /Heroes that win most, in all matches of the last 30 days: .+ 55\.0%, /);
+    assert.equal(said(1).match(/^Abilities of /gm).length, 4);
+    reading({ about: ['other'], players: [] });
+    assert.deepEqual((await asked()).heroes, []);
+});
+
+test('a line that gives a player the ability of somebody else goes', async (t) => {
+    const { asked, answers } = fixture(t);
+    const ability = (id, i = 0) => HEROES.find((hero) => hero.id === id).abilities.map((a) => a.name).filter((name) => name.length > 7)[i];
+    const counters = async (first, second) => { answers({ counters: [{ line: first, player: 1 }, { line: second, player: 2 }] }); return Object.fromEntries((await asked()).players.map((p) => [p.name, p.counter])); };
+    assert.deepEqual(await counters(`Watch for ${ability(SEVEN)}.`, `Watch for ${ability(SEVEN)}.`), { 'Night Owl': null, Ghost: `Watch for ${ability(SEVEN)}.`, Me: null });
+    assert.equal((await counters(`Use ${ability(ABRAMS)} on them.`, 'Stay back.'))['Night Owl'], `Use ${ability(ABRAMS)} on them.`, 'the visitor has it');
+});
+
+test('opponents come in the order of the danger they are, and the visitor last', async (t) => {
+    const { asked, answers } = fixture(t);
+    answers({ counters: [{ line: 'Watch this one first.', player: 2 }, { line: 'Then this one.', player: 1 }] });
+    assert.deepEqual((await asked()).players.map((p) => p.name), ['Ghost', 'Night Owl', 'Me']);
 });
 
 test('items against one enemy when the hero of the visitor is not known, and none against several', async (t) => {
@@ -415,7 +471,7 @@ test('about a mistake only the visitor is looked up, and never more than four re
     }
     fake.search = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`p${i}`, [profile(11, `p${i}`)]]));
     reading({ about: ['opponents', 'items'], players: Array.from({ length: 8 }, (_, i) => ({ name: `p${i}`, hero: 'Haze', side: i < 6 ? 'enemy' : 'ally' })) });
-    assert.deepEqual((await asked()).players.map((p) => p.matches), Array(8).fill(20));
+    assert.deepEqual((await asked()).players.map((p) => p.matches), Array(6).fill(20));
     assert.equal(most, 4);
 });
 
@@ -511,16 +567,19 @@ test('the hold covers the longest question there can be', async (t) => {
     // Those with the longest ability texts.
     const heroes = ['Rat King', 'Venator', 'Kelvin', 'McGinnis', 'Billy', 'Victor', 'Violet', 'Haze'];
     const names = heroes.map((hero, i) => ({ name: `${'名'.repeat(38)}${i}`, hero, side: i < 6 ? 'enemy' : 'unknown' }));
-    // Those with the longest names, with the ones the question names outside the best.
-    const goods = ITEMS.filter((item) => item.shopable && item.tier < 5).sort((a, b) => b.name.length - a.name.length).slice(0, 20);
-    fake.items = () => Response.json(goods.map((item, i) => sales(item.id, 65 - i)));
-    reading({ about: ['opponents', 'items', 'mistake', 'matchup', 'other'], shows: 'Many words 1,234 '.repeat(100), players: names, items: goods.slice(-6).map((item) => item.name) });
+    // Those that take the most words, with the ones the question names outside the best.
+    const length = (item) => item.name.length + (TEXTS.get(item.id)?.length ?? 0);
+    const goods = ITEMS.filter((item) => item.shopable && item.tier < 5).sort((a, b) => length(b) - length(a)).slice(0, 20);
+    fake.items = () => Response.json(goods.map((item, i) => sales(item.id, i < 14 ? 65 : 40)));
+    // And the strongest are four others with long ones.
+    fake.heroTotals = [...HEROES.filter((hero) => hero.playable && hero.id !== ABRAMS && !heroes.includes(hero.name)).slice(0, 4).map((hero) => [hero.id, 6000]), [ABRAMS, 5000], [HAZE, 5200]];
+    reading({ about: ['opponents', 'items', 'mistake', 'matchup', 'strongest', 'other'], shows: 'Many words 1,234 '.repeat(100), players: names, items: goods.slice(-6).map((item) => item.name) });
     fake.search = Object.fromEntries(names.map(({ name }, i) => [name, [profile(50 + i, name)]]));
     fake.history = Object.fromEntries(names.map((_, i) => [50 + i, matches(20)]));
     answers({ reply: 'You need 77.' });
     assert.equal((await send(talk)).status, 422);
     assert.equal(prompts.length, 3);
-    assert.match(prompts[2].messages[0].content.at(-1).text, /\n8\. .*\n\nItems to pick from:\n1\. [^]*\n20\. /);
+    assert.match(prompts[2].messages[0].content.at(-1).text, /\n8\. .*\nAbilities of Haze:\n[^]*\n\nItems to pick from:\n1\. [^]*\n20\. [^]*\nHeroes that win most/);
     const cost = prompts.reduce((sum, { system, messages, output_config, max_tokens }, i) => {
         const own = messages[0].content.at(-1).text, talked = own.match(/^The conversation, as JSON:\n(.*)$/m)[1];
         const bytes = (text) => Buffer.byteLength(text);
@@ -531,6 +590,7 @@ test('the hold covers the longest question there can be', async (t) => {
         const read = 3 * 4784 + bytes(talked) + (i && prompts[0].max_tokens) + (bytes(system) + bytes(JSON.stringify(output_config)) + bytes(own) - bytes(talked)) / 3;
         return sum + 2 * read + 10 * max_tokens;
     }, 0);
+    t.diagnostic(`${Math.round(cost)} micro-dollars`);
     assert.ok(cost < HOLD_QUESTION, `${Math.round(cost)} micro-dollars`);
     assert.ok(cost > 0.8 * HOLD_QUESTION, `${Math.round(cost)} micro-dollars`);
 });

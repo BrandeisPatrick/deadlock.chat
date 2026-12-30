@@ -11,6 +11,7 @@ const player = (name, extra) => ({ name, accountId: null, unsure: false, heroId:
 const ANSWER = {
     reply: 'Watch Night Owl. Leave <img src=x onerror=alert(1)> alone until you have a stun.',
     steps: [{ sign: 'push', text: 'Push your lane first' }, { sign: 'group', text: 'Bring one friend into their jungle' }],
+    heroes: [{ heroId: 13, rate: 0.553 }, { heroId: 2, rate: 0.541 }],
     matchups: [{ heroId: 7, enemyId: 13, rate: 0.462, expected: 0.471 }, { heroId: 7, enemyId: 25, rate: 0.541, expected: 0.522 }],
     items: [{ id: ITEMS[0].id, edge: 0.027 }, { id: ITEMS[1].id, edge: null }],
     players: [
@@ -148,8 +149,11 @@ async function run(name) {
     await page.locator('.pic-player').first().waitFor();
     assert(await page.locator('#subnav').isHidden());
     // Everything is drawn once, and a name or a reply cannot bring its own HTML.
-    for (const [part, count] of [['.pic-player', 4], ['.pic-steps li', 2], ['.feed', 2], ['.shop-card', 2], ['.says-line p img', 0], ['.pic-who b', 0]]) assert.equal(await page.locator(part).count(), count, part);
+    for (const [part, count] of [['.pic-player', 4], ['.pic-steps li', 2], ['.feed', 2], ['.wanted', 2], ['.shop-card', 2], ['.says-line p img', 0], ['.pic-who b', 0]]) assert.equal(await page.locator(part).count(), count, part);
     assert.equal(await page.locator('.pic-player h3 a').first().getAttribute('href'), '#/player/101473911');
+    // The first two are open, the rest waits behind a button.
+    assert(await page.getByText('Not found in the public data.').isHidden());
+    await page.getByText('2 more players').click();
     await page.getByText('Not found in the public data.').waitFor();
     await page.getByText('Maybe somebody else with this name.').waitFor();
     await page.getByText('2 questions left today.').waitFor();
@@ -169,7 +173,7 @@ async function run(name) {
     await box.fill('And their support?');
     await send.click();
     await page.locator('.talk-you').nth(1).waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('.pic-players').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('.pic-more').length === 2);
     const { turns } = asked.at(-1).body;
     assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant', 'user']);
     assert.match(turns[1].text, /Night Owl \(enemy\): Farms heavily/);

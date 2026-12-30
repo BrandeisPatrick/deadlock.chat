@@ -91,7 +91,7 @@ function mountTalk(section, signal, live) {
             </div>
         </form>` : ''}
         <p class="small talk-notice" role="status" data-notice></p></div>
-        <div class="talk-foot"><p class="muted small">${live ? 'What you type and your screenshots go to Anthropic to be read. This site does not keep them. The coach can be wrong.' : 'From public matches of the last 30 days.'}</p>
+        <div class="talk-foot"><p class="muted small">${live ? 'Your words and screenshots go to Anthropic, names in them to the Deadlock API. This site keeps neither. The coach can be wrong.' : 'From public matches of the last 30 days.'}</p>
             <button class="btn btn-quiet" type="button" data-new>New talk</button></div>`);
     const [log, posters, box, shots, text, button] = ['[data-log]', '[data-posters]', '[data-box]', '[data-shots]', '[data-text]', '[data-send]'].map((s) => $(s, section));
     const fit = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };

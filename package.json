@@ -10,7 +10,9 @@
     "gather": "node scripts/gather-data.mjs",
     "test": "node --test \"tests/unit/*.test.mjs\"",
     "build": "node scripts/build-pages.mjs && node scripts/gather-data.mjs --pages && node scripts/stamp-version.mjs && node scripts/check-pages.mjs",
-    "deploy": "READY_REVIEWS=docs/ready-reviews.json npm run build && npx wrangler deploy",
+    "build:site": "COACH_ORIGIN=https://deadlock-match-coach.derby-night.workers.dev READY_REVIEWS=docs/ready-reviews.json npm run build",
+    "deploy": "npm run build:site && npx wrangler deploy",
+    "deploy:coach": "npx wrangler deploy --config worker/wrangler.toml",
     "build-css": "tailwindcss -i ./src/input.css -o ./styles.css --watch",
     "build-css-prod": "tailwindcss -i ./src/input.css -o ./styles.css --minify"
   },

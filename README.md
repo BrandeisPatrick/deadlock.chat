@@ -1,14 +1,14 @@
 # Deadlock Stats
 
-**Player search, match breakdowns and hero matchups for Deadlock.** Site-funded Claude reviews are optional and disabled by default.
+**Player search, match breakdowns, hero statistics and an AI coach for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/).** Free, no account, made for the phone first.
 
-The site is live at [deadlock-stats.derby-night.workers.dev](https://deadlock-stats.derby-night.workers.dev), on Cloudflare. Pushing to GitHub does not update it. From a clean checkout of `main`, with a signed-in Wrangler, run `npm run deploy`.
+### ▶ [Open the site](https://brandeispatrick.github.io/deadlock.chat/)
 
-To go back to an earlier version, run `npx wrangler rollback`. The old site at batlock.vercel.app is a separate Vercel project that still runs its September 2025 version.
+| Players | A match | Stats | Coach |
+|---|---|---|---|
+| <img src="docs/screenshots/home.webp" width="200" alt="The home page with example players and their last ten ranked matches"> | <img src="docs/screenshots/match.webp" width="200" alt="A match with letters from S to D for four numbers"> | <img src="docs/screenshots/heroes.webp" width="200" alt="Heroes by win rate"> | <img src="docs/screenshots/coach.webp" width="200" alt="The coach answers how to beat Haze as Abrams, with three short steps"> |
 
-The [MIT license](LICENSE) covers the code.
-
-Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local QA, owner decisions and outstanding release approvals.
+Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve. The [MIT license](LICENSE) covers the code.
 
 ## Features
 
@@ -16,7 +16,7 @@ Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local Q
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **Coach** answers the common questions with pictures from public data: who beats a hero, what to buy, how a player plays. With the optional site-funded service it also reads screenshots, answers other questions and walks a player through the key moments of a match, one card at a time. No visitor credentials are requested.
+- **Coach** answers with pictures and few words: who beats a hero, what to buy, how a player plays. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Claude writes the words, and every number comes from public match data.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -41,7 +41,7 @@ Both exports use one match metadata request. The browser keeps the full response
 Needs Node.js 22 or newer. There is nothing to compile: the browser runs the files in `public/` as they are.
 
 ```bash
-git clone --branch bp/gallant-brown-lewc1e https://github.com/BrandeisPatrick/deadlock.chat.git
+git clone https://github.com/BrandeisPatrick/deadlock.chat.git
 cd deadlock.chat
 npm install
 npm run dev        # edit and test the source at http://localhost:5173/
@@ -52,28 +52,29 @@ npm run dev        # edit and test the source at http://localhost:5173/
 | `npm run dev` | Serve the source files at the root. Includes the old API handlers for local regression tests |
 | `npm test` | Run unit tests |
 | `npm run gather` | Refresh the checked-in snapshots in `public/data/` |
+| `npm run build:site` | The same build as below, with the coach and the reviews written ahead of time. This is what goes online |
 | `npm run build` | Recreate `_site/`, refresh the four snapshots there, stamp the service worker and check the output. If the API is down, use the checked-in data |
 | `npm run preview:pages` | Serve only `_site/` at [the project path](http://localhost:4173/deadlock.chat/) without backend routes or hosting headers |
 
-### GitHub Pages
+### Where it runs
 
-Build with Node.js 22 or newer. The static build requires no package installation or credentials. Run the [browser checks](tests/browser/README.md) against the preview before publication. Publish only the contents of `_site/`. The repository contains historical files, tests and server functions that are intentionally absent from this directory. A Pages deployment can expose all uploaded files even if the repository is private.
+| Address | How it is updated |
+|---|---|
+| [brandeispatrick.github.io/deadlock.chat](https://brandeispatrick.github.io/deadlock.chat/) | [A workflow](.github/workflows/pages.yml) tests, builds and publishes every push to `main` |
+| [deadlock-stats.derby-night.workers.dev](https://deadlock-stats.derby-night.workers.dev) | `npm run deploy`, with a signed-in Wrangler. `npx wrangler rollback` goes back |
+| The coach service | `npm run deploy:coach`, see [worker/README.md](worker/README.md) |
 
-The static app calls the community Deadlock API from the browser. No site key or Steam Web API key is used. Keep this repository private. [GitHub Pages on a private repository](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) requires an eligible plan and Pages settings access. If Vercel is connected again, it builds `_site/` from `vercel.json`, and `.vercelignore` keeps the retired functions offline.
+Only the contents of `_site/` go online. Tests, the Worker and historical files stay out of it, and the build stops when a file looks like it holds a key. Saved players and offline data belong to one address. The share link behind **Synced**, at the top of every page, moves the players to another.
 
-Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. Players saved on the old site at batlock.vercel.app do not carry over.
+### The coach
 
-### Site-funded reviews and questions
+The three quick questions need nothing but public data. Screenshots, typed questions and match reviews go to a [Cloudflare Worker](worker/README.md), which asks Claude Sonnet 5.6 on the site's account. Visitors never enter a key.
 
-The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. The three quick questions on the Coach page use only public data and need no service. When the service is configured, a user can choose a hero and request one review, or ask a question with up to three screenshots. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
+- **Limits.** Ten questions and three reviews a day for each visitor, $2.50 a day and $50 in all. After that the rest of the site goes on without it.
+- **Privacy.** A question, its screenshots and the talk so far go to Anthropic. Player names on a screenshot go to the public Deadlock API. The Worker keeps neither. For a review the browser only sends the match number and the player's slot.
+- **Mistakes.** The coach can be wrong. Numbers that are not in the facts are taken out, but no check catches every sentence.
 
-A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot for a review. It retrieves public metadata itself, picks the key moments, fills in every number and asks Claude only for the coach's short lines. No provider selection or model overrides are accepted. A review omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data. A question goes to Anthropic with its screenshots and the talk so far, and the player names on them go to the public Deadlock API. The Worker keeps none of it.
-
-The candidate uses Claude Sonnet 5.6. It counts what every review costs and stops for good before a total of $50, with at most a twentieth of that a day and three reviews per network a day. It also stops on the end date the operator sets. Keep the service disabled until the provider hard cap, model pricing, hosting and release approval are verified independently.
-
-Set only the approved public HTTPS Worker origin in `COACH_ORIGIN` when building an enabled client. Leaving it unset creates a statistics-only build. Keep secrets in the Worker environment. Never add a secret to a URL, client file, build variable, test, chat or repository. The Pages build uses a static Content Security Policy because Vercel response headers do not carry over. Other projects on the same hostname share the browser origin. The coach is disabled in frames.
-
-Before publishing, build a clean checkout without AI or Steam credentials. Scan both the source tree and the final `_site/` contents for secrets and resolve each finding. Run the static browser checks against those exact files, then publish only the verified directory. Any rebuild needs its own check because it can fetch newer game data.
+To run your own copy without the coach, leave `COACH_ORIGIN` unset, as `npm run build` does.
 
 ## How it fits together
 
@@ -91,13 +92,11 @@ public/
   js/ai/                  Static review panel and client, plus server-only prompt code
   js/views/               One module per screen, loaded on demand
   styles/                 base.css and one file per view
-worker/                   Disabled site-funded Claude service and persistent budget gate
+worker/                   The coach: a Cloudflare Worker that asks Claude, with a budget that lasts
 scripts/                  Local servers, static export, snapshot gathering and checks
 tests/unit/               node --test
 tests/browser/            Cross-browser checks, including the static build
 ```
-
-Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/docs). This project is not affiliated with Valve.
 
 ## 🤝 Contributing
 
@@ -121,12 +120,6 @@ We welcome contributions from the community! Here's how you can help:
 6. **Push to your branch**: `git push origin feature/amazing-feature`
 7. **Open a Pull Request**
 
-## Roadmap
-
-- [ ] **User Authentication**: Implement secure user login and registration.
-- [ ] **Database Integration**: Connect to a database for storing hero and item statistics.
-- [ ] **AI Chat Guidance**: In-match item recommendations and strategic advice.
-
 ## 📄 License
 
 The project's original code is available under the [MIT License](LICENSE). The [font notices](public/fonts/OFL.txt) cover Saira and Saira Stencil One. The export includes both licenses. Third-party artwork, game data and dependencies retain their respective rights.
@@ -141,7 +134,6 @@ The project's original code is available under the [MIT License](LICENSE). The [
 ## 📞 Support
 
 - **🐛 Bug Reports**: [GitHub Issues](https://github.com/BrandeisPatrick/deadlock.chat/issues)
-- **💬 Discussions**: [GitHub Discussions](https://github.com/BrandeisPatrick/deadlock.chat/discussions)
 - **📧 Contact**: Open an issue for direct contact
 
 ---

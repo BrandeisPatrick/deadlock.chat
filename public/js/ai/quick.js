@@ -14,7 +14,7 @@ const EACH_PHASE = 3;
 /** Matches of one hero against another from which chance moves the win rate by less than a point. */
 const ENOUGH = 10_000;
 const inShop = (id) => (item(id)?.shopable ? item(id) : undefined);
-const answer = (parts) => ({ reply: '', steps: [], matchups: [], items: [], players: [], ...parts });
+const answer = (parts) => ({ reply: '', steps: [], heroes: [], matchups: [], items: [], players: [], ...parts });
 
 /** Who wins against a hero, and which items do. By what really happens, not by what the matchup adds: a weak hero that loses less than expected still loses. */
 async function beat(heroId, signal) {

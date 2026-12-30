@@ -9,7 +9,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { getJson } from '../public/js/core/http.js';
-import { abilityText, slimHero, slimItem, slimRank } from '../public/js/lib/slim.js';
+import { abilityText, itemText, slimHero, slimItem, slimRank } from '../public/js/lib/slim.js';
 
 const API = 'https://api.deadlock-api.com/v1/assets';
 const OUT = fileURLToPath(new URL(process.argv.includes('--pages') ? '../_site/data/' : '../public/data/', import.meta.url));
@@ -31,8 +31,9 @@ async function gather() {
         .map(({ id, name }) => ({ id, name, type: 'ability', shopable: false }));
     const data = {
         heroes: slimHeroes,
-        // Loaded only for AI analysis, so it stays out of heroes.json.
-        abilities: abilities.filter((a) => used.has(a.id)).map((a) => ({ id: a.id, text: abilityText(a) })).sort((a, b) => a.id - b.id),
+        // What abilities and items do. Only the coach's Worker reads it, so it stays out of the other two.
+        abilities: abilities.filter((a) => used.has(a.id)).map((a) => ({ id: a.id, text: abilityText(a) }))
+            .concat(items.filter((i) => i.shopable && i.item_slot_type).map((i) => ({ id: i.id, text: itemText(i) }))).sort((a, b) => a.id - b.id),
         items: items.filter((i) => i.name && i.item_slot_type).map(slimItem).concat(alternate).sort((a, b) => a.id - b.id),
         ranks: ranks.map(slimRank).sort((a, b) => a.tier - b.tier)
     };

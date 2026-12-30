@@ -2,21 +2,23 @@ name = "deadlock-match-coach"
 main = "coach.mjs"
 compatibility_date = "2025-11-01"
 compatibility_flags = ["fetch_redirect_error"]
-workers_dev = false
+workers_dev = true
 preview_urls = false
 send_metrics = false
 
 [observability]
 enabled = false
 
-# No public routes or secrets in source. See README.md for the activation gates.
+# No secrets in source. To switch the coach off: SITE_AI_ENABLED = "false", then `npm run deploy:coach`. See README.md.
 [vars]
-SITE_AI_ENABLED = "false"
-PROVIDER_LIMIT_VERIFIED = "no"
-# The most that may be spent in all, up to 50, and the day (UTC) on which reviews stop until the owner decides again.
+SITE_AI_ENABLED = "true"
+# The owner's word that the provider stops at this many dollars too.
+PROVIDER_LIMIT_VERIFIED = "50"
+# The most that may be spent in all, up to 50, and the day (UTC) on which the coach stops until the owner decides again.
 BUDGET_USD = "50"
-BUDGET_ENDS = ""
-ALLOWED_ORIGIN = ""
+BUDGET_ENDS = "2027-01-30"
+# Every address of the site, with a space between them.
+ALLOWED_ORIGIN = "https://brandeispatrick.github.io https://deadlock-stats.derby-night.workers.dev"
 
 [[durable_objects.bindings]]
 name = "BUDGET"
