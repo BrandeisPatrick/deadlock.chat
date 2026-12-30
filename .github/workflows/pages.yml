@@ -23,7 +23,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      # The tests and the build use Node alone, so nothing is installed.
+      # Only the tests of the retired functions in api/ need a package. The build needs none.
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: npm run build:site
       - uses: actions/upload-pages-artifact@v5
