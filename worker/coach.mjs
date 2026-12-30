@@ -219,7 +219,7 @@ async function checkedReview({ review: facts, body }, env, settle) {
 
 /** An answer for the page, or null when Claude gave none that can be shown. */
 async function checkedAnswer(turns, env, settle) {
-    const signal = AbortSignal.timeout(55_000);
+    const signal = AbortSignal.timeout(100_000);
     let cost = 0, heard = 0, asked = 0;
     const ask = (question) => {
         asked++;

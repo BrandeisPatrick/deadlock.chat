@@ -12,7 +12,7 @@ import { coachOrigin, newestReady } from '../ai/site.js';
 
 export const title = 'Coach';
 
-const TIME_LIMIT_MS = 75_000;
+const TIME_LIMIT_MS = 115_000;
 const FEW_LEFT = 3;
 /** About as high as the bars at the top and the bottom and the question box take from a phone. */
 const BARS = 180;
@@ -100,9 +100,10 @@ async function attach(files) {
 
 function turnView(turn, last) {
     if (!turn.answer) return html`<div class="talk-you"><div class="says-line"><b>You</b>${turn.images.length ? html`<div class="talk-pics">${turn.images.map((url) => html`<img src="${url}" alt="Your screenshot">`)}</div>` : ''}${turn.text || !turn.images.length ? html`<p>${turn.text || 'A screenshot'}</p>` : ''}</div><span class="talk-head">${sign('home')}</span></div>`;
-    const { reply, next } = turn.answer, small = legend(turn.answer);
+    const { reply, next, heroes: [pick] } = turn.answer, small = legend(turn.answer);
     return html`${says('good', reply)}<div class="pics">${pictures(turn.answer)}${small ? html`<p class="small pic-legend">${small}</p>` : ''}
-        ${last && next ? html`<button class="btn" type="button" data-quick="beat" data-about="${next}">${icon('aim')}Beat ${hero(next).name}</button>` : ''}</div>`;
+        ${last && next ? html`<button class="btn" type="button" data-quick="beat" data-about="${next}">${icon('aim')}Beat ${hero(next).name}</button>` : ''}
+        ${last && pick ? html`<button class="btn" type="button" data-quick="buy" data-about="${pick.heroId}">${icon('buy')}What to buy on ${hero(pick.heroId).name}</button>` : ''}</div>`;
 }
 
 const poster = (kind, { label, sign: name }) => html`<button class="btn poster" type="button" data-quick="${kind}">${icon(name, 26)}<span>${label}</span></button>`;

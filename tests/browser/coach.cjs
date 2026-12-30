@@ -11,7 +11,7 @@ const player = (name, extra) => ({ name, accountId: null, unsure: false, heroId:
 const ANSWER = {
     reply: 'Watch Night Owl. Leave <img src=x onerror=alert(1)> alone until you have a stun.',
     steps: [{ sign: 'push', text: 'Push your lane first' }, { sign: 'group', text: 'Bring one friend into their jungle' }],
-    heroes: [{ heroId: 13, rate: 0.553 }, { heroId: 2, rate: 0.541 }],
+    heroes: [{ heroId: 13, rate: 0.553, kinds: ['carry', 'easy'] }, { heroId: 2, rate: 0.541 }],
     matchups: [{ heroId: 7, enemyId: 13, rate: 0.462, expected: 0.471 }, { heroId: 7, enemyId: 25, rate: 0.541, expected: 0.522 }],
     items: [{ id: ITEMS[0].id, edge: 0.027 }, { id: ITEMS[1].id, edge: null }],
     players: [
@@ -157,6 +157,8 @@ async function run(name) {
     await page.getByText('Not found in the public data.').waitFor();
     await page.getByText('Maybe somebody else with this name.').waitFor();
     await page.getByText('2 questions left today.').waitFor();
+    assert.deepEqual(await page.locator('.wanted small').allInnerTexts(), ['Carry · Easy']);
+    await page.getByRole('button', { name: 'What to buy on Haze' }).waitFor();
     // Letters where they are known, with the weakest marked, and bars where they are not.
     assert.deepEqual(await page.locator('.pic-traits .tier').evaluateAll((all) => all.map((e) => e.lastChild.textContent)), ['D', 'C', 'B', 'A', 'S', 'D']);
     assert.match(await page.locator('.pic-traits .is-weak').innerText(), /Aim\s+48%/);

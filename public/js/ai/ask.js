@@ -1,5 +1,6 @@
 /** Questions for the coach, with screenshots. */
 import { hero, item } from '../core/assets.js';
+import { KIND_NAMES } from '../lib/kinds.js';
 import { TRAIT_NAMES, traitTier } from '../lib/style.js';
 import { coachOrigin } from './site.js';
 
@@ -54,7 +55,7 @@ const isList = (value, most, fits) => Array.isArray(value) && value.length <= mo
 /** Only the known shape reaches the page. */
 export function isAnswer(a) {
     return isText(a?.reply, 300) && isList(a.steps, 3, (s) => SIGNS.includes(s?.sign) && isText(s.text, 60)) &&
-        isList(a.heroes, 4, (h) => isId(h?.heroId) && isRate(h.rate)) && isList(a.matchups, 4, (m) => isId(m?.heroId) && isId(m.enemyId) && isRate(m.rate)) &&
+        isList(a.heroes, 4, (h) => isId(h?.heroId) && isRate(h.rate) && (h.kinds === undefined || isList(h.kinds, 4, (kind) => Object.hasOwn(KIND_NAMES, kind)))) && isList(a.matchups, 4, (m) => isId(m?.heroId) && isId(m.enemyId) && isRate(m.rate)) &&
         isList(a.items, 4, (i) => isId(i?.id) && (i.edge === null || (Number.isFinite(i.edge) && Math.abs(i.edge) < 1))) &&
         isList(a.players, 8, (p) => isText(p?.name, 100) && (p.accountId === null || isId(p.accountId)) && typeof p.unsure === 'boolean' &&
             (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && (p.traits === undefined || isList(p.traits, 6, isTrait)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&

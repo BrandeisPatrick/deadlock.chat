@@ -33,7 +33,7 @@ There are one to nine turns, alternating, the first and the last from the visito
    - Opponents: it searches at most eight of the names, six of them enemies, and reads their match histories. From their last 50 matches it works out six letters against other players on the same heroes: aim, damage, farming, objectives, survival and denies. The cuts, and what was left out because it is mostly chance, are in [style.js](../public/js/lib/style.js). For a mistake it only looks up the visitor.
    - Opponents or a matchup: how the visitor's hero does against the other heroes. The three furthest from what is expected are shown.
    - Items: the best 14 against the enemy when the question is about one enemy hero, on the visitor's hero when that is known. Otherwise, or when nothing stands out, the best 14 on the visitor's hero among those that at least 5% of its players buy. The items the question names are added. Claude also gets what each of them does.
-   - The strongest heroes: the four with the highest win rate.
+   - Which hero to play: a line for every hero with the win rate, the souls and damage a minute, and the kinds that [kinds.js](../public/js/lib/kinds.js) finds in match data (carry, tank, support, easy, hard). Claude picks at most four that fit what the visitor likes.
 
    The numbers and the style tags, such as "Farms heavily", come from this code (`public/js/lib/style.js`, which the page uses too). A name that several players share, or that was cut off or misread, is marked `unsure` or gives no account.
 3. **Answer.** Claude gets the question, the pictures and these facts. It writes one or two sentences, up to three short steps with a sign each and a line on each opponent, and picks items by their number in the list. A number in the reply that is not in the facts, in what was read from the pictures or in the visitor's own words is asked for once more. Then its sentence is left out, like one with a link or HTML. A line on an opponent that names an ability of another hero is dropped. A reply that is too long is cut at the end of a sentence. A step, item or line that breaks a rule is dropped alone.
@@ -44,7 +44,7 @@ The response is `{answer, left}`. `left` is how many questions this visitor stil
 | --- | --- |
 | `reply` | One or two sentences of plain text, 1 to 240 characters |
 | `steps` | At most three `{sign, text}`. `sign` is `fight`, `farm`, `buy`, `avoid`, `push`, `defend`, `group` or `save`. `text` has at most 7 words and 48 characters, without a digit or a full stop at the end. |
-| `heroes` | The strongest heroes, at most four `{heroId, rate}`, chosen by the code |
+| `heroes` | Heroes to play, at most four `{heroId, rate, kinds}`, picked by Claude from the list of all heroes |
 | `matchups` | At most three `{heroId, enemyId, rate, expected}`, chosen by the code. `heroId` is the visitor's hero. |
 | `items` | At most four `{id, edge}`. `edge` is how much more often the item wins against the one enemy than expected, or than others of its price on the visitor's hero. `null` when neither is known. |
 | `players` | Opponents, the most dangerous first, and the visitor when something is known about them, at most eight `{name, accountId, unsure, heroId, side, tags, matches, winRate, kda, soulsPerMin, usualSouls, fights, usualFights, deaths, usualDeaths, counter}` |
@@ -82,7 +82,7 @@ And for questions:
 | Text | 1,000 characters for the visitor, 4,000 for an earlier answer. The oldest turns are left out above 8,000 bytes in all. |
 | Screenshots | Three in the whole request, JPEG, 1 MiB and 8,000 pixels a side each |
 | Public data | 12 seconds in all, 6 seconds for each request, four requests at a time, everything optional |
-| Model | `claude-sonnet-5-6`, 2,000 output tokens to read and 2,500 to answer, 55 seconds in all, at most one repeated answer, no fallback |
+| Model | `claude-sonnet-5-6` at high effort, 4,000 output tokens to read and 8,000 to answer, thinking included, 100 seconds in all, at most one repeated answer, no fallback |
 | Per client address | Ten per UTC day, 10 seconds between attempts, not counted against the reviews. A failed question counts too. |
 
 Every Worker instance uses the same SQLite-backed Durable Object named `site-v1`. It holds 10 cents for a review and 25 cents for a question before the first Claude call and replaces the hold by the real price from the token counts of the answer. When no price is known, because an answer was lost or unreadable, the whole hold counts as spent. An unavailable or ambiguous gate prevents a paid call.

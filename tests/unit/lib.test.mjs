@@ -138,3 +138,14 @@ test('an event item without a name gets a readable one and stays out of the shop
     assert.equal(row.shopable, false);
     assert.equal(slimItem({ id: 2, name: 'Extra Regen', shopable: true }).name, 'Extra Regen');
 });
+
+test('kinds of heroes come from what players make on them', async () => {
+    const { heroKinds } = await import('../../public/js/lib/kinds.js');
+    const heroes = [...Array.from({ length: 10 }, (_, i) => ({ id: i + 1, playable: true, complexity: (i % 4) + 1 })), { id: 11, playable: false, complexity: 1 }];
+    // The later the hero, the more souls and the less damage taken. The last one heals teammates.
+    const rows = heroes.map(({ id }) => ({ bucket: id, net_worth_per_min: { avg: 1000 + id }, player_damage_taken_per_min: { avg: 1000 - id }, teammate_healing: { avg: id === 10 ? 5000 : 0 }, teammate_barriering: { avg: 10 } }));
+    const kinds = heroKinds(heroes, rows), who = (kind) => [...kinds].filter(([, all]) => all.includes(kind)).map(([id]) => id);
+    assert.deepEqual([who('carry'), who('tank'), who('support')], [[7, 8, 9], [1, 2], [10]]);
+    assert.deepEqual([who('easy'), who('hard')], [[1, 5, 9], [3, 4, 7, 8]]);
+    for (const nothing of [null, undefined, [], [null]]) assert.deepEqual(heroKinds(heroes, nothing).get(1), ['easy']);
+});

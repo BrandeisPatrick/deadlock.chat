@@ -2,6 +2,7 @@
 import { avatar, heroIcon, html, icon, itemIcon, tierMark } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
 import { num, pct, plural, points } from '../lib/format.js';
+import { KIND_NAMES } from '../lib/kinds.js';
 import { TRAIT_NAMES, traitTier, weakest } from '../lib/style.js';
 
 /** The most dangerous players come first. The others wait behind a button. */
@@ -49,8 +50,8 @@ const feedRow = ({ heroId, enemyId, rate }) => html`<li><a class="feed" href="#/
 const itemCard = (heroId) => ({ id, edge }) => html`<li><a class="shop-card slot-${item(id)?.slot ?? 'none'}" href="#/items?${heroId ? `hero=${heroId}&` : ''}item=${id}">
     ${itemIcon(id)}<b>${item(id)?.name ?? 'Item'}</b>${edge === null ? '' : html`<span class="chip${edge < 0 ? ' chip-bad' : ''}">${points(edge)}</span>`}</a></li>`;
 
-/** One of the strongest heroes, as a wanted poster. */
-const wanted = ({ heroId, rate }) => html`<li><a class="wanted" href="#/matchups/${heroId}">${heroIcon(heroId, 'lg')}<b>${hero(heroId).name}</b><span class="chip">wins ${pct(rate)}</span></a></li>`;
+/** A hero to play, as a wanted poster, with the kinds that say why. */
+const wanted = ({ heroId, rate, kinds = [] }) => html`<li><a class="wanted" href="#/matchups/${heroId}">${heroIcon(heroId, 'lg')}<b>${hero(heroId).name}</b>${kinds.length ? html`<small>${kinds.map((kind) => KIND_NAMES[kind]).join(' · ')}</small>` : ''}<span class="chip">wins ${pct(rate)}</span></a></li>`;
 
 /** What to do, each with its sign. */
 const order = ({ sign, text }) => html`<li><i>${icon(sign === 'fight' ? 'swords' : sign, 20)}</i><span>${text}</span></li>`;

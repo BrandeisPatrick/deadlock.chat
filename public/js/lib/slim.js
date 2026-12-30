@@ -12,6 +12,8 @@ export function slimHero(h, abilities) {
         role: h.description?.role ?? '',
         tags: h.tags ?? [],
         type: h.hero_type ?? '',
+        // How hard the hero is to learn, from 1 to 4.
+        complexity: h.complexity ?? null,
         color: h.colors?.style_hex ?? '#777777',
         icon: picture(h.images?.icon_image_small_webp, h.images?.minimap_image_webp),
         card: picture(h.images?.icon_hero_card_webp, h.images?.icon_hero_card),
