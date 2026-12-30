@@ -16,7 +16,7 @@ Start with the [maintainer handoff](HANDOFF.md) for the tested revision, local Q
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **AI coach** walks a player through a few key moments of a match, one card at a time, through an optional site-funded service. No visitor credentials are requested.
+- **Coach** answers the common questions with pictures from public data: who beats a hero, what to buy, how a player plays. With the optional site-funded service it also reads screenshots, answers other questions and walks a player through the key moments of a match, one card at a time. No visitor credentials are requested.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -63,11 +63,11 @@ The static app calls the community Deadlock API from the browser. No site key or
 
 Players and offline data are stored per browser origin. A new hostname starts with separate storage. To move a saved player list, use the share link from the original app if available. Players saved on the old site at batlock.vercel.app do not carry over.
 
-### Site-funded reviews
+### Site-funded reviews and questions
 
-The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. When the service is configured, a user can choose a hero and request one review. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
+The GitHub Pages app works with coaching offline. Pages cannot store or use an operator secret securely. Visitors never supply a key. The app removes old browser credentials at startup. The three quick questions on the Coach page use only public data and need no service. When the service is configured, a user can choose a hero and request one review, or ask a question with up to three screenshots. Completed responses are saved in that browser. Use **Settings → Delete AI reviews** to clear them.
 
-A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot. It retrieves public metadata itself, picks the key moments, fills in every number and asks Claude only for the coach's short lines. No arbitrary questions, provider selection or model overrides are accepted. It omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data.
+A separately approved [Cloudflare Worker](worker/README.md) receives only the match number and selected player slot for a review. It retrieves public metadata itself, picks the key moments, fills in every number and asks Claude only for the coach's short lines. No provider selection or model overrides are accepted. A review omits names, account and match IDs, avatars, raw paths and the damage matrix. Public records can still be recognizable. Downloaded files contain identifying data. A question goes to Anthropic with its screenshots and the talk so far, and the player names on them go to the public Deadlock API. The Worker keeps none of it.
 
 The candidate uses Claude Sonnet 5.6. It counts what every review costs and stops for good before a total of $50, with at most a twentieth of that a day and three reviews per network a day. It also stops on the end date the operator sets. Keep the service disabled until the provider hard cap, model pricing, hosting and release approval are verified independently.
 

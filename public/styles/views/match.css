@@ -7,18 +7,18 @@
 /* ---------- Result ---------- */
 
 /* A dark plate from the card game with the hero standing in it. */
-.match-head { position: relative; display: grid; align-items: center; min-height: 148px; overflow: hidden; border: 14px solid transparent; border-image: url('../../art/plate-dark.webp') 34 fill / 14px; color: var(--on-plate); }
+.match-head { position: relative; display: grid; align-items: center; min-height: 148px; overflow: hidden; padding: 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
 .match-title { position: relative; z-index: 1; display: grid; gap: 8px; min-width: 0; padding: 4px 40px 4px 6px; }
 .has-card .match-title { padding-right: 116px; }
 .match-title h1 { display: grid; justify-items: start; gap: 6px; overflow-wrap: anywhere; font-size: clamp(25px, 7vw, 40px); }
 .match-title p { color: var(--on-plate-muted); font-size: 14px; line-height: 1.45; }
-.match-outcome { padding: 4px 10px 3px; font-size: 17px; line-height: 1; }
+.match-outcome { margin: 0 0 2px -2px; padding: 6px 12px 5px; font-size: 17px; line-height: 1; clip-path: var(--torn-s); rotate: -3deg; }
 .is-won { background: var(--on-plate); color: var(--plate); }
 .is-lost { background: var(--accent); color: var(--on-accent); }
-.match-card { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24%); }
-.match-share { position: absolute; z-index: 1; top: -6px; right: -6px; color: var(--on-plate); }
+.match-card { position: absolute; right: 8px; bottom: 0; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24% 88%, transparent); }
+.match-share { position: absolute; z-index: 1; top: 8px; right: 8px; color: var(--on-plate); }
 .has-card .match-share { filter: drop-shadow(0 0 3px var(--plate)) drop-shadow(0 0 3px var(--plate)); }
-@media (hover: hover) { .match-share:hover { color: #fff; } }
+@media (hover: hover) { .match-share:hover { background: #2b5547; color: #fff; } }
 .match-warning { display: flex; gap: 8px; font-size: 14px; }
 .match-warning .icon { flex: none; color: var(--neg); }
 .match-score { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
@@ -26,8 +26,8 @@
 .match-review.is-loading { min-height: 54px; }
 @media (max-width: 859.98px) { .match-focus { order: -1; } }
 
-.versus { width: 100%; border-collapse: collapse; border: 1px solid var(--line-strong); background: var(--surface); table-layout: fixed; }
-.versus tr + tr > *, .versus tbody > tr > * { border-top: 1px solid var(--line); }
+.versus { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: var(--edge); border-radius: var(--round); background: var(--surface); table-layout: fixed; }
+.versus tbody > tr > * { border-top: 1px solid var(--line); }
 .versus th, .versus td { padding: 8px 10px; vertical-align: middle; }
 .versus thead td { width: 26%; }
 [data-part='before'] .versus thead td { width: 42%; }
@@ -60,7 +60,7 @@
 [aria-expanded='true'] > .icon { transform: rotate(90deg); }
 /* The bar and the word "Focus" both mark the focus player. */
 .list > .is-focus { position: relative; background: var(--surface); }
-.list > .is-focus::before { content: ''; position: absolute; inset: 0 auto 0 -8px; width: 4px; background: var(--text); }
+.list > .is-focus::before { content: ''; position: absolute; inset: 6px auto 6px -12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
 
 .score-table { font-size: 13px; }
 .score-table th, .score-table td { padding: 6px 7px; }
@@ -110,7 +110,7 @@
 .skills td { font: 400 13px/1.4 var(--mono); }
 .income { display: grid; gap: 6px; }
 .income li { display: grid; grid-template-columns: 132px minmax(0, 1fr) 44px 36px; align-items: center; gap: 8px; }
-.income i { width: calc(var(--share) * 100%); min-width: 2px; height: 8px; background: var(--muted); }
+.income i { width: calc(var(--share) * 100%); min-width: 2px; height: 8px; border-radius: 4px; background: var(--muted); }
 .income b, .income .mono { font-size: 13px; text-align: right; }
 .deaths { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 12px; }
 .deaths li { display: grid; grid-template-columns: minmax(46px, max-content) 24px minmax(0, 1fr); align-items: center; gap: 6px; }
@@ -119,7 +119,7 @@
 
 /* ---------- Lanes ---------- */
 
-.lanes { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.lanes { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Nested grids here can stall WebKit for seconds each time the match updates. */
 .lane { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .lane h3 { display: flex; align-items: center; gap: 8px; }
@@ -128,14 +128,14 @@
 .lane-side { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) 1fr; column-gap: 10px; align-items: center; }
 .lane-side + .lane-side { grid-template-columns: 1fr minmax(0, max-content); text-align: right; }
 .lane-heroes { display: flex; gap: 2px; grid-row: 1 / span 2; }
-.lane-heroes .hero-icon { flex-shrink: 1; height: auto; aspect-ratio: 1; border-bottom: 3px solid var(--team); }
+.lane-heroes .hero-icon { flex-shrink: 1; height: auto; aspect-ratio: 1; border: 2.5px solid var(--team); }
 .lane-side + .lane-side .lane-heroes { grid-column: 2; }
 .lane-side b, .lane-side .muted { white-space: nowrap; }
 .lane-side b { grid-row: 1; align-self: end; font-size: 15px; }
 .lane-side .muted { grid-row: 2; align-self: start; }
 .lane-names { grid-column: 1 / -1; margin-top: 4px; }
 /* Grows from the middle towards the side that is ahead. */
-.lane-bar { position: relative; height: 8px; margin-top: 4px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat, var(--surface-2); }
+.lane-bar { position: relative; height: 8px; overflow: hidden; border-radius: 4px; margin-top: 4px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat, var(--surface-2); }
 .lane-bar i { position: absolute; inset-block: 0; width: calc(var(--share) * 50%); min-width: 2px; background: var(--team); }
 .lane-bar .team-0 { right: 50%; }
 .lane-bar .team-1 { left: 50%; }
@@ -146,7 +146,7 @@
 .section-head .btn { flex: none; padding: 0 14px; font-size: 14px; }
 .lead-readout { min-height: 66px; }
 .lead-readout p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.lead-figure { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); padding: 12px; border: 1px solid var(--line); background: var(--surface); }
+.lead-figure { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); padding: 4px 0; }
 .lead-figure > .team-key { margin-left: 28px; }
 /* Sideways drags read the chart; up and down still scroll the page. */
 .lead-plot { min-height: 254px; touch-action: pan-y; cursor: crosshair; }
@@ -169,7 +169,7 @@
 .timeline li { --team: var(--line-strong); display: grid; grid-template-columns: 46px 10px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .timeline .team-0 { --team: var(--team-0); }
 .timeline .team-1 { --team: var(--team-1); }
-.timeline li::before { content: ''; grid-column: 2; grid-row: 1; width: 10px; height: 10px; background: var(--team); }
+.timeline li::before { content: ''; grid-column: 2; grid-row: 1; width: 10px; height: 10px; border-radius: 50%; background: var(--team); }
 .timeline .mono { grid-column: 1; grid-row: 1; color: var(--muted); font-size: 13px; }
 .timeline .is-swing { font-weight: 700; }
 
@@ -188,7 +188,7 @@
 .kill-grid thead th { padding: 0 0 2px; }
 .kill-grid thead .hero-icon { display: grid; margin: 0 auto; max-width: 100%; height: auto; aspect-ratio: 1; }
 .kill-grid tbody th > span { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; line-height: 1.15; text-align: left; }
-.kill-grid tbody td { height: 36px; background: color-mix(in srgb, var(--team) var(--heat), var(--surface-2)); font: 700 14px var(--mono); text-align: center; }
+.kill-grid tbody td { height: 36px; border-radius: 6px; background: color-mix(in srgb, var(--team) var(--heat), var(--surface-2)); font: 700 14px var(--mono); text-align: center; }
 .kill-grid tbody td.none { background: var(--surface); color: var(--dim); font-weight: 400; }
 .kill-grid .is-focus .hero-icon { box-shadow: 0 0 0 2px var(--text); }
 .kill-grid tbody .is-focus > span { text-decoration: underline; text-underline-offset: 3px; }
@@ -200,7 +200,8 @@
     .versus thead th { padding-inline: 4px; font-size: 13px; }
     .versus .team-key { gap: 4px; }
     .versus tbody th { font-size: 13px; }
-    #lead-table .table :is(th, td) { padding: 8px 3px; }
+    #lead-table .table { font-size: 12.5px; }
+    #lead-table .table :is(th, td) { padding: 8px 2px; }
 }
 
 /* ---------- Wide ---------- */

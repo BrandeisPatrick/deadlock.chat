@@ -13,9 +13,9 @@
 
 /* Hero picker */
 .mu-pick { min-height: 44px; text-decoration: none; }
-@media (hover: hover) { .mu-pick:hover { border-color: var(--line-strong); } }
+@media (hover: hover) { .mu-pick:hover .hero-icon { outline: 3px solid var(--accent); } }
 .mu-shortcuts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
-.mu-shortcut { display: flex; align-items: center; gap: 12px; height: 100%; padding: 8px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; }
+.mu-shortcut { display: flex; align-items: center; gap: 12px; height: 100%; padding: 8px 10px; border: var(--edge); border-radius: var(--round); background: var(--surface); text-decoration: none; }
 .mu-shortcut .meta { color: var(--muted); font-size: 13px; }
 .mu-wait { height: 63.5px; }
 [data-yours] { align-content: start; }
@@ -24,7 +24,7 @@
     [data-yours] .mu-shortcuts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(70vw, 260px); margin: -4px calc(var(--gutter) * -1); padding: 4px var(--gutter); overflow-x: auto; scrollbar-width: none; }
     [data-yours] .mu-shortcuts::-webkit-scrollbar { display: none; }
 }
-@media (hover: hover) { .mu-shortcut:hover { border-color: var(--line-strong); } }
+@media (hover: hover) { .mu-shortcut:hover strong { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; } }
 .mu-tools { display: grid; gap: 12px; }
 .mu-tools > label { display: block; }
 
@@ -34,9 +34,10 @@
 .mu-hero h1 { overflow-wrap: anywhere; }
 .mu-rate { color: var(--text); }
 /* Tabs look different from the filters above them. */
-.mu-tabs .seg { display: flex; border: 0; border-bottom: 1px solid var(--line-strong); }
-.mu-tabs .seg button { min-height: var(--tap); border: 0; border-bottom: 3px solid transparent; font-size: 16px; font-weight: 700; }
-.mu-tabs .seg button[aria-pressed='true'] { border-color: var(--accent); background: none; color: var(--text); }
+.mu-tabs .seg { display: flex; padding: 0; border: 0; background: none; }
+.mu-tabs .seg button { min-height: var(--tap); font: 400 17px/1.1 var(--display); text-transform: uppercase; }
+.mu-tabs .seg button[aria-pressed='true'] { background: none; color: var(--on-accent); }
+.mu-tabs .seg button[aria-pressed='true']::before { inset: 4px 0; }
 .mu-explain { max-width: 68ch; color: var(--muted); font-size: 14px; }
 .mu-explain b { color: var(--text); }
 .mu-edge { display: grid; gap: 5px; justify-items: end; width: 72px; flex: none; line-height: 1; }
@@ -77,7 +78,7 @@
 
 /* Head to head */
 .vs-head { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); gap: 8px; }
-.vs-hero { display: grid; gap: 8px; justify-items: center; align-content: center; padding: 12px 4px; border: 1px solid var(--line); background: var(--surface); font-size: clamp(18px, 5.4vw, 36px); font-weight: 800; line-height: 1.1; text-transform: uppercase; }
+.vs-hero { display: grid; gap: 8px; justify-items: center; align-content: center; padding: 12px 4px; border: var(--edge); border-radius: var(--round); background: var(--surface); font-size: clamp(18px, 5.4vw, 36px); font-weight: 800; line-height: 1.1; text-transform: uppercase; }
 .vs-swap { display: grid; justify-items: center; align-content: center; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .vs-verdict { max-width: 60ch; }
 .vs-verdict strong { font-weight: 800; }
@@ -91,7 +92,7 @@
 .vs-table td b { font-weight: 700; }
 .vs-edge { display: grid; gap: 6px; }
 .vs-table .vs-group { padding-top: 20px; color: var(--muted); font-size: 13px; text-align: left; white-space: normal; }
-@media (hover: hover) { .vs-hero:hover { border-color: var(--line-strong); } .vs-swap:hover { color: var(--text); } }
+@media (hover: hover) { .vs-hero:hover .hero-icon { outline: 3px solid var(--accent); } .vs-swap:hover { color: var(--text); } }
 
 @media (min-width: 860px) {
     .vs-head { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); }

@@ -26,13 +26,28 @@ The browser sends an HTTPS `POST /ask` in the same way, with this JSON and nothi
 ] }
 ```
 
-There are one to nine turns, alternating, the first and the last from the visitor. A visitor turn needs text or a picture. The answer to a question takes at most three calls of Claude (`ask.mjs`):
+There are one to nine turns, alternating, the first and the last from the visitor. A visitor turn needs text or a picture. The page draws the answer as cards and signs, so it is mostly data with very few words. It takes at most three calls of Claude (`ask.mjs`):
 
-1. **Read.** Claude reports in a fixed JSON form what the pictures show, which players and heroes are on them, and whether the question is about Deadlock. When it is not, the visitor gets a fixed sentence and nothing else is called.
-2. **Look up.** Plain code searches at most eight of those names, six of them enemies, in the public Deadlock API and reads their match histories. The numbers and the style tags, such as "Farms heavily", come from this code. A name that several players share, or that was cut off or misread, is marked `unsure` or gives no account.
-3. **Answer.** Claude gets the question, the pictures and these facts. Sentences with a link, HTML or a number that is not in the facts, in what was read from the pictures or in the visitor's own words are asked for once more and then left out. The line on an opponent never has a digit.
+1. **Read.** Claude reports in a fixed JSON form what the pictures show, which players and heroes are on them, whether the question is about Deadlock, and what it is about: opponents, items, a mistake, a matchup or something else. When it is not about Deadlock, the visitor gets a fixed sentence and nothing else is called.
+2. **Look up.** Plain code asks the public Deadlock API for what the question is about and leaves out the rest.
+   - Opponents: it searches at most eight of the names, six of them enemies, and reads their match histories. For a mistake it only looks up the visitor.
+   - Opponents or a matchup: how the visitor's hero does against the other heroes. The three furthest from what is expected are shown.
+   - Items: the best 14 on the visitor's hero among those that at least 5% of its players buy, or, when only one enemy hero is known, the best 14 against that enemy. The items the question names are added.
 
-The response is `{answer: {reply, players}, left}`. `left` is how many questions this visitor still has today. In `players`, `winRate` is a share from 0 to 1, `kda` is the average "kills/deaths/assists", and the numbers cover up to 20 of the latest Standard matches, on all heroes. Render everything as untrusted text.
+   The numbers and the style tags, such as "Farms heavily", come from this code (`public/js/lib/style.js`, which the page uses too). A name that several players share, or that was cut off or misread, is marked `unsure` or gives no account.
+3. **Answer.** Claude gets the question, the pictures and these facts. It writes one or two sentences, up to three short steps with a sign each and a line on each opponent, and picks items by their number in the list. A number in the reply that is not in the facts, in what was read from the pictures or in the visitor's own words is asked for once more. Then its sentence is left out, like one with a link or HTML. A reply that is too long is cut at the end of a sentence. A step, item or line that breaks a rule is dropped alone.
+
+The response is `{answer, left}`. `left` is how many questions this visitor still has today. `answer` always has these five members, and all lists can be empty:
+
+| Member | Content |
+| --- | --- |
+| `reply` | One or two sentences of plain text, 1 to 240 characters |
+| `steps` | At most three `{sign, text}`. `sign` is `fight`, `farm`, `buy`, `avoid`, `push`, `defend`, `group` or `save`. `text` has at most 7 words and 48 characters, without a digit or a full stop at the end. |
+| `matchups` | At most three `{heroId, enemyId, rate, expected}`, chosen by the code. `heroId` is the visitor's hero. |
+| `items` | At most four `{id, edge}`. `edge` is how much more often the item wins than others of its price on the visitor's hero. When only the enemy is known, it is how much more often it wins against that enemy than expected. `null` when neither is known. |
+| `players` | At most eight `{name, accountId, unsure, heroId, side, tags, matches, winRate, kda, soulsPerMin, usualSouls, fights, usualFights, deaths, usualDeaths, counter}` |
+
+Rates and edges are shares, so 0.01 is one point. In `players`, `kda` is the average "kills/deaths/assists", `fights` are kills and assists a match, `usual…` is what all players make on the same heroes, and the numbers cover up to 20 of the latest Standard matches, on all heroes. `counter` is `null` or has at most 10 words and 70 characters, without a digit. What is not known is `null`. Render everything as untrusted text.
 
 **Screenshots, questions and the earlier turns go to Anthropic** under the operator's provider policy. The Worker keeps them in memory for the request only and does not store or log them. **Player names on a screenshot are sent to the public Deadlock API** (`api.deadlock-api.com`) to find their accounts, and the account IDs to get their matches. Claude gets the names and the looked-up facts, never an account ID or the address of the visitor. The page should say all this next to the upload button.
 
@@ -62,8 +77,8 @@ And for questions:
 | Browser body | 3 MiB |
 | Text | 1,000 characters for the visitor, 4,000 for an earlier answer. The oldest turns are left out above 8,000 bytes in all. |
 | Screenshots | Three in the whole request, JPEG, 1 MiB and 8,000 pixels a side each |
-| Public data | 12 seconds in all, 6 seconds for each request, four players at a time, everything optional |
-| Model | `claude-sonnet-5-6`, 2,000 output tokens to read and 3,000 to answer, 55 seconds in all, at most one repeated answer, no fallback |
+| Public data | 12 seconds in all, 6 seconds for each request, four requests at a time, everything optional |
+| Model | `claude-sonnet-5-6`, 2,000 output tokens to read and 2,500 to answer, 55 seconds in all, at most one repeated answer, no fallback |
 | Per client address | Ten per UTC day, 10 seconds between attempts, not counted against the reviews. A failed question counts too. |
 
 Every Worker instance uses the same SQLite-backed Durable Object named `site-v1`. It holds 10 cents for a review and 25 cents for a question before the first Claude call and replaces the hold by the real price from the token counts of the answer. When no price is known, because an answer was lost or unreadable, the whole hold counts as spent. An unavailable or ambiguous gate prevents a paid call.
@@ -74,7 +89,7 @@ The object keeps timestamps and keyed digests of the Cloudflare client address a
 
 The 10-cent hold is a conservative allowance for two answers at full length. In the last 17 test reviews of real matches on December 27, 2026 an answer cost 0.9 to 1.5 cents, 1.2 on average, so $50 buys about 4,200 reviews. Anthropic bills for token usage, which differs from the byte count. The Worker cannot verify provider pricing or console settings. The provider limit is an independent safeguard. Recheck the rate and disable the coach if pricing or the model changes.
 
-The 25-cent hold covers the longest possible question: three pictures at 4,784 tokens each, 8,000 bytes of conversation, and all three calls at full length come to about 24.2 cents (arithmetic in `budget.mjs`). An ordinary question with one screenshot should cost about 4 cents and one without about 2.5. These two are estimates: no paid question has been asked yet. Because of the hold, only ten questions can be open at the same time on one day's share of $2.50. The next visitor gets `today` until one of them is settled.
+The 25-cent hold covers the longest possible question: three pictures at 4,784 tokens each, 8,000 bytes of conversation, and all three calls at full length come to about 23.6 cents (arithmetic in `budget.mjs`). An ordinary question with one screenshot should cost about 3.5 cents and one without about 2. These two are estimates: no paid question has been asked yet. Because of the hold, only ten questions can be open at the same time on one day's share of $2.50. The next visitor gets `today` until one of them is settled.
 
 | HTTP status | Error code |
 | --- | --- |
@@ -91,7 +106,7 @@ The 25-cent hold covers the longest possible question: three pictures at 4,784 t
 
 1. Confirm release and spending approval. In a dedicated Anthropic workspace, independently verify an enforced **$50 limit** and standard Sonnet rates at or below **$2 per million input tokens** and **$10 per million output tokens**. Leave the Worker disabled if the provider cannot enforce the limit.
 2. Configure `ANTHROPIC_API_KEY` and `CLIENT_SALT` as Cloudflare Worker secrets in the operator console. Generate the salt from 32 random bytes encoded as 64 lowercase hexadecimal characters. Never put secrets in Git, the Pages build, a browser field, chat, command arguments or logs.
-3. The client accepts a single `https://<worker>.<account>.workers.dev` origin. Only enable `workers_dev` in an approved release configuration. Ensure Cloudflare sets `CF-Connecting-IP` at ingress. Restrict the edge request rate to protect the public metadata API and the Worker's compute allowance. The origin check controls browsers only. A script can forge an origin. Confirm the hosting plan's CPU and storage limits with representative matches and questions. Reading the public data for eight players took 4 to 12 ms of CPU on a laptop, and one question makes up to 30 outgoing requests.
+3. The client accepts a single `https://<worker>.<account>.workers.dev` origin. Only enable `workers_dev` in an approved release configuration. Ensure Cloudflare sets `CF-Connecting-IP` at ingress. Restrict the edge request rate to protect the public metadata API and the Worker's compute allowance. The origin check controls browsers only. A script can forge an origin. Confirm the hosting plan's CPU and storage limits with representative matches and questions. Reading the public data for eight players took 4 to 12 ms of CPU on a laptop, and one question makes up to 31 outgoing requests.
 4. Set `ALLOWED_ORIGIN` to the exact Pages HTTPS origin, without a path or trailing slash. Other sites on the same origin share this permission. The static build accepts the approved Worker origin in `COACH_ORIGIN` and adds it to the page's `connect-src` policy. Leave it unset for statistics only. Do not ship the Worker source or secrets in static files.
 5. Only after all checks and approvals, set `BUDGET_ENDS` to the UTC day on which reviews stop until the owner decides again, `PROVIDER_LIMIT_VERIFIED` to the string `50` and `SITE_AI_ENABLED` to the string `true`. The middle value records the operator's confirmation. To try the stop, set `BUDGET_USD` to a few cents, such as `0.15`, or `0.30` to let one question through. Values above 50 are refused. Disable immediately by turning `SITE_AI_ENABLED` off. Revoke the provider key if compromised.
 
@@ -100,7 +115,7 @@ The 25-cent hold covers the longest possible question: three pictures at 4,784 t
 From the repository root, Node 22 or newer can run the suites with mocked networking and storage.
 
 ```sh
-node --test tests/unit/coach-worker.test.mjs tests/unit/coach-budget.test.mjs tests/unit/ask.test.mjs
+node --test tests/unit/coach-worker.test.mjs tests/unit/coach-budget.test.mjs tests/unit/ask.test.mjs tests/unit/style.test.mjs
 ```
 
 With Wrangler installed, check the bundle locally without uploading it. Keep the output outside the Pages site.

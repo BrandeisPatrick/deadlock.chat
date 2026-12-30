@@ -11,7 +11,8 @@
 .stats-head .fresh { flex: 1; min-width: 0; color: var(--muted); white-space: pre-line; }
 .stats-sort { display: flex; align-items: center; }
 .stats-sort .select { field-sizing: content; width: auto; padding-inline: 12px 30px; background-position: right 10px center; }
-.stats-dir { border: 1px solid var(--line-strong); border-left: 0; color: var(--text); }
+.stats-sort .select { border-radius: var(--round-in) 0 0 var(--round-in); }
+.stats-dir { width: var(--tap); border: 1.5px solid var(--line-strong); border-left: 0; border-radius: 0 var(--round-in) var(--round-in) 0; background: var(--surface); color: var(--text); }
 .stats-dir .icon { transform: rotate(90deg); }
 .stats-dir[data-dir='asc'] .icon { transform: rotate(-90deg); }
 [data-list] { transition: opacity .15s; }
@@ -65,7 +66,10 @@
 @media (min-width: 1180px) {
     .stats-table { overflow: visible; }
     .stats-table thead th { position: sticky; top: calc(var(--topbar) + var(--safe-top)); z-index: 2; background: var(--surface); box-shadow: 0 1px var(--line); }
-    .stats-table .table thead th:first-child { z-index: 3; }
+    .stats-table .table thead th:first-child { z-index: 3; border-radius: 12px 0 0; }
+    .stats-table .table :is(thead th:last-child) { border-radius: 0 12px 0 0; }
+    .stats-table .table tbody tr:last-child > :first-child { border-radius: 0 0 0 12px; }
+    .stats-table .table tbody tr:last-child > :last-child { border-radius: 0 0 12px; }
 }
 
 /* ---------- Lines ---------- */

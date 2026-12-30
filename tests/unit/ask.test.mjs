@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import './cloudflare-runtime.mjs';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 
+const [HEROES, ITEMS] = ['heroes', 'items'].map((name) => JSON.parse(readFileSync(new URL(`../../public/data/${name}.json`, import.meta.url), 'utf8')));
 const { default: worker, Budget } = await import('../../worker/coach.mjs');
-const { figures, isJpeg, mend, parseQuestion, styleOf } = await import('../../worker/ask.mjs');
+const { figures, isJpeg, mend, parseQuestion } = await import('../../worker/ask.mjs');
 const { HOLD_QUESTION } = await import('../../worker/budget.mjs');
 
 const ORIGIN = 'https://stats.example';
@@ -12,7 +14,7 @@ const CLAUDE = 'https://api.anthropic.com/v1/messages';
 const API = 'https://api.deadlock-api.com/v1';
 const KEY = 'only-a-mock-value';
 const SALT = '0123456789abcdef'.repeat(4);
-const HAZE = 13, ABRAMS = 6, SEVEN = 2, INFERNUS = 1;
+const HAZE = 13, ABRAMS = 6, SEVEN = 2, ECHO_SHARD = 630839635;
 
 /** The frame of a JPEG with this size. more: extra bytes before the end. */
 function jpeg(width = 1600, height = 900, more = 200) {
@@ -24,14 +26,17 @@ const PICTURE = jpeg();
 const lobby = { turns: [{ role: 'user', text: 'How do I beat them?', images: [PICTURE] }] };
 
 const READING = {
-    deadlock: true, shows: 'A lobby before the match. The names are sharp, the ranks are cut off.', playing: 'Abrams', heroes: [], items: [],
+    deadlock: true, about: ['opponents'], shows: 'A lobby before the match. The names are sharp, the ranks are cut off.', playing: 'Abrams', heroes: [], items: [],
     players: [{ name: 'Night Owl', hero: 'Haze', side: 'enemy' }, { name: 'Ghost', hero: 'Seven', side: 'enemy' }, { name: 'Me', hero: 'Abrams', side: 'you' }]
 };
-const REPLY = 'Night Owl is the one to watch. They make 1,500 souls a minute.\n\n- Meet them in their jungle early.\n- I could not find Ghost.';
-const ANSWER = { reply: REPLY, counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
+const REPLY = 'Night Owl is the one to watch. Meet them in their jungle early.';
+const STEPS = [{ text: 'Invade the jungle together', sign: 'group' }, { text: 'Save your charge for Haze', sign: 'save' }];
+const ANSWER = { reply: REPLY, steps: STEPS, items: [], counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
 
 const profile = (id, name, recent = 50) => ({ account_id: id, personaname: name, matches_played_last_30d: recent, friends: [] });
 const row = (i, more) => ({ match_id: 1000 + i, hero_id: HAZE, start_time: 1797000000 - i * 4000, game_mode: 1, match_mode: 4, player_team: 0, match_result: i % 2, player_kills: 7, player_deaths: 4, player_assists: 9, match_duration_s: 1800, net_worth: 45_000, ...more });
+/** An item that wins this often in 10,000 matches. */
+const sales = (item_id, percent, matches = 10_000) => ({ item_id, wins: matches * percent / 100, matches, avg_buy_time_s: 600, avg_buy_time_relative: 40, sold: 0 });
 const matches = (n, more) => Array.from({ length: n }, (_, i) => row(i, more));
 const averages = [HAZE, ABRAMS, SEVEN].map((bucket) => ({ bucket, net_worth_per_min: { avg: 1200 }, kills: { avg: 7 }, deaths: { avg: 7 }, assists: { avg: 10 } }));
 const message = (value, more) => Response.json({ model: MODEL, stop_reason: 'end_turn', usage: { input_tokens: 4000, output_tokens: 600 }, content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }], ...more });
@@ -42,7 +47,9 @@ function fixture(t) {
         models: [() => message(READING), () => message(ANSWER)],
         search: { 'night owl': [profile(11, 'Night Owl')], me: [profile(33, 'me')] },
         history: { 11: matches(30), 33: matches(12, { hero_id: ABRAMS, net_worth: 36_000, player_deaths: 7 }) },
-        heroStats: () => Response.json([]),
+        heroStats: () => Response.json([]), items: () => Response.json([]),
+        heroTotals: [[ABRAMS, 5000], [HAZE, 5200], [SEVEN, 4900]],
+        counters: [{ hero_id: ABRAMS, enemy_hero_id: HAZE, wins: 4710, matches_played: 10_000 }],
         api: null, reserve: () => ({ ok: true, left: 7 }), settle: () => ({ ok: true })
     };
     t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -58,8 +65,9 @@ function fixture(t) {
         if (path === '/players/steam-search') { const found = fake.search[searchParams.get('search_query')]; return found ? Response.json(found) : new Response('{}', { status: 404 }); }
         if (path === '/players/hero-stats') return fake.heroStats(searchParams);
         if (path === '/analytics/player-stats/metrics') return Response.json(averages);
-        if (path === '/analytics/hero-stats') return Response.json([[ABRAMS, 5000], [HAZE, 5200], [SEVEN, 4900]].map(([hero_id, wins]) => ({ hero_id, wins, matches: 10_000 })));
-        if (path === '/analytics/hero-counter-stats') return Response.json([{ hero_id: ABRAMS, enemy_hero_id: HAZE, wins: 4710, matches_played: 10_000 }]);
+        if (path === '/analytics/hero-stats') return Response.json(fake.heroTotals.map(([hero_id, wins]) => ({ hero_id, wins, matches: 10_000 })));
+        if (path === '/analytics/hero-counter-stats') return Response.json(fake.counters);
+        if (path === '/analytics/item-stats') return fake.items(searchParams);
         const id = path.match(/^\/players\/(\d+)\/match-history$/)?.[1];
         if (id && fake.history[id]) return Response.json(fake.history[id]);
         throw new Error('Unexpected network request');
@@ -100,15 +108,18 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('access-control-allow-origin'), ORIGIN);
-    assert.deepEqual(await response.json(), { left: 7, answer: { reply: REPLY, players: [
-        { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', counter: 'Walk into their camps before the lanes open up.' },
-        { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, counter: 'Stay out of the open when Storm Cloud starts.' },
-        { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', counter: null }
-    ] } });
+    const { left, answer: { matchups, ...shown } } = await response.json();
+    assert.equal(left, 7);
+    assert.deepEqual(matchups.map((m) => ({ ...m, expected: Math.round(m.expected * 1000) / 1000 })), [{ heroId: ABRAMS, enemyId: HAZE, rate: 0.471, expected: 0.48 }]);
+    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, items: [], players: [
+        { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
+        { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
+        { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
+    ] });
 
     assert.equal(prompts.length, 2);
     const [read, answer] = prompts;
-    for (const [request, effort, most] of [[read, 'low', 2000], [answer, 'medium', 3000]]) {
+    for (const [request, effort, most] of [[read, 'low', 2000], [answer, 'medium', 2500]]) {
         const { system, messages, output_config, ...options } = request;
         assert.deepEqual(options, { model: MODEL, max_tokens: most });
         assert.equal(output_config.effort, effort);
@@ -124,7 +135,8 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     assert.match(said(1), /3\. "Me" \(the visitor, on Abrams\)/);
     assert.match(said(1), /Abrams wins 47\.1% of matches against Haze\. From how strong both heroes are in general, 48\.0% would be expected/);
     assert.match(said(1), /Abilities of Haze:\n- /);
-    assert.doesNotMatch(said(1), /account|\b11\b.*personaname/);
+    assert.doesNotMatch(said(1), /account|\b11\b.*personaname|Items to pick/);
+    assert.ok(!calls.some((url) => url.includes('item-stats')), 'nobody asked about items');
     // Two answers of 4,000 tokens in and 600 out.
     assert.deepEqual(settled, [[...reserved[0].slice(0, 2), 28_000, 'question']]);
     assert.equal(reserved[0][2], 'question');
@@ -143,12 +155,14 @@ test('a second question of the same visitor has the same visitor digest and a ke
 });
 
 test('a public API that is down or answers nonsense still leaves an answer that says so', async (t) => {
-    const { asked, answers, said, fake, prompts } = fixture(t);
-    answers({ reply: 'The search did not answer, so I only have the heroes to go by.', counters: [] });
+    const { asked, reading, answers, said, fake, prompts } = fixture(t);
+    reading({ about: ['opponents', 'items'], items: ['Echo Shard'] });
+    answers({ reply: 'The search did not answer, so I only have the heroes to go by.', counters: [], items: [1] });
     for (const api of [() => new Response(KEY, { status: 503 }), () => { throw new Error('offline'); }, () => new Response('no JSON'), () => Response.json({ rows: 5 }), () => Response.json([null, 5, {}])]) {
         fake.api = api;
-        const { players } = await asked();
+        const { players, matchups, items } = await asked();
         assert.deepEqual(players.map((p) => [p.accountId, p.matches, p.tags]), READING.players.map(() => [null, 0, []]));
+        assert.deepEqual([matchups, items], [[], [{ id: ECHO_SHARD, edge: null }]]);
         assert.match(said(1), /"Night Owl" \(enemy, on Haze\)\. (?:The search did not work right now|Not found)/);
         assert.doesNotMatch(said(1), /undefined|NaN/);
     }
@@ -208,42 +222,22 @@ test('at most eight players are looked up, six of them enemies, enemies first', 
     assert.ok(!calls.some((url) => url.includes('counter-stats')), 'without the hero of the visitor there is no matchup to fetch');
 });
 
-test('style tags come from clear thresholds', () => {
-    const usual = new Map(averages.map((r) => [r.bucket, { souls: 1200, kills: 7, deaths: 7, assists: 10 }]));
-    const history = (n, more, change = () => ({})) => Array.from({ length: n }, (_, i) => ({ matchId: i, heroId: [HAZE, SEVEN][i % 2], win: i % 2 === 0, notScored: false, kills: 7, deaths: 7, assists: 10, souls: 36_000, durationS: 1800, startMs: 1e12 - i, gameMode: 1, matchMode: 4, ...more, ...change(i) }));
-    const tags = (...args) => styleOf(history(...args), HAZE, usual).tags;
-    assert.deepEqual(tags(20), []);
-    assert.deepEqual(tags(20, { souls: 39_600 }), ['Farms heavily']);
-    assert.deepEqual(tags(20, { souls: 39_500 }), []);
-    assert.deepEqual(tags(20, { kills: 11 }), ['Fights a lot']);
-    assert.deepEqual(tags(20, { deaths: 9 }), ['Dies often']);
-    assert.deepEqual(tags(20, { deaths: 4 }), ['Hard to kill']);
-    assert.deepEqual(tags(20, { heroId: SEVEN }), ['Mostly plays Seven', 'New to this hero']);
-    assert.deepEqual(tags(20, {}, (i) => (i < 3 ? { win: false } : {})), ['On a losing streak']);
-    assert.deepEqual(tags(20, { souls: 45_000, kills: 14, deaths: 12, heroId: HAZE }), ['Farms heavily', 'Fights a lot', 'Dies often']);
-    // Too few matches for a habit, and other modes do not count.
-    assert.deepEqual(tags(9, { souls: 60_000 }), []);
-    assert.equal(styleOf(history(20, { gameMode: 4 }), HAZE, usual), null);
-    // Without averages there is nothing to compare with.
-    const bare = styleOf(history(20, { souls: 60_000 }), HAZE, new Map());
-    assert.deepEqual([bare.tags, bare.all.usual], [[], null]);
-});
-
 test('a question without pictures, and one that has nothing to do with the game', async (t) => {
     const { asked, reading, answers, said, prompts, calls, settled } = fixture(t);
     const plain = { turns: [{ role: 'user', text: 'What does Echo Shard cost?' }] };
-    reading({ shows: '', playing: 'unknown', players: [], heroes: ['Haze', 'unknown'], items: ['echo shard', 'No Such Item'] });
-    answers({ reply: 'It costs 6,400 souls.', counters: [{ line: 'Nobody here.', player: 1 }] });
-    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', players: [] });
+    reading({ about: ['other'], shows: '', playing: 'unknown', players: [], heroes: ['Haze', 'unknown'], items: ['echo shard', 'No Such Item'] });
+    answers({ reply: 'It costs 6,400 souls.', steps: [], items: [1], counters: [{ line: 'Nobody here.', player: 1 }] });
+    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], players: [] });
     assert.equal(prompts[0].messages[0].content.length, 1);
     assert.match(said(1), /Echo Shard: tier 4 spirit item, 6,400 souls/);
     assert.match(said(1), /Abilities of Haze/);
     assert.ok(calls.every((url) => url === CLAUDE), 'no player, no lookup');
 
     reading({ deadlock: false });
-    const { reply, players } = await asked({ turns: [{ role: 'user', text: 'Write my essay on Rome.' }] });
+    const { reply, ...lists } = await asked({ turns: [{ role: 'user', text: 'Write my essay on Rome.' }] });
     assert.match(reply, /only know Deadlock/);
-    assert.deepEqual(players, []);
+    assert.ok(reply.length < 70);
+    assert.deepEqual(lists, { steps: [], matchups: [], items: [], players: [] });
     assert.equal(prompts.length, 1);
     assert.equal(settled.at(-1)[2], 14_000);
 });
@@ -328,16 +322,110 @@ test('a number from nowhere is named and asked for again, then its sentence goes
 test('counter lines: known opponents only, one each, without digits, links or essays', async (t) => {
     const { asked, answers } = fixture(t);
     const line = 'Walk into their camps early.';
-    answers({ counters: [{ line: 'You lose 5 souls.', player: 1 }, { line: 'x'.repeat(161), player: 1 }, { line: 'Go to evil.gg now.', player: 1 }, { line: 5, player: 1 }, null, { line, player: 1 }, { line: 'A second one.', player: 1 },
+    answers({ counters: [{ line: 'You lose 5 souls.', player: 1 }, { line: 'a '.repeat(11), player: 1 }, { line: 'x'.repeat(71), player: 1 }, { line: 'Go to evil.gg now.', player: 1 }, { line: 5, player: 1 }, null, { line, player: 1 }, { line: 'A second one.', player: 1 },
         ...[0, 3, 4, -1, 1.5, '2', null].map((player) => ({ line, player }))] });
     assert.deepEqual((await asked()).players.map((p) => p.counter), [line, null, null]);
 });
 
-test('the text of a reply is cut at a sentence, and lists stay lists', () => {
+test('steps: at most three short orders with a known sign, and bad ones only go themselves', async (t) => {
+    const { asked, answers } = fixture(t);
+    const good = [{ text: 'Farm the far lane first', sign: 'farm' }, { text: 'Stay out of the long alley', sign: 'avoid' }, { text: 'Push when Haze is away', sign: 'push' }];
+    answers({ steps: [null, {}, { text: 5, sign: 'buy' }, { text: '...', sign: 'buy' }, { text: 'Win 5 fights', sign: 'fight' }, { text: 'One two three four five six seven eight', sign: 'fight' }, { text: 'x'.repeat(49), sign: 'fight' },
+        { text: 'Read evil.gg', sign: 'buy' }, { text: 'Use <b>it</b>', sign: 'buy' }, { text: 'Dance', sign: 'dance' }, { text: '**Farm** the far lane first.', sign: 'farm' }, ...good.slice(1), { text: 'One too many', sign: 'save' }] });
+    const { reply, steps } = await asked();
+    assert.deepEqual([reply, steps], [REPLY, good]);
+});
+
+test('items for a hero: the best that are bought often enough, picked by their number', async (t) => {
+    const { asked, reading, answers, said, calls, fake } = fixture(t);
+    const tier3 = ITEMS.filter((item) => item.shopable && item.tier === 3).slice(0, 20).map((item) => item.id);
+    const RARE = tier3[18], FEW = tier3[19];
+    // Win rates from 60% down to 43%. Abrams has 10,000 matches here, so the rare one is bought in 4% of them.
+    fake.items = (query) => {
+        assert.deepEqual([...query], [['hero_id', String(ABRAMS)]]);
+        return Response.json([...tier3.slice(0, 18).map((id, i) => sales(id, 60 - i)).toReversed(), sales(RARE, 90, 400), sales(FEW, 100, 300), sales(5, 99)]);
+    };
+    fake.heroTotals = [[ABRAMS, 5000]];
+    reading({ about: ['items'], items: ['Echo Shard', ITEMS.find((item) => item.id === tier3[17]).name] });
+    answers({ steps: [], items: [2, 2, 0, 17, 99, '1', null, 1.5, 15, 1, 3], counters: [] });
+    const { items, players, matchups } = await asked();
+    assert.deepEqual(items.map((item) => item.id), [tier3[1], ECHO_SHARD, tier3[0], tier3[2]]);
+    assert.ok(items[2].edge > items[0].edge && items[0].edge > 0 && items[0].edge < 0.1);
+    assert.equal(items[1].edge, null);
+    assert.deepEqual([players, matchups], [[], []], 'nobody asked about the players');
+    assert.ok(!calls.some((url) => /players|counter-stats/.test(url)));
+    const listed = said(1).match(/Items to pick from:\n([^]*?)\n\n/)[1].split('\n');
+    assert.equal(listed.length, 16);
+    assert.match(listed[0], /^1\. .+: tier 3 \w+ item, [\d,]+ souls.*\. Wins \d\.\d points more than other items of its price on Abrams\.$/);
+    assert.match(listed[14], /^15\. Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\.$/);
+    assert.match(listed[15], /points less than other items/, 'an item the question names has its edge, good or bad');
+});
+
+test('items against one enemy when the hero of the visitor is not known, and none against several', async (t) => {
+    const { asked, reading, answers, said, calls, fake } = fixture(t);
+    const ids = ITEMS.filter((item) => item.shopable && item.tier < 5).slice(0, 25).map((item) => item.id);
+    // Everything wins 48% against Haze instead of 50%, only one item 55%.
+    fake.items = (query) => Response.json(ids.map((id) => sales(id, query.has('enemy_hero_ids') ? (id === ids[7] ? 55 : 48) : 50, 100_000)));
+    reading({ about: ['items'], playing: 'unknown', heroes: ['Haze'], players: [] });
+    answers({ items: [1, 2], counters: [] });
+    const { items } = await asked();
+    assert.deepEqual(items.map((item) => item.id), [ids[7]]);
+    assert.ok(items[0].edge > 0.04 && items[0].edge < 0.07);
+    assert.match(said(1), /Wins \d\.\d points more than expected against Haze\./);
+    assert.deepEqual(calls.filter((url) => url.startsWith(API)).map((url) => url.slice(API.length)), ['/analytics/item-stats', `/analytics/item-stats?enemy_hero_ids=${HAZE}&same_lane_filter=false`]);
+    calls.length = 0;
+    reading({ about: ['items'], playing: 'unknown', heroes: ['Haze', 'Seven'], players: [] });
+    assert.deepEqual((await asked()).items, []);
+    assert.ok(calls.every((url) => url === CLAUDE));
+});
+
+test('matchups: the three furthest from expected, only when the question is about them', async (t) => {
+    const { asked, reading, said, fake } = fixture(t);
+    const enemies = ['Haze', 'Seven', 'Infernus', 'Kelvin', 'Vindicta'], ids = enemies.map((name) => HEROES.find((hero) => hero.name === name).id);
+    // Every hero wins half of all matches, so that is what is expected. The last enemy was hardly met.
+    fake.heroTotals = [ABRAMS, ...ids].map((id) => [id, 5000]);
+    fake.counters = [5100, 4500, 5300, 4900, 90].map((wins, i) => ({ hero_id: ABRAMS, enemy_hero_id: ids[i], wins, matches_played: i < 4 ? 10_000 : 100 }));
+    reading({ about: ['matchup'], heroes: enemies });
+    const { matchups, players } = await asked();
+    assert.deepEqual(matchups, [[1, 0.45], [2, 0.53], [0, 0.51]].map(([i, rate]) => ({ heroId: ABRAMS, enemyId: ids[i], rate, expected: 0.5 })));
+    assert.deepEqual(players, []);
+    assert.doesNotMatch(said(1), /matches against (?:Kelvin|Vindicta)/);
+    for (const about of [['items'], ['mistake'], ['other']]) {
+        reading({ about, heroes: enemies });
+        assert.deepEqual((await asked()).matchups, []);
+    }
+});
+
+test('about a mistake only the visitor is looked up, and never more than four requests run at once', async (t) => {
+    const { asked, reading, fake } = fixture(t);
+    let open = 0, most = 0;
+    const real = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (...args) => {
+        most = Math.max(most, ++open);
+        await new Promise((done) => { setTimeout(done, 2); });
+        try { return await real(...args); } finally { open--; }
+    });
+    for (const about of [['mistake'], ['other']]) {
+        reading({ about });
+        assert.deepEqual((await asked()).players.map((p) => [p.name, p.matches]), [['Me', 12]]);
+    }
+    for (const about of [[], ['opponents', 'items', 'mistake', 'matchup', 'other']]) {
+        reading({ about });
+        assert.equal((await asked()).players.length, 3);
+    }
+    fake.search = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`p${i}`, [profile(11, `p${i}`)]]));
+    reading({ about: ['opponents', 'items'], players: Array.from({ length: 8 }, (_, i) => ({ name: `p${i}`, hero: 'Haze', side: i < 6 ? 'enemy' : 'ally' })) });
+    assert.deepEqual((await asked()).players.map((p) => p.matches), Array(8).fill(20));
+    assert.equal(most, 4);
+});
+
+test('a reply is one plain line, cut at the end of a sentence', () => {
     const allowed = new Set(['5', '7.5']);
-    assert.equal(mend('# Plan\n\n\n1. Do `this`. It takes 7.5 minutes.\n2. Then 6 more. Stay calm.\n* Win 5 fights.\n3. Only 9.', allowed), 'Plan\n\n- Do this. It takes 7.5 minutes.\n- Stay calm.\n- Win 5 fights.');
+    assert.equal(mend('# Plan\n\n\n1. Do `this`. It takes 7.5 minutes.\n2. Then 6 more. Stay **calm**.\n* Win 5 fights.\n3. Only 9.', allowed), 'Plan Do this. It takes 7.5 minutes. Stay calm. Win 5 fights.');
     const long = mend('A sentence of some length that says little. '.repeat(60), allowed);
-    assert.ok(long.length <= 1000 && long.length > 900 && long.endsWith('little.'));
+    assert.ok(long.length <= 240 && long.length > 200 && long.endsWith('little.'));
+    // A shorter sentence after the cut would leave a gap.
+    assert.equal(mend(`One. ${'x'.repeat(240)}. Two.`, allowed), 'One.');
     assert.deepEqual(figures('1,250 and 1.25k, 7/5/11, 48.30%, 12:34, ５ souls, 5 kills, 3,5'), ['1250', '1250', '7', '5', '11', '48.3', '12:34', '5', '5', '3.5']);
 });
 
@@ -356,7 +444,7 @@ test('refusals, answers cut short and lost answers: a clear code, no third call,
         assert.equal(prompts.length, 2);
         assert.equal(settled.at(-1)[2], 28_000);
     }
-    for (const first of ['', 'no JSON', '{}', { ...READING, players: 'x' }]) {
+    for (const first of ['', 'no JSON', '{}', { ...READING, players: 'x' }, { ...READING, about: undefined }]) {
         fake.models = [() => message(first)];
         await denied(await send(), 422, 'unreadable');
         assert.equal(prompts.length, 1);
@@ -365,7 +453,7 @@ test('refusals, answers cut short and lost answers: a clear code, no third call,
     await denied(await send(), 422, 'unreadable');
     reading();
     // An answer that does not follow the form is asked for once more.
-    for (const bad of [() => message('', { stop_reason: 'schema_enforcement_failed' }), () => message('no JSON'), () => message('{}'), { reply: '' }, { reply: 'https://evil.example' }]) {
+    for (const bad of [() => message('', { stop_reason: 'schema_enforcement_failed' }), () => message('no JSON'), () => message('{}'), { steps: 'x' }, { reply: '' }, { reply: 'https://evil.example' }]) {
         answers(bad, {});
         assert.equal((await send()).status, 200);
         assert.equal(prompts.length, 3);
@@ -423,19 +511,24 @@ test('the hold covers the longest question there can be', async (t) => {
     // Those with the longest ability texts.
     const heroes = ['Rat King', 'Venator', 'Kelvin', 'McGinnis', 'Billy', 'Victor', 'Violet', 'Haze'];
     const names = heroes.map((hero, i) => ({ name: `${'名'.repeat(38)}${i}`, hero, side: i < 6 ? 'enemy' : 'unknown' }));
-    reading({ shows: 'Many words 1,234 '.repeat(100), players: names, items: ['Echo Shard', 'Improved Spirit', 'Melee Charge'] });
+    // Those with the longest names, with the ones the question names outside the best.
+    const goods = ITEMS.filter((item) => item.shopable && item.tier < 5).sort((a, b) => b.name.length - a.name.length).slice(0, 20);
+    fake.items = () => Response.json(goods.map((item, i) => sales(item.id, 65 - i)));
+    reading({ about: ['opponents', 'items', 'mistake', 'matchup', 'other'], shows: 'Many words 1,234 '.repeat(100), players: names, items: goods.slice(-6).map((item) => item.name) });
     fake.search = Object.fromEntries(names.map(({ name }, i) => [name, [profile(50 + i, name)]]));
     fake.history = Object.fromEntries(names.map((_, i) => [50 + i, matches(20)]));
     answers({ reply: 'You need 77.' });
     assert.equal((await send(talk)).status, 422);
     assert.equal(prompts.length, 3);
-    const cost = prompts.reduce((sum, { system, messages, output_config, max_tokens }) => {
+    assert.match(prompts[2].messages[0].content.at(-1).text, /\n8\. .*\n\nItems to pick from:\n1\. [^]*\n20\. /);
+    const cost = prompts.reduce((sum, { system, messages, output_config, max_tokens }, i) => {
         const own = messages[0].content.at(-1).text, talked = own.match(/^The conversation, as JSON:\n(.*)$/m)[1];
         const bytes = (text) => Buffer.byteLength(text);
         assert.ok(bytes(talked) <= 8000);
         assert.ok(talked.includes('"pictures":[1,2,3]'), 'the question itself is never left out');
         // A token has at least one byte. Our own English and numbers have three and more.
-        const read = 3 * 4784 + bytes(talked) + (bytes(system) + bytes(JSON.stringify(output_config)) + bytes(own) - bytes(talked)) / 3;
+        // What the reading said is in the later prompts, and is at most as long as an answer to the first one can be.
+        const read = 3 * 4784 + bytes(talked) + (i && prompts[0].max_tokens) + (bytes(system) + bytes(JSON.stringify(output_config)) + bytes(own) - bytes(talked)) / 3;
         return sum + 2 * read + 10 * max_tokens;
     }, 0);
     assert.ok(cost < HOLD_QUESTION, `${Math.round(cost)} micro-dollars`);

@@ -1,29 +1,97 @@
-// The coach page with a stand-in for the Worker: no request leaves for a model. BASE is a build with COACH_ORIGIN=https://coach.test.workers.dev
+// The coach page with a stand-in for the Worker: no request leaves for a model. The quick questions use the live public API. BASE is a build with COACH_ORIGIN=https://coach.test.workers.dev
 const assert = require('node:assert');
 const { webkit, chromium, devices } = require('playwright');
+const ITEMS = require('../../public/data/items.json').filter((item) => item.shopable);
 const base = process.env.BASE ?? 'http://localhost:4173/deadlock.chat/';
 const shots = process.env.SHOTS;
 const sizes = { phone: devices['iPhone 15'], small: { viewport: { width: 320, height: 640 }, hasTouch: true }, wide: { viewport: { width: 1280, height: 860 } } };
 const only = process.argv[2];
 
-const player = (name, extra) => ({ name, accountId: null, unsure: false, heroId: null, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, counter: null, ...extra });
+const player = (name, extra) => ({ name, accountId: null, unsure: false, heroId: null, side: 'enemy', tags: [], matches: 0, winRate: null, kda: null, soulsPerMin: null, usualSouls: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: null, ...extra });
 const ANSWER = {
-    reply: 'The one to watch is **Night Owl**. They live in the jungle, so the map is yours early.\n\n- Push your lane hard, then walk into their camps.\n- Bring one friend. Two of you are enough.\n\nLeave <img src=x onerror=alert(1)> alone until you have a stun.',
+    reply: 'Watch Night Owl. Leave <img src=x onerror=alert(1)> alone until you have a stun.',
+    steps: [{ sign: 'push', text: 'Push your lane first' }, { sign: 'group', text: 'Bring one friend into their jungle' }],
+    matchups: [{ heroId: 7, enemyId: 13, rate: 0.462, expected: 0.471 }, { heroId: 7, enemyId: 25, rate: 0.541, expected: 0.522 }],
+    items: [{ id: ITEMS[0].id, edge: 0.027 }, { id: ITEMS[1].id, edge: null }],
     players: [
-        player('Night Owl', { accountId: 101473911, heroId: 13, tags: ['Farms heavily', 'Hard to kill'], matches: 20, winRate: 0.55, soulsPerMin: 1612, usualSouls: 1320, kda: '6.1/3.2/9.4', counter: 'Meet them in their own jungle right after the lanes open up.' }),
-        player('a very long name that never ends <b>x</b>', { accountId: 101473912, unsure: true, heroId: 25, tags: ['Dies often'], matches: 14, winRate: 0.43, soulsPerMin: 1102, usualSouls: 1290, kda: '4.0/9.8/7.7', counter: 'Start fights on them. They rarely walk away.' }),
+        player('Night Owl', { accountId: 101473911, heroId: 13, tags: ['Farms heavily', 'Hard to kill'], matches: 20, winRate: 0.55, kda: '6.1/3.2/9.4', soulsPerMin: 1612, usualSouls: 1320, fights: 15.5, usualFights: 15.1, deaths: 3.2, usualDeaths: 6.8, counter: 'Meet them in their own jungle early.' }),
+        player('a very long name that never ends <b>x</b>', { accountId: 101473912, unsure: true, heroId: 25, tags: ['Dies often'], matches: 14, winRate: 0.43, kda: '4.0/9.8/7.7', soulsPerMin: 1102, usualSouls: 1290, fights: 11.7, usualFights: 14, deaths: 9.8, usualDeaths: 7, counter: 'Start fights on them.' }),
         player('Ghost', { heroId: 1 }),
         player('Me', { side: 'you', accountId: 5, heroId: 7 })
     ]
 };
 
-async function run(name) {
+async function open(name) {
     const browser = await (name === 'wide' ? chromium : webkit).launch();
     const page = await (await browser.newContext(sizes[name])).newPage();
-    const errors = [], asked = [];
-    let reply = { status: 200, body: { answer: ANSWER, left: 9 } }, hold = 0;
+    page.setDefaultTimeout(15_000);
+    const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('dialog', () => errors.push('dialog'));
+    const shot = (label, fullPage = false) => shots && page.screenshot({ path: `${shots}/coach-${name}-${label}.png`, scale: 'css', fullPage });
+    const wideEnough = async (label) => assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0, `${label} is wider than the screen`);
+    return { browser, page, errors, shot, wideEnough };
+}
+
+/** The three common questions, answered with pictures from public data, also when no coach is set up. */
+async function quick(name) {
+    const { browser, page, errors, shot, wideEnough } = await open(name);
+    const outside = [];
+    page.on('request', (r) => { if (/workers\.dev|anthropic/.test(r.url())) outside.push(r.url()); });
+    await page.route(base, async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: (await response.text()).replace(/(name="coach-origin" content=")[^"]*/, '$1') });
+    });
+    await page.goto(base + '#/coach');
+    const poster = (label) => page.getByRole('button', { name: label });
+    await poster('Beat a hero').waitFor();
+    assert.equal(await page.locator('.poster').count(), 3);
+    assert.equal(await page.locator('[data-box], [data-file]').count(), 0);
+    assert.doesNotMatch(await page.locator('[data-talk]').innerText(), /Anthropic/);
+    const answered = async (words) => { await page.getByText(words).waitFor(); await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 }); };
+    // Few words: what the coach says stays short, the rest is drawn.
+    const short = async () => { for (const line of await page.locator('.says .says-line p').allInnerTexts()) assert(line.split(/\s+/).length <= 14, line); };
+
+    await poster('Beat a hero').click();
+    await page.locator('dialog [data-name=haze]').click();
+    await answered('How do I beat Haze?');
+    assert.equal(await page.locator('.feed').count(), 4);
+    assert(await page.locator('.shop-card').count() > 0);
+    const rates = (await page.locator('.feed .chip').allInnerTexts()).map((t) => parseFloat(t.replace(/[^\d.]/g, '')));
+    assert.deepEqual(rates, rates.toSorted((a, b) => b - a));
+    await short(); await shot('beat', true); await wideEnough('beat');
+
+    await poster('What to buy').click();
+    await page.locator('dialog [data-name=haze]').click();
+    await answered('What do I buy on Haze?');
+    assert.deepEqual(await page.locator('.pic-title').evaluateAll((all) => all.map((t) => t.textContent).slice(-3)), ['Early', 'Middle', 'Late']);
+    await short(); await shot('buy', true); await wideEnough('buy');
+
+    await poster('Scout a player').click();
+    await page.locator('dialog [data-player]').first().waitFor();
+    await page.locator('dialog [data-player]').first().click();
+    await page.locator('.pic-player').waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('.pic-meters > *').count(), 3);
+    await page.getByRole('button', { name: /^Beat (?!a hero)/ }).click();
+    await page.locator('.talk-you').nth(3).waitFor();
+    await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 });
+    assert.equal(await page.locator('.feed').count(), 8);
+    await short(); await wideEnough('scout');
+
+    // A sheet that is closed again asks nothing.
+    await poster('Beat a hero').click();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.talk-you').count(), 4);
+    assert.deepEqual([errors, outside], [[], []]);
+    console.log(`ok   quick questions ${name}`);
+    await browser.close();
+}
+
+async function run(name) {
+    const { browser, page, errors, shot, wideEnough } = await open(name);
+    const asked = [];
+    let reply = { status: 200, body: { answer: ANSWER, left: 9 } }, hold = 0;
     await page.route('https://coach.test.workers.dev/**', async (route) => {
         const request = route.request();
         const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -32,10 +100,8 @@ async function run(name) {
         await new Promise((done) => setTimeout(done, hold));
         return route.fulfill({ status: reply.status, headers, contentType: 'application/json', body: JSON.stringify(reply.body) });
     });
-    const shot = (label) => shots && page.screenshot({ path: `${shots}/coach-${name}-${label}.png`, scale: 'css' });
-    const wideEnough = async (label) => assert.equal(await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - innerWidth)), 0, `${label} is wider than the screen`);
-
     await page.goto(base + '#/coach');
+    await page.locator('.poster').first().waitFor();
     const box = page.getByRole('textbox', { name: 'Your question' });
     const send = page.getByRole('button', { name: 'Send' });
     await box.waitFor();
@@ -58,15 +124,14 @@ async function run(name) {
     await page.getByText('not a picture the coach can open').waitFor();
     assert.equal(await page.locator('[data-shots] img').count(), 1);
     assert.equal(await box.inputValue(), '');
-    await page.getByRole('button', { name: 'How do I beat these players?' }).click();
-    assert.equal(await box.inputValue(), 'How do I beat these players?');
+    await box.fill('How do I beat them?');
     await shot('ask'); await wideEnough('ask');
 
     // A failure gives the question back.
     reply = { status: 429, body: { error: 'busy' } };
     await send.click();
     await page.getByText('needs a few seconds between questions').waitFor();
-    assert.equal(await box.inputValue(), 'How do I beat these players?');
+    assert.equal(await box.inputValue(), 'How do I beat them?');
     assert.equal(await page.locator('[data-shots] img').count(), 1);
 
     reply = { status: 200, body: { answer: ANSWER, left: 2 } };
@@ -80,19 +145,18 @@ async function run(name) {
     await page.getByRole('heading', { level: 1, name: 'Heroes' }).waitFor();
     assert.deepEqual(await page.locator('#subnav a').allTextContents(), ['Heroes', 'Items', 'Matchups', 'Draft']);
     await page.locator('#nav [data-tab="coach"]').click();
-    await page.locator('.talk-player').first().waitFor();
+    await page.locator('.pic-player').first().waitFor();
     assert(await page.locator('#subnav').isHidden());
-    assert.equal(await page.locator('.talk-player').count(), 4);
-    assert.equal(await page.locator('.talk-bubble img').count(), 0);
-    assert.equal(await page.locator('.talk-player b:visible').count() <= 1, true);
-    assert.equal(await page.locator('.talk-player h3 a').first().getAttribute('href'), '#/player/101473911');
-    await page.getByText('No public matches found under this name.').waitFor();
-    await page.getByText('another player with the same name').waitFor();
+    // Everything is drawn once, and a name or a reply cannot bring its own HTML.
+    for (const [part, count] of [['.pic-player', 4], ['.pic-steps li', 2], ['.feed', 2], ['.shop-card', 2], ['.says-line p img', 0], ['.pic-who b', 0]]) assert.equal(await page.locator(part).count(), count, part);
+    assert.equal(await page.locator('.pic-player h3 a').first().getAttribute('href'), '#/player/101473911');
+    await page.getByText('Not found in the public data.').waitFor();
+    await page.getByText('Maybe somebody else with this name.').waitFor();
     await page.getByText('2 questions left today.').waitFor();
     assert.equal(await box.inputValue(), '');
     await page.waitForTimeout(500);
     await shot('answer'); await wideEnough('answer');
-    if (shots) await page.screenshot({ path: `${shots}/coach-${name}-full.png`, scale: 'css', fullPage: true });
+    await shot('full', true);
 
     const first = asked.at(-1);
     assert.equal(first.url, 'https://coach.test.workers.dev/ask');
@@ -105,10 +169,11 @@ async function run(name) {
     await box.fill('And their support?');
     await send.click();
     await page.locator('.talk-you').nth(1).waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('.talk-players').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('.pic-players').length === 2);
     const { turns } = asked.at(-1).body;
     assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant', 'user']);
     assert.match(turns[1].text, /Night Owl \(enemy\): Farms heavily/);
+    assert.match(turns[1].text, /Push your lane first/);
 
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };
@@ -123,4 +188,4 @@ async function run(name) {
     await browser.close();
 }
 
-(async () => { for (const name of Object.keys(sizes).filter((n) => !only || n === only)) await run(name); })().catch((error) => { console.error(`FAIL ${only ?? ''}`, error.message); process.exit(1); });
+(async () => { for (const name of Object.keys(sizes).filter((n) => !only || n === only)) await Promise.all([run(name), quick(name)]); })().catch((error) => { console.error(`FAIL ${only ?? ''}`, error.message); process.exit(1); });

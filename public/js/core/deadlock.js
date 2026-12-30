@@ -198,6 +198,15 @@ export function getPlayerDamage(accountId, { heroId, mode, from, to }, options =
     });
 }
 
+/** What all players make on each hero, one row per hero (see lib/style.js). */
+export function getPlayerAverages(options = {}) {
+    return cached('/analytics/player-stats/metrics', { bucket: 'hero' }, {
+        ttl: minutes(6 * 60),
+        trim: (rows) => rows.map(({ bucket, net_worth_per_min, kills, deaths, assists }) => ({ bucket, net_worth_per_min, kills, deaths, assists })),
+        ...options
+    });
+}
+
 /** One player's damage in single matches: { matchId, damage, objective }. Matches that are not collected are left out. */
 export function getMatchDamage(accountId, matchIds, options = {}) {
     return cached('/matches/metadata', {

@@ -14,7 +14,7 @@
 .player-save { min-width: 112px; margin-right: auto; }
 .player-save[aria-pressed='true'] .icon { color: var(--accent); fill: var(--accent); }
 .player-actions [aria-busy='true'] .icon { animation: turn 1s linear infinite; }
-.player-actions .icon-btn { color: var(--text); }
+.player-actions .icon-btn { border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--text); }
 .player-sync { order: -1; flex: 1; color: var(--muted); }
 .player-save { order: -2; margin-right: 8px; }
 @media (max-width: 359px) { .player-actions { flex-wrap: wrap; } .player-sync { order: 1; flex-basis: 100%; } }
@@ -29,7 +29,7 @@
 /* As tall as the filters and the summary that replace them. */
 .player-loading { display: grid; gap: 28px; }
 .player-loading .skeleton { height: 96px; }
-.player-loading .skeleton + .skeleton { height: 288px; }
+.player-loading .skeleton + .skeleton { height: 288px; border-radius: 18px; }
 @media (min-width: 860px) {
     .player-loading { gap: 36px; }
     .player-loading .skeleton { height: 44px; }
@@ -44,13 +44,13 @@
 
 /* ---------- Summary ---------- */
 
-.record { position: relative; display: grid; align-items: center; min-height: 160px; overflow: hidden; border: 14px solid transparent; border-image: url('../../art/plate-dark.webp') 34 fill / 14px; color: var(--on-plate); }
+.record { position: relative; display: grid; align-items: center; min-height: 160px; overflow: hidden; padding: 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
 .record > div { position: relative; z-index: 1; display: grid; justify-items: start; gap: 8px; padding: 2px 6px; }
 .record.has-card > div { padding-right: 116px; }
 .record p { color: var(--on-plate-muted); font-size: 14px; }
 .record .record-score { color: var(--on-plate); font: 400 38px/1 var(--display); }
 .record-score small { margin: 0 8px 0 5px; color: var(--on-plate-muted); font: 600 14px/1 var(--font); }
-.record > img { position: absolute; right: -6px; bottom: -14px; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24%); }
+.record > img { position: absolute; right: 8px; bottom: 0; width: 132px; height: auto; mask-image: linear-gradient(90deg, transparent, #000 24% 88%, transparent); }
 .record .form-marks { height: 20px; background: linear-gradient(#6f8a7a, #6f8a7a) center / 100% 1px no-repeat; }
 .record .form-marks i { height: 9px; }
 .record .form-marks .win { background: #a7cf6d; }
@@ -61,7 +61,7 @@
 @media (min-width: 860px) {
     .record { min-height: 200px; }
     .record > div { padding-inline: 14px; }
-    .record > img { right: 48px; width: 180px; }
+    .record > img { right: 56px; width: 180px; }
     .player-stats { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
     .player-stats .stat:first-child { grid-column: auto; }
 }

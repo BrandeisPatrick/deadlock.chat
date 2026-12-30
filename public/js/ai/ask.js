@@ -1,4 +1,5 @@
 /** Questions for the coach, with screenshots. The talk is kept in memory only and ends with the page. */
+import { hero, item } from '../core/assets.js';
 import { coachOrigin } from './site.js';
 
 export const MAX_IMAGES = 3;
@@ -40,22 +41,31 @@ export async function readImage(file) {
 }
 
 const SIDES = ['enemy', 'ally', 'you', 'unknown'];
+const SIGNS = ['fight', 'farm', 'buy', 'avoid', 'push', 'defend', 'group', 'save'];
 const isText = (value, longest) => typeof value === 'string' && value.length > 0 && value.length <= longest;
 const isId = (value) => Number.isSafeInteger(value) && value > 0;
 const isNumber = (value) => value === null || (Number.isFinite(value) && value >= 0);
 
+const isRate = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+const isList = (value, most, fits) => Array.isArray(value) && value.length <= most && value.every(fits);
+
 /** Only the known shape reaches the page. */
 export function isAnswer(a) {
-    return isText(a?.reply, 3000) && Array.isArray(a.players) && a.players.length <= 12 && a.players.every((p) => isText(p?.name, 100) &&
-        (p.accountId === null || isId(p.accountId)) && typeof p.unsure === 'boolean' && (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) &&
-        Array.isArray(p.tags) && p.tags.length <= 3 && p.tags.every((tag) => isText(tag, 60)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
-        [p.winRate, p.soulsPerMin, p.usualSouls].every(isNumber) && (p.kda === null || isText(p.kda, 30)) && (p.counter === null || isText(p.counter, 300)));
+    return isText(a?.reply, 300) && isList(a.steps, 3, (s) => SIGNS.includes(s?.sign) && isText(s.text, 60)) &&
+        isList(a.matchups, 4, (m) => isId(m?.heroId) && isId(m.enemyId) && isRate(m.rate)) &&
+        isList(a.items, 4, (i) => isId(i?.id) && (i.edge === null || (Number.isFinite(i.edge) && Math.abs(i.edge) < 1))) &&
+        isList(a.players, 8, (p) => isText(p?.name, 100) && (p.accountId === null || isId(p.accountId)) && typeof p.unsure === 'boolean' &&
+            (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
+            [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100)));
 }
 
-/** What the coach said, as text, so that a later question can build on it. */
-function recall({ reply, players }) {
-    const lines = players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.counter].filter(Boolean).join('. ') || 'no public matches found'}`);
-    return [reply, ...lines].join('\n').slice(0, 4000);
+/** What the coach said and showed, as text, so that a later question can build on it. */
+function recall({ reply, steps, matchups, items, players, phases = [] }) {
+    const names = (list) => list.map(({ id }) => item(id)?.name).filter(Boolean).join(', ');
+    return [reply, ...steps.map((s) => s.text), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
+        items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
+        ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.counter].filter(Boolean).join('. ') || (p.accountId ? 'no strong habit' : 'not found')}`)
+    ].filter(Boolean).join('\n').slice(0, 4000);
 }
 
 /** The newest part of the talk that fits into one question: { role, text, images } for each turn. */

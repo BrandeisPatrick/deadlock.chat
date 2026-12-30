@@ -142,7 +142,8 @@ async function check(b, width) {
     await next.press('Enter');
     assert.match(await card.innerText(), /Try next[\s\S]*Tip line\.[\s\S]*Die fewer than 2 times/i);
     assert.equal(await page.locator('.cards [role=status]').innerText(), '4 of 4');
-    assert.equal((await next.boundingBox()).y, place);
+    // The button is a little tilted, so its box is not exact to the pixel.
+    assert(Math.abs((await next.boundingBox()).y - place) < 1, 'The button moved');
     assert.equal(await page.locator('.card.is-on').count(), 1);
     assert.equal(await page.locator('.card[inert]').count(), 3);
     await back.click();

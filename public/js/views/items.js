@@ -44,7 +44,7 @@ function phoneRow(row, column) {
     const byEdge = ['name', 'edge', 'slot', 'cost'].includes(column.key);
     return html`<li><button type="button" class="list-row stats-row" data-open="${row.id}" data-key="open-${row.id}" aria-haspopup="dialog">
         ${itemIcon(row.id)}
-        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${price(row.tier)}${row.share === null ? '' : `, bought in ${pct(row.share, row.share < 0.1 ? 1 : 0)}`}</span></span>
+        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${price(row.tier)}${row.share === null ? '' : `, ${pct(row.share, row.share < 0.1 ? 1 : 0)} buy it`}</span></span>
         <span class="row-value">${byEdge ? html`<b><span class="sr-only">against its price </span>${edgeValue(row)}</b><small>${row.few ? plusMinus(row) : html`<span class="sr-only">win rate </span>${pct(row.rate)}`}</small>`
             : html`<b>${column.cell(row)}</b><small>${points(row.edge)}<span class="sr-only"> against its price</span></small>`}</span>
         <span class="row-tier">${tierMark(row.grade)}</span>

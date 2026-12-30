@@ -7,22 +7,22 @@
 .draft-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .draft-slot { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 13px; line-height: 1.2; text-align: center; }
 .draft-slot > :is(.hero-icon, b) { width: 100%; height: auto; aspect-ratio: 1; }
-.draft-slot > b { display: grid; place-items: center; border: 1px solid var(--line-strong); color: var(--muted); }
+.draft-slot > b { display: grid; place-items: center; border: 1.5px dashed var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--muted); }
 /* Long names may use some of the gap, and no word is cut in two. */
 .draft-slot > span:last-child { min-height: 2.4em; margin-inline: -1px; overflow-wrap: normal; }
 @media (max-width: 379px) { .draft-slot { letter-spacing: -.055em; } }
 .draft-slot-empty { color: var(--muted); }
 .draft-actions { display: grid; grid-template-columns: repeat(3, 1fr) 1.5fr; gap: 8px; }
 .draft-actions .btn { padding: 0 6px; font-size: 14px; }
-@media (hover: hover) { .draft-slot:hover > :is(.hero-icon, b) { outline: 1px solid var(--text); } }
+@media (hover: hover) { .draft-slot:hover > :is(.hero-icon, b) { outline: 3px solid var(--accent); } }
 
 .draft-chance { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .draft-chance strong { font-size: 40px; line-height: 1; }
 /* Your share in white; the notch marks an even match. */
-.draft-bar { position: relative; height: 16px; background: var(--surface-2); }
-.draft-bar i { display: block; height: 100%; background: var(--text); }
+.draft-bar { position: relative; height: 16px; border-radius: 8px; background: var(--surface-2); }
+.draft-bar i { display: block; height: 100%; border-radius: 8px 0 0 8px; background: var(--plate); }
 .draft-bar::after { content: ''; position: absolute; top: -4px; bottom: -4px; left: calc(50% - 1px); width: 2px; background: var(--dim); }
-.draft-points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.draft-points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; overflow: hidden; background: var(--line); border: var(--edge); border-radius: var(--round); }
 .draft-points > div { display: grid; gap: 4px; padding: 10px 12px; background: var(--surface); }
 .draft-points dt { color: var(--muted); font-size: 13px; }
 .draft-points dd { font-size: 18px; }
@@ -31,12 +31,12 @@
 .draft-error { color: var(--neg); font-size: 14px; }
 .draft-error:empty { display: none; }
 
-.draft-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.draft-grid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
 .draft-grid th { padding: 4px; font-size: 13px; font-weight: 600; }
 .draft-grid :is(td, th):first-child { width: 48px; }
 .draft-grid tbody th > span:last-child { display: none; }
 .draft-grid thead .hero-icon { width: min(100%, 44px); height: auto; aspect-ratio: 1; }
-.draft-grid td { padding: 0; border: 1px solid var(--bg); background: var(--surface-2); }
+.draft-grid td { padding: 0; border-radius: 6px; background: var(--surface-2); }
 .draft-grid td.pos { background: color-mix(in srgb, #7fb06a var(--tint), var(--surface-2)); }
 .draft-grid td.neg { background: color-mix(in srgb, #e08f6c var(--tint), var(--surface-2)); }
 .draft-grid td a { display: grid; place-items: center; min-height: 48px; color: var(--text); font: 700 13px/1 var(--mono); text-decoration: none; }

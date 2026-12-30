@@ -13,7 +13,7 @@ const files = new Set([
     'LICENSE.txt', 'fonts/OFL.txt',
     '_headers', 'index.html', 'manifest.json', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png',
     'fonts/saira-latin.woff2', 'fonts/saira-stencil-one.woff2',
-    'art/paper.webp', 'art/plate-dark.webp', 'art/button-red.webp',
+    'art/paper.webp',
     'data/heroes.json', 'data/abilities.json', 'data/items.json', 'data/ranks.json',
     'styles/base.css', 'js/app.js'
 ]);

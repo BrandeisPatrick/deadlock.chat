@@ -1,6 +1,8 @@
 /* Item statistics. The shared list, table and filter styles are in heroes.css. */
 
-.hero-choice { justify-content: flex-start; padding: 0 10px; }
+/* It stands among the selects and looks like one. */
+.hero-choice { justify-content: flex-start; padding: 0 10px; border: 1.5px solid var(--line-strong); border-radius: var(--round-in); background: var(--surface); }
+.hero-choice::before, .hero-choice::after { display: none; }
 .hero-choice > .icon:last-child { margin-left: auto; color: var(--muted); transform: rotate(90deg); }
 .items-bar { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .items-bar .filters { grid-column: 1 / -1; }
@@ -22,6 +24,6 @@
     .phases { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.item-icon-lg { width: 64px; height: 64px; padding: 5px; }
+.item-icon-lg { width: 64px; height: 64px; border-radius: var(--round); }
 .item-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 480px) { .item-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
