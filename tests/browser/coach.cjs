@@ -46,7 +46,7 @@ async function quick(name) {
     await page.goto(base + '#/coach');
     const poster = (label) => page.getByRole('button', { name: label });
     await poster('Beat a hero').waitFor();
-    assert.equal(await page.locator('.poster').count(), 3);
+    assert.equal(await page.locator('.poster').count(), 4);
     assert.equal(await page.locator('[data-box], [data-file]').count(), 0);
     assert.doesNotMatch(await page.locator('[data-talk]').innerText(), /Anthropic/);
     const answered = async (words) => { await page.getByText(words).waitFor(); await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 }); };
@@ -84,6 +84,21 @@ async function quick(name) {
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
     assert.equal(await page.locator('.talk-you').count(), 4);
+
+    // Which hero to play depends on what somebody likes, so the coach asks back. Only the answers can be pressed then.
+    await poster('Pick a hero').click();
+    await answered('Which hero should I play?');
+    assert.deepEqual(await page.locator('.choice button').allInnerTexts(), ['Carry', 'Tank', 'Support', 'Easy']);
+    assert.equal(await page.locator('.choice p').count(), 0, 'the question is not said twice');
+    assert(await page.locator('[data-posters]').isHidden());
+    await shot('choice', true); await wideEnough('choice');
+    await page.locator('.choice').getByRole('button', { name: 'Support' }).click();
+    await page.locator('.wanted').first().waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('.choice').count(), 0);
+    const kinds = await page.locator('.wanted small').allInnerTexts();
+    assert(kinds.length > 1 && kinds.every((kind) => /Support/.test(kind)), kinds.join());
+    assert(await page.getByRole('button', { name: /^What to buy on / }).isVisible());
+    await short(); await shot('kinds', true); await wideEnough('kinds');
     assert.deepEqual([errors, outside], [[], []]);
     console.log(`ok   quick questions ${name}`);
     await browser.close();
@@ -216,6 +231,24 @@ async function run(name) {
     assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant', 'user']);
     assert.match(turns[1].text, /Night Owl \(enemy\): Farms heavily/);
     assert.match(turns[1].text, /Push your lane first/);
+
+    // A question of the coach is answered with a tap. The hero of an answer about one hero is shown large.
+    const choice = { text: 'What do you need?', options: [{ text: 'What to buy', picture: 'buy' }, { text: 'Beat <b>Seven</b>', picture: 2 }] };
+    reply = { status: 200, body: { answer: { ...ANSWER, reply: 'She sneaks in.', steps: [], matchups: [], items: [], players: [], heroes: [ANSWER.heroes[0]], choice }, left: 5 } };
+    await box.fill('How do I play Haze?');
+    await box.press('Enter');
+    await page.locator('.spotlight').waitFor();
+    assert.match(await page.locator('.spotlight').innerText(), /HAZE\s+CARRY\s+EASY[^]*wins 55\.3%/i);
+    assert.equal(await page.locator('.choice p').innerText().then((t) => t.toLowerCase()), 'what do you need?');
+    assert(await page.locator('[data-posters]').isHidden());
+    await shot('spotlight', true); await wideEnough('spotlight');
+    await box.fill('Half a thou');
+    await page.locator('.choice').getByRole('button', { name: 'Beat <b>Seven</b>' }).click();
+    await page.locator('.spotlight').nth(1).waitFor();
+    assert.equal(asked.at(-1).body.turns.at(-1).text, 'Beat <b>Seven</b>');
+    assert.match(asked.at(-1).body.turns.at(-2).text, /^Asked back: What do you need\? What to buy \/ Beat <b>Seven<\/b>$/m);
+    assert.equal(await box.inputValue(), 'Half a thou', 'a tap leaves the box alone');
+    assert.equal(await page.locator('.choice').count(), 1, 'only the newest question can be answered');
 
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };

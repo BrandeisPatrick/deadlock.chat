@@ -1,9 +1,10 @@
 /** The common questions, answered from public match data alone: no AI, no waiting, no cost. Same shape as an answer of the coach. */
 import { $, $$, avatar, debounce, html, on, openSheet, pickHero, rankTag, render } from '../core/ui.js';
-import { hero, item } from '../core/assets.js';
+import { hero, heroList, item } from '../core/assets.js';
 import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, getPlayerMetrics, getRanks, searchPlayers } from '../core/deadlock.js';
 import { savedPlayers } from '../core/players.js';
 import { activity, shownName } from '../core/search.js';
+import { heroKinds, KIND_NAMES } from '../lib/kinds.js';
 import { counterRows, heroRates } from '../lib/stats.js';
 import { heroAverages, strongest, STYLE, styleNumbers, styleOf, traitSpan, traitsOf, weakest } from '../lib/style.js';
 import { itemLifts } from '../matchups/insight.js';
@@ -35,6 +36,22 @@ async function buy(heroId, signal) {
         label, items: items.filter((entry) => entry.edge > 0).sort((a, b) => b.edge - a.edge).slice(0, EACH_PHASE).sort((a, b) => a.buyTime - b.buyTime).map(({ id, edge }) => ({ id, edge }))
     })).filter((phase) => phase.items.length);
     return answer({ phases, heroId, reply: phases.length ? `The usual buys that win most on ${hero(heroId).name}.` : `Too few matches on ${hero(heroId).name} to say.` });
+}
+
+/** What somebody can like, and what the coach says to it. */
+const LIKES = {
+    carry: 'Farm first, then win the fights.', tank: 'They stand in front and take the hits.',
+    support: 'They keep the team alive.', easy: 'Good ones to start with.'
+};
+const TASTE = 'What do you like to play?';
+
+/** Which hero to play: first a question back, then the heroes of that kind that win most. */
+async function play(kind, signal) {
+    if (!Object.hasOwn(LIKES, kind)) return answer({ reply: TASTE, choice: { text: TASTE, kind: 'play', options: Object.keys(LIKES).map((like) => ({ text: KIND_NAMES[like], picture: like })) } });
+    const [stats, averages] = await Promise.all([getHeroStats({}, { signal }), getPlayerAverages({ signal })]);
+    const kinds = heroKinds(heroList(), averages.data);
+    const heroes = [...heroRates(stats.data)].filter(([id]) => kinds.get(id)?.includes(kind)).sort((a, b) => b[1] - a[1]).slice(0, PICKS).map(([heroId, rate]) => ({ heroId, rate, kinds: kinds.get(heroId) }));
+    return answer({ heroes, reply: heroes.length ? LIKES[kind] : 'The numbers for that are not there right now.' });
 }
 
 /** What a habit means for the one who plays against it: what the coach says, and what to do. */
@@ -134,6 +151,7 @@ function pickPlayer() {
 
 /** Each: what it is called, its sign, what has to be chosen first, the question as you would say it, and where the answer comes from. */
 export const QUICK = {
+    play: { label: 'Pick a hero', sign: 'heroes', choose: async () => 'any', ask: (kind) => KIND_NAMES[kind] ?? 'Which hero should I play?', find: play },
     beat: { label: 'Beat a hero', sign: 'aim', choose: () => pickHero({ title: 'Who do you have to beat?' }), ask: (id) => `How do I beat ${hero(id).name}?`, find: beat },
     buy: { label: 'What to buy', sign: 'buy', choose: () => pickHero({ title: 'Which hero do you play?' }), ask: (id) => `What do I buy on ${hero(id).name}?`, find: buy },
     scout: { label: 'Scout a player', sign: 'search', choose: pickPlayer, ask: (p) => `How does ${p.name} play?`, find: scout }

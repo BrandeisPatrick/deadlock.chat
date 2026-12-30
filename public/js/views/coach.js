@@ -6,7 +6,7 @@ import { shownName } from '../core/search.js';
 import { plural } from '../lib/format.js';
 import { askCoach, isAnswer, MAX_IMAGES, MAX_TEXT, readImage } from '../ai/ask.js';
 import { says } from '../ai/cards.js';
-import { legend, pictures } from '../ai/pictures.js';
+import { choices, legend, pictures } from '../ai/pictures.js';
 import { QUICK } from '../ai/quick.js';
 import { coachOrigin, newestReady } from '../ai/site.js';
 
@@ -66,6 +66,11 @@ function send() {
     const question = { text: draft.text.trim(), images: draft.images };
     if (asking || (!question.text && !question.images.length)) return;
     draft = { text: '', images: [] };
+    put(question);
+}
+
+/** A question to the coach: from the box, or an answer that was tapped. */
+function put(question) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIME_LIMIT_MS);
     answerWith(question, async () => {
@@ -77,6 +82,13 @@ function send() {
         draft = { text: [question.text, draft.text].filter(Boolean).join('\n').slice(0, MAX_TEXT), images: [...question.images, ...draft.images].slice(0, MAX_IMAGES) };
         notice = error.message;
     }).finally(() => clearTimeout(timer));
+}
+
+/** An answer that was tapped goes on where the question came from: a common one, or the coach. */
+function choose(kind, i) {
+    const option = talk.at(-1)?.answer?.choice?.options[i];
+    if (!option || asking) return;
+    if (Object.hasOwn(QUICK, kind)) quick(kind, option.picture); else put({ text: option.text, images: [] });
 }
 
 async function quick(kind, chosen = null) {
@@ -100,10 +112,13 @@ async function attach(files) {
 
 function turnView(turn, last) {
     if (!turn.answer) return html`<div class="talk-you"><div class="says-line"><b>You</b>${turn.images.length ? html`<div class="talk-pics">${turn.images.map((url) => html`<img src="${url}" alt="Your screenshot">`)}</div>` : ''}${turn.text || !turn.images.length ? html`<p>${turn.text || 'A screenshot'}</p>` : ''}</div><span class="talk-head">${sign('home')}</span></div>`;
-    const { reply, next, heroes: [pick] } = turn.answer, small = legend(turn.answer);
+    const { reply, next, choice, heroes: [pick] } = turn.answer, small = legend(turn.answer);
+    // One thing to press at a time: the answers to a question, or what to ask next.
+    const more = last && !choice;
     return html`${says('good', reply)}<div class="pics">${pictures(turn.answer)}${small ? html`<p class="small pic-legend">${small}</p>` : ''}
-        ${last && next ? html`<button class="btn" type="button" data-quick="beat" data-about="${next}">${icon('aim')}Beat ${hero(next).name}</button>` : ''}
-        ${last && pick ? html`<button class="btn" type="button" data-quick="buy" data-about="${pick.heroId}">${icon('buy')}What to buy on ${hero(pick.heroId).name}</button>` : ''}</div>`;
+        ${last && choice ? choices(choice, reply) : ''}
+        ${more && next ? html`<button class="btn" type="button" data-quick="beat" data-about="${next}">${icon('aim')}Beat ${hero(next).name}</button>` : ''}
+        ${more && pick ? html`<button class="btn" type="button" data-quick="buy" data-about="${pick.heroId}">${icon('buy')}What to buy on ${hero(pick.heroId).name}</button>` : ''}</div>`;
 }
 
 const poster = (kind, { label, sign: name }) => html`<button class="btn poster" type="button" data-quick="${kind}">${icon(name, 26)}<span>${label}</span></button>`;
@@ -139,7 +154,8 @@ function mountTalk(section, signal, live) {
         render(log, html`${talk.length ? talk.map((turn, i) => turnView(turn, i === talk.length - 1)) : says('good', 'What do you need?')}
             ${asking ? says('plain', html`<span class="talk-wait"><i></i><i></i><i></i><span class="${talk.at(-1).images.length ? '' : 'sr-only'}">${talk.at(-1).images.length ? 'Reading your screenshot' : 'Thinking'}</span></span>`) : ''}`);
         posters.classList.toggle('is-small', talk.length > 0 || draft.images.length > 0);
-        posters.hidden = asking;
+        // While the coach waits for an answer, only the answers are there to press.
+        posters.hidden = asking || Boolean(talk.at(-1)?.answer?.choice);
         $('[data-notice]', section).textContent = notice;
         $('[data-new]', section).hidden = !talk.length || asking;
         if (live) {
@@ -156,6 +172,7 @@ function mountTalk(section, signal, live) {
     };
 
     on(section, 'click', '[data-quick]', (event, b) => quick(b.dataset.quick, Number(b.dataset.about) || null), { signal });
+    on(section, 'click', '[data-choice]', (event, b) => choose(b.dataset.kind, Number(b.dataset.choice)), { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });

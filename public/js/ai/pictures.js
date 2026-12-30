@@ -1,7 +1,7 @@
 /** What the coach shows instead of saying it: players, matchups like the feed in the game, items like cards in the shop, and orders with a sign. */
 import { avatar, heroIcon, html, icon, itemIcon, tierMark } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
-import { num, pct, plural, points } from '../lib/format.js';
+import { num, pct, plural, points, safeUrl } from '../lib/format.js';
 import { KIND_NAMES } from '../lib/kinds.js';
 import { TRAIT_NAMES, traitTier, weakest } from '../lib/style.js';
 
@@ -53,8 +53,23 @@ const itemCard = (heroId) => ({ id, edge }) => html`<li><a class="shop-card slot
 /** A hero to play, as a wanted poster, with the kinds that say why. */
 const wanted = ({ heroId, rate, kinds = [] }) => html`<li><a class="wanted" href="#/matchups/${heroId}">${heroIcon(heroId, 'lg')}<b>${hero(heroId).name}</b>${kinds.length ? html`<small>${kinds.map((kind) => KIND_NAMES[kind]).join(' · ')}</small>` : ''}<span class="chip">wins ${pct(rate)}</span></a></li>`;
 
+/** One hero alone: large, with their picture and what they are in a few words. */
+function spotlight({ heroId, rate, kinds = [] }) {
+    const { name, role, card } = hero(heroId);
+    return html`<a class="spotlight" href="#/matchups/${heroId}">${card ? html`<img src="${safeUrl(card)}" alt="" width="280" height="380" decoding="async">` : heroIcon(heroId, 'lg')}
+        <b>${name}</b>${kinds.length ? html`<span class="spotlight-kinds">${kinds.map((kind) => html`<span class="ticket">${KIND_NAMES[kind]}</span>`)}</span>` : ''}${role ? html`<small>${role}</small>` : ''}<span class="chip">wins ${pct(rate)}</span></a>`;
+}
+
+/** The signs that are called something else in the set of icons. */
+const DRAWN = { fight: 'swords', carry: 'farm', tank: 'defend', support: 'group', easy: 'star', hard: 'alert' };
+const drawn = (name, size) => icon(DRAWN[name] ?? name, size);
+
+/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. */
+export const choices = ({ text, options, kind = '' }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
+    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}</ul></div>`;
+
 /** What to do, each with its sign. */
-const order = ({ sign, text }) => html`<li><i>${icon(sign === 'fight' ? 'swords' : sign, 20)}</i><span>${text}</span></li>`;
+const order = ({ sign, text }) => html`<li><i>${drawn(sign, 20)}</i><span>${text}</span></li>`;
 
 const shelf = (title, content) => html`<section class="pic"><h3 class="pic-title">${title}</h3>${content}</section>`;
 
@@ -63,7 +78,7 @@ export function pictures({ steps, heroes, matchups, items, players, phases = [],
     const [first, rest] = players.length > OPEN + 1 ? [players.slice(0, OPEN), players.slice(OPEN)] : [players, []];
     const orders = steps.length ? html`<ul class="pic-steps">${steps.map(order)}</ul>` : '', alone = players.length === 1;
     return html`${alone ? '' : orders}
-        ${heroes.length ? html`<ul class="pic-wanted">${heroes.map(wanted)}</ul>` : ''}
+        ${heroes.length === 1 ? spotlight(heroes[0]) : heroes.length ? html`<ul class="pic-wanted">${heroes.map(wanted)}</ul>` : ''}
         ${matchups.length ? html`<ul class="pic-feed">${matchups.map(feedRow)}</ul>` : ''}
         ${items.length ? shelf('Buy', html`<ul class="pic-shop">${items.map(itemCard(heroId))}</ul>`) : ''}
         ${phases.map((phase) => shelf(phase.label, html`<ul class="pic-shop">${phase.items.map(itemCard(heroId))}</ul>`))}

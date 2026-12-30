@@ -8,6 +8,9 @@ const SUPPORTS = 1000;
 /** Of the heroes that are no supports, the share with the most souls; and of all heroes, the share that takes the most damage. */
 const CARRIES = 1 / 3, TANKS = 1 / 5;
 
+/** What it reads of the averages of all players. */
+export const KIND_METRICS = ['teammate_healing', 'teammate_barriering', 'net_worth_per_min', 'player_damage_taken_per_min'];
+
 const most = (rows, share, value) => new Set(rows.filter((row) => Number.isFinite(value(row))).sort((a, b) => value(b) - value(a)).slice(0, Math.round(rows.length * share)).map((row) => row.bucket));
 
 /**

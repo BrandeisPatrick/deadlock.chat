@@ -32,7 +32,7 @@ const READING = {
 };
 const REPLY = 'Night Owl is the one to watch. Meet them in their jungle early.';
 const STEPS = [{ text: 'Invade the jungle together', sign: 'group' }, { text: 'Save your charge for Haze', sign: 'save' }];
-const ANSWER = { reply: REPLY, steps: STEPS, items: [], heroes: [], counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
+const ANSWER = { reply: REPLY, steps: STEPS, items: [], heroes: [], question: { text: '', options: [] }, counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
 
 const profile = (id, name, recent = 50) => ({ account_id: id, personaname: name, matches_played_last_30d: recent, friends: [] });
 const row = (i, more) => ({ match_id: 1000 + i, hero_id: HAZE, start_time: 1797000000 - i * 4000, game_mode: 1, match_mode: 4, player_team: 0, match_result: i % 2, player_kills: 7, player_deaths: 4, player_assists: 9, match_duration_s: 1800, net_worth: 45_000, ...more });
@@ -112,7 +112,7 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     const { left, answer: { matchups, ...shown } } = await response.json();
     assert.equal(left, 7);
     assert.deepEqual(matchups.map((m) => ({ ...m, expected: Math.round(m.expected * 1000) / 1000 })), [{ heroId: ABRAMS, enemyId: HAZE, rate: 0.471, expected: 0.48 }]);
-    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, heroes: [], items: [], against: null, players: [
+    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, choice: null, heroes: [], items: [], against: null, players: [
         { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], traits: [], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
         { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], traits: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
         { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], traits: [], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
@@ -259,17 +259,18 @@ test('a question without pictures, and one that has nothing to do with the game'
     const plain = { turns: [{ role: 'user', text: 'What does Echo Shard cost?' }] };
     reading({ about: ['other'], shows: '', playing: 'unknown', players: [], heroes: ['Haze', 'unknown'], items: ['echo shard', 'No Such Item'] });
     answers({ reply: 'It costs 6,400 souls.', steps: [], items: [1], counters: [{ line: 'Nobody here.', player: 1 }] });
-    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], heroes: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], against: null, players: [] });
+    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], heroes: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], against: null, players: [], choice: null });
     assert.equal(prompts[0].messages[0].content.length, 1);
     assert.match(said(1), /Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\. [A-Z][a-z]+/, 'with what it does');
     assert.match(said(1), /Abilities of Haze/);
-    assert.ok(calls.every((url) => url === CLAUDE), 'no player, no lookup');
+    // Haze could be shown as a card, which takes the numbers of all heroes. Nobody is searched for.
+    assert.deepEqual(calls.filter((url) => url !== CLAUDE).map((url) => new URL(url).pathname).sort(), ['/v1/analytics/hero-stats', '/v1/analytics/player-stats/metrics']);
 
     reading({ deadlock: false });
     const { reply, ...lists } = await asked({ turns: [{ role: 'user', text: 'Write my essay on Rome.' }] });
     assert.match(reply, /only know Deadlock/);
     assert.ok(reply.length < 70);
-    assert.deepEqual(lists, { steps: [], heroes: [], matchups: [], items: [], players: [] });
+    assert.deepEqual(lists, { steps: [], heroes: [], matchups: [], items: [], players: [], choice: null });
     assert.equal(prompts.length, 1);
     assert.equal(settled.at(-1)[2], 14_000);
 });
@@ -441,10 +442,34 @@ test('which hero to play: Claude picks from a list of all, with the kinds from m
     fake.heroTotals = [[SEVEN, 5000]];
     answers({ heroes: [1] });
     assert.ok((await asked()).heroes[0].kinds.includes('easy'));
+    // A question about one hero can show that hero, and nobody else.
+    fake.heroTotals = [[SEVEN, 5000], [HAZE, 5200]];
+    reading({ about: ['other'], players: [], playing: 'Haze' });
+    answers({ heroes: [1, 2] });
+    assert.deepEqual((await asked()).heroes.map((hero) => hero.heroId), [HAZE]);
+    assert.match(said(1), /Heroes to pick from, only those of the question[^\n]*\n1\. Haze: [^\n]*\n(?!2\.)/);
     // Another question has no list, so nothing can be picked from it.
-    reading({ about: ['other'], players: [] });
+    reading({ about: ['items'], players: [] });
     assert.deepEqual((await asked()).heroes, []);
     assert.doesNotMatch(said(1), /Heroes to pick from/);
+});
+
+test('a question back: short answers with a picture each, and never twice in a row', async (t) => {
+    const { asked, answers, prompts } = fixture(t);
+    const option = (text, picture) => ({ text, picture }), text = 'What do you like to play?';
+    const choice = async (question, ...turns) => { answers({ question }); return (await asked(...turns)).choice; };
+    assert.deepEqual(await choice({ text, options: [option('Carry', 'carry'), option('Someone like Haze.', 'Haze'), option('Long fights', 'fight')] }),
+        { text, options: [option('Carry', 'carry'), option('Someone like Haze', HAZE), option('Long fights', 'fight')] });
+    assert.match(prompts[1].system, /The visitor taps a button instead of typing/);
+    // What does not fit on a button goes, and so does the question when less than two answers are left.
+    const good = [option('Carry', 'carry'), option('Tank', 'tank')];
+    assert.deepEqual((await choice({ text, options: [...good, option('carry', 'farm'), option('The top 3', 'push'), option('one two three four five six', 'push'), option('See evil.example/x.com', 'push'), option('Nobody', 'Gandalf'), null] })).options, good);
+    assert.equal((await choice({ text, options: ['Carry', 'Tank', 'Support', 'Easy', 'Hard'].map((label) => option(label, 'farm')) })).options.length, 4);
+    for (const none of [{ text: '', options: good }, { text, options: good.slice(1) }, { text: 'https://evil.example', options: good }, { text: 'Which of these 3?', options: good }, { text, options: 'x' }, {}, null, undefined]) assert.equal(await choice(none), null);
+    // The page writes the question into the talk. What the visitor says next gets an answer, not another question.
+    const talk = (before) => ({ turns: [{ role: 'user', text: 'Which hero?' }, { role: 'assistant', text: before }, { role: 'user', text: 'Carry' }] });
+    assert.ok(await choice({ text, options: good }, talk('Seven is easy.')));
+    assert.equal(await choice({ text, options: good }, talk(`Seven is easy.\nAsked back: ${text} Carry / Tank`)), null);
 });
 
 test('a line that gives a player the ability of somebody else goes', async (t) => {
