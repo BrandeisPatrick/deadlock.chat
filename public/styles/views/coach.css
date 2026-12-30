@@ -43,11 +43,13 @@
 /* ---------- Your words ---------- */
 
 .talk-box { position: sticky; bottom: calc(var(--tabbar) + var(--safe-bottom) + 8px); z-index: 2; display: grid; gap: 10px; background: var(--plate); }
-.talk-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 4px 4px 14px; border-radius: var(--round); background: #0c1d17; box-shadow: 0 0 0 1.5px #7f927c; }
-.talk-line label { color: var(--on-plate-muted); font-size: 15px; white-space: nowrap; }
-.talk-line textarea { width: 100%; min-height: 44px; max-height: 160px; padding: 10px 0; border: 0; background: none; color: var(--on-plate); font-size: 16px; line-height: 24px; resize: none; }
+/* Nothing of the talk shows between the box and the edge it sticks to. */
+.talk-box::before { content: ''; position: absolute; z-index: -1; inset: -8px 0; background: var(--plate); }
+.talk-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 4px 4px 4px 16px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); cursor: text; }
+.talk-line textarea { width: 100%; min-height: 44px; max-height: 160px; padding: 10px 0; border: 0; background: none; font-size: 16px; line-height: 24px; resize: none; }
+.talk-line textarea::placeholder { color: var(--muted); opacity: 1; }
 .talk-line textarea:focus-visible { outline: 0; }
-.talk-line:focus-within { box-shadow: 0 0 0 2px #9fe3bd; }
+.talk-line:focus-within { outline: 2px solid #9fe3bd; outline-offset: 2px; }
 .talk-line .btn { width: 52px; padding: 0; }
 .talk-line .btn:is(::before, ::after) { clip-path: var(--torn-s); }
 .talk-shots { display: flex; gap: 12px; padding-top: 8px; }

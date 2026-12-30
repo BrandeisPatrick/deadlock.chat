@@ -85,8 +85,8 @@ function mountTalk(section, signal, live) {
         <div class="posters" data-posters>${Object.entries(QUICK).map(([kind, one]) => poster(kind, one))}${live ? html`<label class="btn poster">${icon('picture', 26)}<span>Read a screenshot</span><input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple data-file></label>` : ''}</div>
         ${live ? html`<form class="talk-box" data-box>
             <div class="talk-shots" data-shots></div>
-            <div class="talk-line"><label for="talk-text">To (Coach):</label>
-                <textarea id="talk-text" rows="1" maxlength="${MAX_TEXT}" aria-label="Your question" enterkeyhint="send" data-text></textarea>
+            <div class="talk-line">
+                <textarea rows="1" maxlength="${MAX_TEXT}" aria-label="Your question" placeholder="Ask the coach" enterkeyhint="send" data-text></textarea>
                 <button class="btn btn-primary" type="submit" aria-label="Send" data-send>${icon('send', 22)}</button>
             </div>
         </form>` : ''}
