@@ -65,16 +65,16 @@ const DRAWN = { fight: 'swords', carry: 'farm', tank: 'defend', support: 'group'
 const drawn = (name, size) => icon(DRAWN[name] ?? name, size);
 
 /** What the coach can ask for that does not fit on a few buttons. */
-const PICKS = { hero: ['heroes', 'Choose a hero'], match: ['spark', 'Choose a match'] };
+const PICKS = { hero: ['heroes', 'Choose a hero'], player: ['search', 'Find a player'] };
 
-/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. With pick there is one button, which opens a list to choose from. */
+/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. With pick there is one more button, which opens a list to choose from. */
 export const choices = ({ text, options, kind = '', pick = null }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
-    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}${pick ? html`<li><button class="btn" type="button" data-pick="${pick}">${icon(PICKS[pick][0], 22)}<span>${PICKS[pick][1]}</span></button></li>` : ''}</ul></div>`;
+    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${option.player ? avatar(option.player.picture, option.player.name, 'sm') : typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}${pick ? html`<li><button class="btn" type="button" data-pick="${pick}" data-kind="${kind}">${icon(PICKS[pick][0], 22)}<span>${PICKS[pick][1]}</span></button></li>` : ''}</ul></div>`;
 
-/** A match to go through. The link opens its review. */
-const matchCard = (m) => html`<li><a class="pick-match" href="#/match/${m.matchId}?focus=${m.accountId}&review=1">${heroIcon(m.heroId)}
+/** A match for the coach to go through. */
+const matchCard = (m) => html`<li><button class="pick-match" type="button" data-match="${m.matchId}">${heroIcon(m.heroId)}
     <span class="grow stack-tight"><b class="truncate">${hero(m.heroId).name}</b><span class="muted small">${resultWord(m)} · ${timeAgo(m.at)}</span></span>
-    <span class="stack-tight pick-numbers"><b><span class="sr-only">Kills, deaths, assists: </span>${m.kills}/${m.deaths}/${m.assists}</b>${m.ready ? html`<span class="muted small">${icon('check', 14)}Ready</span>` : ''}</span>${icon('chevron', 16)}</a></li>`;
+    <span class="stack-tight pick-numbers"><b><span class="sr-only">Kills, deaths, assists: </span>${m.kills}/${m.deaths}/${m.assists}</b>${m.ready ? html`<span class="muted small">${icon('check', 14)}Ready</span>` : ''}</span>${icon('chevron', 16)}</button></li>`;
 
 /** What to do, each with its sign. */
 const order = ({ sign, text }) => html`<li><i>${drawn(sign, 20)}</i><span>${text}</span></li>`;
@@ -95,9 +95,9 @@ export function pictures({ steps, heroes, matchups, items, players, phases = [],
         ${rest.length ? html`<details class="pic-more"><summary>${plural(rest.length, 'more player')}${icon('chevron', 16)}</summary><ul class="pic-players">${rest.map(playerCard)}</ul></details>` : ''}`;
 }
 
-/** What the small numbers on the pictures mean, only for those that are there. */
-export function legend({ items, players, phases = [], against = null }) {
+/** What the small print under the pictures says, only for those that are there. */
+export function legend({ items, players, phases = [], matches = [], against = null }) {
     const rated = phases.length || items.some(({ edge }) => edge !== null);
-    return [!rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.traits?.length) ? 'The letters compare the last 50 matches with other players on the same heroes. S is the top tenth, D the bottom quarter. The weakest is orange.' : '',
+    return [matches.some((m) => !m.ready) ? 'You get three new reviews a day. Ready ones do not count.' : '', !rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.traits?.length) ? 'The letters compare the last 50 matches with other players on the same heroes. S is the top tenth, D the bottom quarter. The weakest is orange.' : '',
         players.some((p) => p.usualSouls && !p.traits?.length) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
 }

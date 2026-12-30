@@ -1,9 +1,7 @@
-/* Coach: the talk on its dark stage, the posters to press, the pictures of an answer, and the newest reviews. */
+/* Coach: the talk on its dark stage, the posters to press, and the pictures of an answer. */
 /* Plain stacks are columns, not grids: Safari lays grids inside grids out again and again, which made every key press here take a tenth of a second. */
-.view:has(> .coach-page), .coach-page, .talk, .stage { display: flex; flex-direction: column; }
-.coach-page { gap: var(--section); }
-@media (min-width: 1000px) { .coach-page { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; gap: 40px; } }
-.view:has(> .coach-page) { gap: 16px; }
+.view:has(> .talk), .talk, .stage { display: flex; flex-direction: column; }
+.view:has(> .talk) { gap: 16px; width: 100%; max-width: 860px; margin-inline: auto; }
 .talk { gap: 10px; }
 .stage { gap: 20px; padding: 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
 .talk-log { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
@@ -41,14 +39,12 @@
 .poster:nth-child(4) { --paper: #f0cf6a; rotate: 1.4deg; }
 .poster:nth-child(5) { --paper: #c3abea; rotate: -1deg; }
 .poster:nth-child(6) { --paper: #9cc4e8; rotate: .8deg; }
-/* The last of five has a row for itself. */
-@media (max-width: 859.98px) { .posters:not(.is-small) > :nth-child(5):last-child { grid-column: 1 / -1; flex-direction: row; min-height: 64px; rotate: -.5deg; } }
 .poster:focus-within { outline: 2px solid var(--on-plate); outline-offset: 2px; border-radius: var(--round-in); }
 /* Once the talk has begun they are only a row of answers to choose from. */
 .posters.is-small { display: flex; flex-wrap: wrap; gap: 8px; }
 .is-small .poster { flex-direction: row; gap: 8px; min-height: var(--tap); padding: 0 14px; font-size: 14px; }
 .is-small .poster .icon { width: 18px; height: 18px; }
-@media (max-width: 519.98px) { .posters.is-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .posters.is-small[hidden] { display: none; } .is-small .poster { padding: 0 8px; font-size: 13px; } .is-small .poster:nth-child(5):last-child { grid-column: 1 / -1; } }
+@media (max-width: 519.98px) { .posters.is-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .posters.is-small[hidden] { display: none; } .is-small .poster { padding: 0 8px; font-size: 13px; } }
 
 /* ---------- Your words ---------- */
 
@@ -80,6 +76,7 @@
 /* ---------- Pictures ---------- */
 
 .pics { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.pics:not(:has(*)) { display: none; }
 .pics > .btn { justify-self: start; color: var(--ink); }
 .pic-legend { color: var(--on-plate-muted); }
 .chip { padding: 3px 9px; background: #9fe3bd; color: #10291c; font: 800 14px/1.15 var(--font); font-variant-numeric: tabular-nums; clip-path: polygon(3px 0, 100% 1px, calc(100% - 3px) 100%, 0 calc(100% - 1px)); }
@@ -131,6 +128,7 @@
 .choice { display: grid; gap: 12px; }
 .choice p { font: 400 18px/1.2 var(--display); text-transform: uppercase; }
 .choice ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+@media (min-width: 640px) { .choice ul { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 .choice ul:has(> :only-child) { max-width: 280px; }
 .choice .btn { --paper: #fbf3df; justify-content: flex-start; gap: 10px; width: 100%; min-height: 58px; padding: 6px 14px 8px; color: var(--ink); font-size: 16px; line-height: 1.2; text-align: left; }
 .choice li:nth-child(odd) { rotate: -.8deg; }
@@ -139,9 +137,24 @@
 .choice .hero-icon { flex: none; }
 @media (hover: hover) { .choice .btn:hover { --paper: #f0cf6a; } }
 
+/* A review: the coach speaks on the stage, and what it is about lies below on paper. */
+.talk-review .cards { gap: 14px; }
+.talk-review [data-card=good], .talk-review [data-card=tip] { --tone: #9fe3bd; }
+.talk-review [data-card=missed] { --tone: #f0cf6a; }
+.talk-review [data-card=cost] { --tone: #f3a98a; }
+.talk-review .cards-line { margin: 0; background-image: linear-gradient(#7f927c, #7f927c); }
+.talk-review .cards-line i { border-color: var(--plate); background: var(--tone); }
+.talk-review .card { gap: 16px; padding: 0; }
+.talk-review .card-kind { color: var(--tone, var(--on-plate)); }
+.talk-review :is(.card-kind span, .card > .muted) { color: var(--on-plate-muted); }
+.talk-review :is(.usual, .card-fact) { padding: 14px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
+@media (max-width: 379.98px) { .talk-review .usual dd { grid-template-columns: 24px 46px minmax(0, 1fr) auto; } }
+.talk-review .cards-nav .btn { color: var(--ink); }
+.talk-review .cards-nav .btn-primary { color: var(--on-accent); }
+
 /* Matches to go through. */
 .pick-matches { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
-.pick-match { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); text-decoration: none; }
+.pick-match { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 12px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); text-align: left; }
 .pick-match > .icon { flex: none; color: var(--dim); }
 .pick-numbers { justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
 .pick-numbers .small { display: inline-flex; align-items: center; gap: 4px; }
@@ -188,5 +201,3 @@
 .pic-meters b { font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pic-counter { display: flex; align-items: center; gap: 8px; font-weight: 700; line-height: 1.25; }
 .pic-counter .icon { flex: none; color: var(--accent); }
-
-.coach-letters { display: flex; gap: 8px; }

@@ -1,20 +1,16 @@
 /** One site-funded coaching review per target. Finished reviews remain readable offline. */
 import { $, html, icon, loadStyles, render } from '../core/ui.js';
-import { store } from '../core/store.js';
 import { timeAgo } from '../lib/format.js';
 import { mountCards } from './cards.js';
-import { coachOrigin, readyReviews, siteReview } from './site.js';
+import { coachOrigin, keptReview, newReview, readyReviews } from './site.js';
 
 const TITLE = 'Go through my match';
 
 export async function mountAiPanel(container, { matchId, accountId, players, expanded, signal }) {
     const player = players.find((p) => accountId && p.accountId === accountId);
-    const slot = player?.slot ?? null;
-    const key = `ai:coach:v2:${matchId}:${slot}`;
-    const [, stored, ready] = await Promise.all([loadStyles('ai'), player && store.get(key), readyReviews(matchId)]);
+    const [, saved, ready] = await Promise.all([loadStyles('ai'), player && keptReview(matchId, player), readyReviews(matchId)]);
     if (signal.aborted) return;
     const live = Boolean(coachOrigin()) && window.self === window.top;
-    const saved = stored?.data?.review ? stored : ready.get(player?.accountId);
     const availability = saved ? 'Saved review' : live ? 'Free' : ready.size ? 'Choose a hero' : 'Not enabled';
     render(container, html`<details class="ai" ${expanded ? html`open` : ''}>
         <summary>${icon('spark', 18)}<strong>AI review</strong><span data-state>${availability}</span>${icon('chevron', 16)}</summary>
@@ -67,15 +63,14 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
         signal.addEventListener('abort', stop, { once: true });
         const timer = setTimeout(stop, 75000);
         try {
-            const review = await siteReview({ matchId, slot, signal: controller.signal });
-            const record = await store.set(key, { review });
+            const record = await newReview(matchId, player, controller.signal);
             if (!signal.aborted) display(record);
         } catch (error) {
             if (signal.aborted) return;
             status.textContent = 'Unavailable';
             button.textContent = TITLE;
             button.disabled = false;
-            notice.textContent = controller.signal.aborted ? 'The review timed out. Please try again later.' : error.message;
+            notice.textContent = error.message;
         } finally {
             clearTimeout(timer);
             signal.removeEventListener('abort', stop);

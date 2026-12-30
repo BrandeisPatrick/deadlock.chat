@@ -1,4 +1,6 @@
 /** The static site can request one server-built review. There is no credential or prompt in this module. */
+import { store } from '../core/store.js';
+
 export function coachOrigin() {
     const origin = document.querySelector('meta[name="coach-origin"]')?.content ?? '';
     // Only a build-time Workers origin is supported. No query, fragment, path or userinfo.
@@ -25,9 +27,18 @@ export async function readyMatches(accountId) {
     return new Set((await readyRows()).filter((row) => row.account === accountId).map((row) => row.match));
 }
 
-/** The newest ready review of each player, by account id. */
-export async function newestReady() {
-    return new Map((await readyRows()).toSorted((a, b) => a.match - b.match).map((row) => [row.account, row]));
+const reviewKey = (matchId, player) => `ai:coach:v2:${matchId}:${player}`;
+
+/** The review of one player that is there already: kept on this device, or written ahead of time. { at, data: { review } } or undefined. */
+export async function keptReview(matchId, { accountId, slot }) {
+    // Older reviews were kept by the slot of the player.
+    const own = await store.get(reviewKey(matchId, accountId)) ?? (slot && await store.get(reviewKey(matchId, slot)));
+    return own?.data?.review ? own : (await readyReviews(matchId)).get(accountId);
+}
+
+/** Has the coach go through a match, and keeps the review on this device. */
+export async function newReview(matchId, { accountId, slot }, signal) {
+    return store.set(reviewKey(matchId, accountId), { review: await siteReview({ matchId, slot, signal }) });
 }
 
 const failures = {
@@ -38,7 +49,7 @@ const failures = {
     busy: 'The coach needs a minute between reviews.',
     not_found: 'The coach could not find this match or player.',
     too_large: 'This match is too large for a review.',
-    unavailable: 'Coaching is temporarily unavailable. You can still explore the match below.'
+    unavailable: 'The coach is not available right now. Try again later.'
 };
 
 const isText = (value, longest) => typeof value === 'string' && value.length > 0 && value.length <= longest;
@@ -55,7 +66,7 @@ export function isReview(r) {
 }
 
 /** Send only the match number and selected slot to the site. No retries, redirects or shared caches. */
-export async function siteReview({ matchId, slot, signal }) {
+async function siteReview({ matchId, slot, signal }) {
     const origin = coachOrigin();
     if (!origin || !Number.isSafeInteger(matchId) || matchId <= 0 ||
         !Number.isInteger(slot) || slot < 1 || slot > 12) throw new Error(failures.unavailable);
@@ -67,7 +78,7 @@ export async function siteReview({ matchId, slot, signal }) {
             credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error'
         });
     } catch {
-        throw new Error('The coach could not connect. Your match stats are still here.');
+        throw new Error(signal?.aborted ? 'The review took too long. Try again later.' : 'The coach could not connect. Check your connection and try again.');
     }
     const body = await response.json().catch(() => null);
     if (!response.ok || !isReview(body?.review)) {

@@ -22,6 +22,12 @@ const ANSWER = {
     ]
 };
 
+const REVIEW = {
+    verdict: 'A calm win.', won: true, durationS: 1800, kda: '5/4/3', notes: [], grades: [{ key: 'kda', label: 'KDA', tier: 'S', value: '6.0', usual: '3.1', share: 90 }],
+    moments: [{ kind: 'good', at: 600, title: 'Three in a row <img src=x>', big: '3 kills', detail: 'Between 9:10 and 10:00.', heroes: [13], item: null, line: 'Do that again.' }],
+    tip: { line: 'One more thing.', ability: null, goal: 'Buy earlier.' }
+};
+
 async function open(name) {
     const browser = await (name === 'wide' ? chromium : webkit).launch();
     const page = await (await browser.newContext(sizes[name])).newPage();
@@ -34,7 +40,7 @@ async function open(name) {
     return { browser, page, errors, shot, wideEnough };
 }
 
-/** The three common questions, answered with pictures from public data, also when no coach is set up. */
+/** The common questions, answered with pictures from public data, also when no coach is set up. */
 async function quick(name) {
     const { browser, page, errors, shot, wideEnough } = await open(name);
     const outside = [];
@@ -46,7 +52,8 @@ async function quick(name) {
     await page.goto(base + '#/coach');
     const poster = (label) => page.getByRole('button', { name: label });
     await poster('Beat a hero').waitFor();
-    assert.equal(await page.locator('.poster').count(), 5);
+    // Reviews need the coach.
+    assert.deepEqual((await page.locator('.poster').allInnerTexts()).map((t) => t.toLowerCase()), ['pick a hero', 'beat a hero', 'what to buy', 'scout a player']);
     assert.equal(await page.locator('[data-box], [data-file]').count(), 0);
     assert.doesNotMatch(await page.locator('[data-talk]').innerText(), /Anthropic/);
     const answered = async (words) => { await page.getByText(words).waitFor(); await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 }); };
@@ -69,12 +76,17 @@ async function quick(name) {
     await short(); await shot('buy', true); await wideEnough('buy');
 
     await poster('Scout a player').click();
+    await page.locator('.choice').waitFor();
+    assert.equal(await page.locator('.choice button').count(), 6, 'the saved players, and one button to find another');
+    await page.getByRole('button', { name: 'Find a player' }).click();
     await page.locator('dialog [data-player]').first().waitFor();
-    await page.locator('dialog [data-player]').first().click();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.locator('.choice button').first().click();
     await page.locator('.pic-player').waitFor({ timeout: 30000 });
     assert.equal(await page.locator('.pic-traits li').count(), 6);
     await page.getByRole('button', { name: /^Beat (?!a hero)/ }).click();
-    await page.locator('.talk-you').nth(3).waitFor();
+    await page.locator('.talk-you').nth(4).waitFor();
     await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 });
     assert.equal(await page.locator('.feed').count(), 8);
     await short(); await wideEnough('scout');
@@ -83,7 +95,7 @@ async function quick(name) {
     await poster('Beat a hero').click();
     await page.keyboard.press('Escape');
     await page.locator('dialog[open]').waitFor({ state: 'detached' });
-    assert.equal(await page.locator('.talk-you').count(), 4);
+    assert.equal(await page.locator('.talk-you').count(), 5);
 
     // Which hero to play depends on what somebody likes, so the coach asks back. Only the answers can be pressed then.
     await poster('Pick a hero').click();
@@ -99,20 +111,6 @@ async function quick(name) {
     assert(kinds.length > 1 && kinds.every((kind) => /Support/.test(kind)), kinds.join());
     assert(await page.getByRole('button', { name: /^What to buy on / }).isVisible());
     await short(); await shot('kinds', true); await wideEnough('kinds');
-
-    // A match to go through: whose, then which. It opens the review, and the talk is still there on the way back.
-    await poster('Review a match').click();
-    await page.locator('dialog [data-player]').first().click();
-    await page.locator('.pick-match').first().waitFor({ timeout: 30000 });
-    assert.equal(await page.locator('.pick-match').count(), 6);
-    await short(); await shot('matches', true); await wideEnough('matches');
-    const link = await page.locator('.pick-match').first().getAttribute('href');
-    assert.match(link, /^#\/match\/\d+\?focus=\d+&review=1$/);
-    await page.locator('.pick-match').first().click();
-    await page.locator('.ai[open]').waitFor({ timeout: 40000 });
-    await page.goBack();
-    await page.locator('.pick-match').first().waitFor();
-    assert.equal(await page.locator('.pick-match').count(), 6);
     assert.deepEqual([errors, outside], [[], []]);
     console.log(`ok   quick questions ${name}`);
     await browser.close();
@@ -279,14 +277,54 @@ async function run(name) {
     assert.equal(asked.length, before + 1);
     assert.deepEqual(asked.at(-1).body.turns.slice(-2).map((t) => t.text.split('\n').at(-1)), ['Asked back: Which hero do you play?', 'Infernus']);
 
-    // Which match: the same list as behind the poster.
+    // A match to go through. The coach asks whose, then which, and all of it stays in the talk.
     reply.body.answer = { ...reply.body.answer, reply: 'Gladly.', choice: { text: 'Which match?', options: [], pick: 'match' } };
     await box.fill('Look at my last match');
     await box.press('Enter');
-    await page.getByRole('button', { name: 'Choose a match' }).click();
-    await page.getByRole('dialog', { name: 'Whose match?' }).waitFor();
-    await page.keyboard.press('Escape');
-    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    await page.getByRole('group', { name: 'Whose match?' }).waitFor();
+    await page.locator('.choice button').first().click();
+    await page.locator('.pick-match').first().waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('.pick-match').count(), 6);
+    await shot('matches', true); await wideEnough('matches');
+    const said = await page.locator('.talk-you').count();
+    await box.fill('Half a word');
+    // A failure says why, and the list is still there.
+    reply = { status: 429, body: { error: 'daily' } };
+    await page.locator('.pick-match').first().click();
+    await page.getByText('That was your last review for today').waitFor({ timeout: 40000 });
+    assert.equal(await page.locator('.talk-you').count(), said);
+    assert.equal(await box.inputValue(), 'Half a word');
+    reply = { status: 200, body: { review: REVIEW } };
+    hold = 600;
+    await page.locator('.pick-match').first().click();
+    await page.getByText('Going through the match').waitFor();
+    await page.locator('.talk-review').waitFor({ timeout: 40000 });
+    hold = 0;
+    assert.equal(asked.at(-1).url, 'https://coach.test.workers.dev/review');
+    assert.deepEqual(Object.keys(asked.at(-1).body), ['matchId', 'slot']);
+    assert.match(await page.locator('.card.is-on').innerText(), /You won[^]*A calm win\./i);
+    assert.equal(await page.locator('.talk-review b img, .card img[src=x]').count(), 0);
+    await shot('review', true); await wideEnough('review');
+    await page.locator('.talk-review').getByRole('button', { name: 'Next' }).click();
+    assert.match(await page.locator('.card.is-on').innerText(), /Three in a row/);
+    await wideEnough('review card');
+    assert.match(page.url(), /#\/coach$/);
+    // The card stays open after a reload. The same match is there at once the second time.
+    await page.reload();
+    await page.locator('.talk-review').waitFor();
+    assert.equal(await page.locator('.talk-review [role=status]').innerText(), '2 of 3');
+    const reviews = asked.length;
+    await page.locator('.pick-match', { hasText: 'Ready' }).first().click();
+    await page.locator('.talk-review').nth(1).waitFor();
+    assert.equal(asked.length, reviews);
+    // A question after that knows the review.
+    reply = { status: 200, body: { answer: ANSWER, left: 5 } };
+    await box.fill('What went wrong?');
+    await box.press('Enter');
+    await page.locator('.pic-more').last().waitFor();
+    await page.locator('.talk-wait').waitFor({ state: 'detached' });
+    assert.match(asked.at(-1).body.turns.at(-2).text, /^A calm win\.\nReview of a match on [^]*10:00 Three in a row [^\n]*: 3 kills\./);
+    assert.equal(await page.locator('.talk-review [role=status]').first().innerText(), '2 of 3');
 
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };

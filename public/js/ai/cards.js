@@ -52,30 +52,39 @@ function ending(tip, heroId) {
     </article>`;
 }
 
-export function mountCards(container, review, { heroId, signal }) {
+export function cardsView(review, heroId) {
     const cards = [opening(review), ...review.moments.map((m) => moment(m, review.durationS)), ending(review.tip, heroId)];
     const place = (at) => Math.min(98, Math.max(2, (at / review.durationS) * 100));
-    render(container, html`<section class="cards" aria-label="Match review">
+    return html`<section class="cards" aria-label="Match review">
         <div class="cards-line" aria-hidden="true">${review.moments.map((m) => html`<i data-card="${m.kind}" style="left:${place(m.at).toFixed(1)}%"></i>`)}</div>
         <div class="cards-stack">${cards}</div>
         <div class="cards-nav"><button type="button" class="btn" data-step="-1">Back</button><span role="status"></span><button type="button" class="btn btn-primary" data-step="1">Next</button></div>
-    </section>`);
-    const all = $$('.card', container), dots = $$('.cards-line i', container);
+    </section>`;
+}
+
+/** Turns to one card. Past the last one it starts over. Returns the card it is on. */
+export function showCard(container, to) {
+    const all = $$('.card', container), at = (to + all.length) % all.length;
+    all.forEach((card, i) => { card.inert = i !== at; card.classList.toggle('is-on', i === at); });
+    $$('.cards-line i', container).forEach((dot, i) => dot.classList.toggle('is-on', i === at - 1));
     const [back, next] = $$('[data-step]', container);
-    let at = 0;
-    function show(to) {
-        at = to;
-        all.forEach((card, i) => { card.inert = i !== at; card.classList.toggle('is-on', i === at); });
-        dots.forEach((dot, i) => dot.classList.toggle('is-on', i === at - 1));
-        back.style.visibility = at ? '' : 'hidden';
-        next.textContent = at === all.length - 1 ? 'Start over' : 'Next';
-        $('[role=status]', container).textContent = `${at + 1} of ${all.length}`;
-    }
-    on(container, 'click', '[data-step]', (event, button) => {
-        show((at + Number(button.dataset.step) + all.length) % all.length);
-        // The next card is read from its top, also when the last one was longer than the screen.
-        const box = $('.cards', container);
-        if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
-    }, { signal });
-    show(0);
+    back.style.visibility = at ? '' : 'hidden';
+    next.textContent = at === all.length - 1 ? 'Start over' : 'Next';
+    $('[role=status]', container).textContent = `${at + 1} of ${all.length}`;
+    return at;
+}
+
+/** After a press on Back or Next. */
+export function stepCard(container, button) {
+    const at = showCard(container, $$('.card', container).findIndex((card) => card.classList.contains('is-on')) + Number(button.dataset.step));
+    // The next card is read from its top, also when the last one was longer than the screen.
+    const box = $('.cards', container);
+    if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+    return at;
+}
+
+export function mountCards(container, review, { heroId, signal }) {
+    render(container, cardsView(review, heroId));
+    on(container, 'click', '[data-step]', (event, button) => stepCard(container, button), { signal });
+    showCard(container, 0);
 }

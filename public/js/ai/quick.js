@@ -1,7 +1,7 @@
-/** The common questions, answered from public match data alone: no AI, no waiting, no cost. Same shape as an answer of the coach. */
+/** The common questions, answered from public match data alone: no AI, no waiting, no cost. Same shape as an answer of the coach. Only a new review of a match is written by Claude. */
 import { $, $$, avatar, debounce, html, on, openSheet, pickHero, rankTag, render } from '../core/ui.js';
 import { hero, heroList, item } from '../core/assets.js';
-import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, getPlayerMetrics, getRanks, searchPlayers } from '../core/deadlock.js';
+import { getCounters, getHeroStats, getHistory, getItemStats, getMatch, getPlayerAverages, getPlayerMetrics, getRanks, searchPlayers } from '../core/deadlock.js';
 import { savedPlayers } from '../core/players.js';
 import { activity, shownName } from '../core/search.js';
 import { heroKinds, KIND_NAMES } from '../lib/kinds.js';
@@ -10,14 +10,18 @@ import { heroAverages, strongest, STYLE, styleNumbers, styleOf, traitSpan, trait
 import { isStandard } from '../lib/tiers.js';
 import { itemLifts } from '../matchups/insight.js';
 import { itemNumbers, typicalOrder } from '../stats/item-numbers.js';
-import { readyMatches } from './site.js';
+import { keptReview, newReview } from './site.js';
 
 const PICKS = 4;
 const EACH_PHASE = 3;
 const MATCHES = 6;
+/** Saved players on buttons. The rest is found by name. */
+const SAVED = 6;
 /** Matches of one hero against another from which chance moves the win rate by less than a point. */
 const ENOUGH = 10_000;
 const inShop = (id) => (item(id)?.shopable ? item(id) : undefined);
+/** Nothing is chosen yet: the coach asks back. */
+export const ANY = 'any';
 const answer = (parts) => ({ reply: '', steps: [], heroes: [], matchups: [], items: [], players: [], ...parts });
 
 /** Who wins against a hero, and which items do. By what really happens, not by what the matchup adds: a weak hero that loses less than expected still loses. */
@@ -93,6 +97,16 @@ function expected({ mains: [most], all }) {
     return share >= STYLE.main ? `Nearly always on ${name}. Get ready for that.` : share >= 0.3 ? `Most often on ${name}. Get ready for that.` : `Plays many heroes, ${name} the most.`;
 }
 
+/** What a question about a player asks first. */
+const WHO = { scout: 'Who are you looking at?', review: 'Whose match?' };
+
+/** Which player: the saved ones on buttons, all others by name. */
+export const whose = (kind) => ({
+    text: WHO[kind], kind, pick: 'player',
+    options: savedPlayers().slice(0, SAVED).map(({ accountId, label, avatar: picture }) => ({ text: shownName(label, accountId).slice(0, 40), player: { accountId, name: shownName(label, accountId), picture: picture ?? '' } }))
+});
+const askWho = (kind, find) => async (player, signal) => (player === ANY ? answer({ reply: WHO[kind], choice: whose(kind) }) : find(player, signal));
+
 /** How a player plays, from their public matches. */
 async function scout({ accountId, name, picture }, signal) {
     // The averages only add to the answer, so it does not wait long for them.
@@ -110,21 +124,33 @@ async function scout({ accountId, name, picture }, signal) {
     });
 }
 
-/** The newest regular matches of a player. Each opens its review; a ready one is there at once. */
-async function review({ accountId, name }, signal) {
-    const [history, ready] = await Promise.all([getHistory(accountId, { signal }), readyMatches(accountId)]);
-    const matches = history.data.filter(isStandard).slice(0, MATCHES).map((m) => ({
-        matchId: m.matchId, accountId, heroId: m.heroId, win: m.win, notScored: m.notScored, kills: m.kills, deaths: m.deaths, assists: m.assists, at: m.startMs, ready: ready.has(m.matchId)
-    }));
+/** The newest regular matches of a player, to choose one from. */
+async function newest({ accountId, name }, signal) {
+    const { data } = await getHistory(accountId, { signal });
+    const matches = await Promise.all(data.filter(isStandard).slice(0, MATCHES).map(async (m) => ({
+        matchId: m.matchId, accountId, heroId: m.heroId, win: m.win, notScored: m.notScored, kills: m.kills, deaths: m.deaths, assists: m.assists, at: m.startMs, ready: Boolean(await keptReview(m.matchId, { accountId }))
+    })));
     return answer({ matches, reply: matches.length ? 'Which match do we go through?' : `No regular matches of ${name} to look at.` });
 }
 
+/** The review of a match from that list: the one that is there, or a new one. Fails with a message for the reader. */
+export async function reviewOf({ matchId, accountId, heroId }, signal) {
+    let record = await keptReview(matchId, { accountId });
+    if (!record) {
+        const match = await getMatch(matchId, { signal }).catch(() => null), player = match?.data.players.find((p) => p.accountId === accountId);
+        if (!player) throw new Error('This match did not load. Try again, or choose another one.');
+        record = await keptReview(matchId, player) ?? await newReview(matchId, player, signal);
+    }
+    const { review } = record.data;
+    return answer({ reply: review.verdict, review: { ...review, matchId, accountId, heroId } });
+}
+
 /** A sheet to choose a player in: saved ones first, or by Steam name. Resolves with { accountId, name, picture } or null. */
-function pickPlayer(title = 'Who are you looking at?') {
+export function pickPlayer(kind) {
     return new Promise((resolve) => {
         let chosen = null, rows = [], turn = 0;
         const search = new AbortController();
-        const { body, close } = openSheet(title, html`<label class="field"><span class="sr-only">Steam name</span><input type="search" class="input" placeholder="Steam name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-filter></label><div data-found aria-live="polite"></div>`,
+        const { body, close } = openSheet(WHO[kind], html`<label class="field"><span class="sr-only">Steam name</span><input type="search" class="input" placeholder="Steam name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-filter></label><div data-found aria-live="polite"></div>`,
             { onClose: () => { search.abort(); resolve(chosen); } });
         const found = $('[data-found]', body), input = $('[data-filter]', body);
         const list = (next, none) => {
@@ -161,11 +187,11 @@ function pickPlayer(title = 'Who are you looking at?') {
     });
 }
 
-/** Each: what it is called, its sign, what has to be chosen first, the question as you would say it, and where the answer comes from. */
+/** Each: what it is called, its sign, what is chosen from a sheet first, the question as you would say it, and where the answer comes from. Without a sheet the coach asks back. live: only where the coach is there. */
 export const QUICK = {
-    play: { label: 'Pick a hero', sign: 'heroes', choose: async () => 'any', ask: (kind) => KIND_NAMES[kind] ?? 'Which hero should I play?', find: play },
+    play: { label: 'Pick a hero', sign: 'heroes', ask: (kind) => KIND_NAMES[kind] ?? 'Which hero should I play?', find: play },
     beat: { label: 'Beat a hero', sign: 'aim', choose: () => pickHero({ title: 'Who do you have to beat?' }), ask: (id) => `How do I beat ${hero(id).name}?`, find: beat },
     buy: { label: 'What to buy', sign: 'buy', choose: () => pickHero({ title: 'Which hero do you play?' }), ask: (id) => `What do I buy on ${hero(id).name}?`, find: buy },
-    scout: { label: 'Scout a player', sign: 'search', choose: () => pickPlayer(), ask: (p) => `How does ${p.name} play?`, find: scout },
-    review: { label: 'Review a match', sign: 'spark', choose: () => pickPlayer('Whose match?'), ask: (p) => `Review a match of ${p.name}.`, find: review }
+    scout: { label: 'Scout a player', sign: 'search', ask: (p) => p.name ?? 'How does somebody play?', find: askWho('scout', scout) },
+    review: { label: 'Review a match', sign: 'spark', live: true, ask: (p) => p.name ?? 'Go through a match with me.', find: askWho('review', newest) }
 };

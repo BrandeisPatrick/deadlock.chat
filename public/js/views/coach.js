@@ -1,14 +1,13 @@
 /** Coach: a talk like the ones in the game. The common questions are answered with pictures from public data, everything else by the coach. */
-import { $, avatar, html, icon, loadStyles, on, pickHero, render, resultWord, sign, tierMark } from '../core/ui.js';
+import { $, $$, html, icon, loadStyles, on, pickHero, render, sign } from '../core/ui.js';
 import { hero } from '../core/assets.js';
 import { refreshProfiles, savedPlayers } from '../core/players.js';
-import { shownName } from '../core/search.js';
 import { plural } from '../lib/format.js';
 import { askCoach, isAnswer, MAX_IMAGES, MAX_TEXT, readImage } from '../ai/ask.js';
-import { says } from '../ai/cards.js';
+import { cardsView, says, showCard, stepCard } from '../ai/cards.js';
 import { choices, legend, pictures } from '../ai/pictures.js';
-import { QUICK } from '../ai/quick.js';
-import { coachOrigin, newestReady } from '../ai/site.js';
+import { ANY, pickPlayer, QUICK, reviewOf, whose } from '../ai/quick.js';
+import { coachOrigin } from '../ai/site.js';
 
 export const title = 'Coach';
 
@@ -18,13 +17,14 @@ const FEW_LEFT = 3;
 const BARS = 180;
 
 /*
- * The talk outlives the screen, so a look at a player's page does not end it. A turn is { text, images } or { answer }.
+ * The talk outlives the screen, so a look at a player's page does not end it. A turn is { text, images } or { answer }. wait: what the coach does in the meantime. at: the card of a review that is open.
  * It also outlives a reload, because a phone drops a page that waits behind the game. It stays in this tab, without the pictures.
  */
 const TALK_KEY = 'deadlock_talk';
 let talk = readTalk();
-// A question that the reload cut off goes back into the box.
-let draft = { text: talk.length && !talk.at(-1).answer ? talk.pop().text : '', images: [] };
+// A question that the reload cut off goes back into the box. A match is chosen from its list again.
+const cut = talk.length && !talk.at(-1).answer ? talk.pop() : null;
+let draft = { text: cut && !cut.wait ? cut.text : '', images: [] };
 let asking = false;
 let notice = '';
 let redraw = () => {};
@@ -38,7 +38,7 @@ function readTalk() {
 }
 
 function keepTalk() {
-    try { sessionStorage.setItem(TALK_KEY, JSON.stringify(talk.map((turn) => (turn.answer ? turn : { text: turn.text, images: [] })))); } catch { /* storage full or blocked: a reload ends the talk */ }
+    try { sessionStorage.setItem(TALK_KEY, JSON.stringify(talk.map((turn) => (turn.answer ? turn : { ...turn, images: [] })))); } catch { /* storage full or blocked: a reload ends the talk */ }
 }
 
 /** The question goes up, and the answer below it. find() resolves with an answer; when it fails, back(error) says what to do. */
@@ -84,24 +84,40 @@ function put(question) {
     }).finally(() => clearTimeout(timer));
 }
 
+/** What an answer asks back, or null. To look at a match, the coach first has to know whose. */
+const asksBack = (answer) => (answer?.choice?.pick === 'match' ? whose('review') : answer?.choice ?? null);
+
 /** An answer that was tapped goes on where the question came from: a common one, or the coach. */
 function choose(kind, i) {
-    const option = talk.at(-1)?.answer?.choice?.options[i];
+    const option = asksBack(talk.at(-1)?.answer)?.options[i];
     if (!option || asking) return;
-    if (Object.hasOwn(QUICK, kind)) quick(kind, option.picture); else put({ text: option.text, images: [] });
+    if (Object.hasOwn(QUICK, kind)) quick(kind, option.player ?? option.picture); else put({ text: option.text, images: [] });
 }
 
-/** The coach wants to know which hero, or which match. */
-async function pick(what) {
-    if (what === 'match') return quick('review');
-    const id = await pickHero({ title: talk.at(-1)?.answer?.choice?.text ?? 'Choose a hero' });
+/** An answer that is chosen from a list: a hero, or a player by name. */
+async function pick(what, kind) {
+    const { answer } = talk.at(-1);
+    const chosen = await (what === 'player' ? pickPlayer(kind) : pickHero({ title: answer.choice.text }));
     // The talk can have gone on while the list was open.
-    if (id && !asking && talk.at(-1)?.answer?.choice?.pick === 'hero') put({ text: hero(id).name, images: [] });
+    if (!chosen || asking || talk.at(-1)?.answer !== answer) return;
+    if (what === 'player') quick(kind, chosen); else put({ text: hero(chosen).name, images: [] });
+}
+
+/** The coach goes through a match of a list. */
+function review(matchId) {
+    const match = talk.flatMap((turn) => turn.answer?.matches ?? []).find((m) => m.matchId === matchId);
+    if (!match || asking) return;
+    const text = `${hero(match.heroId).name}, ${match.notScored ? 'not scored' : match.win ? 'win' : 'loss'}, ${match.kills}/${match.deaths}/${match.assists}`;
+    answerWith({ text, images: [], wait: match.ready ? '' : 'Going through the match' }, async () => {
+        const answer = await reviewOf(match, AbortSignal.timeout(TIME_LIMIT_MS));
+        match.ready = true;
+        return answer;
+    }, (error) => { notice = error.message; });
 }
 
 async function quick(kind, chosen = null) {
     const { choose, ask, find } = QUICK[kind];
-    const about = chosen ?? await choose();
+    const about = chosen ?? (choose ? await choose() : ANY);
     if (!about || asking) return;
     answerWith({ text: ask(about), images: [] }, () => find(about, AbortSignal.timeout(TIME_LIMIT_MS)), () => { notice = 'The numbers did not load. Try again.'; });
 }
@@ -118,9 +134,11 @@ async function attach(files) {
     redraw();
 }
 
-function turnView(turn, last) {
+/** last: the newest turn. i: its place in the talk. */
+function turnView(turn, i, last) {
     if (!turn.answer) return html`<div class="talk-you"><div class="says-line"><b>You</b>${turn.images.length ? html`<div class="talk-pics">${turn.images.map((url) => html`<img src="${url}" alt="Your screenshot">`)}</div>` : ''}${turn.text || !turn.images.length ? html`<p>${turn.text || 'A screenshot'}</p>` : ''}</div><span class="talk-head">${sign('home')}</span></div>`;
-    const { reply, next, choice, heroes: [pick] } = turn.answer, small = legend(turn.answer);
+    const { reply, next, review: gone, heroes: [pick] } = turn.answer, choice = asksBack(turn.answer), small = legend(turn.answer);
+    if (gone) return html`<div class="talk-review" data-turn="${i}">${cardsView(gone, gone.heroId)}</div>${last ? html`<div class="pics"><a class="btn" href="#/match/${gone.matchId}?focus=${gone.accountId}">Match details</a></div>` : ''}`;
     // One thing to press at a time: the answers to a question, or what to ask next.
     const more = last && !choice;
     return html`${says('good', reply)}<div class="pics">${pictures(turn.answer)}${small ? html`<p class="small pic-legend">${small}</p>` : ''}
@@ -134,7 +152,7 @@ const poster = (kind, { label, sign: name }) => html`<button class="btn poster" 
 function mountTalk(section, signal, live) {
     const status = html`<p class="small talk-notice" role="status" data-notice></p>`;
     render(section, html`<div class="stage"><div class="talk-log" data-log role="log" aria-label="Talk with the coach"></div>
-        <div class="posters" data-posters>${Object.entries(QUICK).map(([kind, one]) => poster(kind, one))}${live ? html`<label class="btn poster">${icon('picture', 26)}<span>Read a screenshot</span><input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple data-file></label>` : ''}</div>
+        <div class="posters" data-posters>${Object.entries(QUICK).filter(([, one]) => live || !one.live).map(([kind, one]) => poster(kind, one))}${live ? html`<label class="btn poster">${icon('picture', 26)}<span>Read a screenshot</span><input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple data-file></label>` : ''}</div>
         ${live ? html`<form class="talk-box" data-box>${status}
             <div class="talk-shots" data-shots></div>
             <div class="talk-line">
@@ -142,7 +160,7 @@ function mountTalk(section, signal, live) {
                 <button class="btn btn-primary" type="submit" aria-label="Send" data-send>${icon('send', 22)}</button>
             </div>
         </form>` : status}</div>
-        <div class="talk-foot"><p class="muted small">${live ? 'Your words and screenshots go to Anthropic, names in them to the Deadlock API. This site keeps neither. The coach can be wrong.' : 'From public matches of the last 30 days.'}</p>
+        <div class="talk-foot"><p class="muted small">${live ? 'Your words, screenshots and match stats go to Anthropic, names in screenshots to the Deadlock API. This site keeps none of it. The coach can be wrong.' : 'From public matches of the last 30 days.'}</p>
             <button class="btn btn-quiet" type="button" data-new>New talk</button></div>`);
     const [stage, log, posters, box, shots, text, button] = ['.stage', '[data-log]', '[data-posters]', '[data-box]', '[data-shots]', '[data-text]', '[data-send]'].map((s) => $(s, section));
     // The box grows with the words. A browser that cannot do that by itself is only made to measure when the height can have changed.
@@ -159,11 +177,13 @@ function mountTalk(section, signal, live) {
     redraw = (show = '') => {
         if (signal.aborted) return;
         stage.classList.toggle('has-talk', talk.length > 0);
-        render(log, html`${talk.length ? talk.map((turn, i) => turnView(turn, i === talk.length - 1)) : says('good', 'What do you need?')}
-            ${asking ? says('plain', html`<span class="talk-wait"><i></i><i></i><i></i><span class="${talk.at(-1).images.length ? '' : 'sr-only'}">${talk.at(-1).images.length ? 'Reading your screenshot' : 'Thinking'}</span></span>`) : ''}`);
+        const waiting = asking ? talk.at(-1).wait || (talk.at(-1).images.length ? 'Reading your screenshot' : '') : '';
+        render(log, html`${talk.length ? talk.map((turn, i) => turnView(turn, i, i === talk.length - 1)) : says('good', 'What do you need?')}
+            ${asking ? says('plain', html`<span class="talk-wait"><i></i><i></i><i></i><span class="${waiting ? '' : 'sr-only'}">${waiting || 'Thinking'}</span></span>`) : ''}`);
+        $$('.talk-review', log).forEach((box) => showCard(box, talk[box.dataset.turn].at ?? 0));
         posters.classList.toggle('is-small', talk.length > 0 || draft.images.length > 0);
         // While the coach waits for an answer, only the answers are there to press.
-        posters.hidden = asking || Boolean(talk.at(-1)?.answer?.choice);
+        posters.hidden = asking || Boolean(asksBack(talk.at(-1)?.answer));
         $('[data-notice]', section).textContent = notice;
         $('[data-new]', section).hidden = !talk.length || asking;
         if (live) {
@@ -181,7 +201,9 @@ function mountTalk(section, signal, live) {
 
     on(section, 'click', '[data-quick]', (event, b) => quick(b.dataset.quick, Number(b.dataset.about) || null), { signal });
     on(section, 'click', '[data-choice]', (event, b) => choose(b.dataset.kind, Number(b.dataset.choice)), { signal });
-    on(section, 'click', '[data-pick]', (event, b) => pick(b.dataset.pick), { signal });
+    on(section, 'click', '[data-pick]', (event, b) => pick(b.dataset.pick, b.dataset.kind), { signal });
+    on(section, 'click', '[data-match]', (event, b) => review(Number(b.dataset.match)), { signal });
+    on(section, 'click', '[data-step]', (event, b) => { const box = b.closest('.talk-review'); talk[box.dataset.turn].at = stepCard(box, b); keepTalk(); }, { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });
@@ -209,22 +231,11 @@ function mountTalk(section, signal, live) {
     redraw();
 }
 
-/** The newest ready review of each saved player. */
-async function showReviews(section, signal) {
-    const ready = await newestReady();
-    if (savedPlayers().some((p) => !p.avatar)) await refreshProfiles().catch(() => { /* keep the initials */ });
-    const rows = savedPlayers().filter((p) => ready.has(p.accountId)).map((p) => ({ ...p, ...ready.get(p.accountId) }));
-    if (signal.aborted || !rows.length) return;
-    render(section, html`<div class="section-head"><h2>${rows.every((p) => p.sample) ? 'Example reviews' : 'Match reviews'}</h2></div>
-        <ul class="list">${rows.map(({ accountId, label, avatar: picture, match, review }) => html`<li><a class="list-row coach-review" href="#/match/${match}?focus=${accountId}&review=1">
-            ${avatar(picture, shownName(label, accountId))}<span class="grow stack-tight"><strong class="truncate">${shownName(label, accountId)}</strong><span class="meta">${resultWord(review)} ${review.kda ?? ''}</span></span>
-            <span class="coach-letters">${review.grades.map((g) => html`<span title="${g.label}">${tierMark(g, 'sm')}</span>`)}</span>${icon('chevron', 16)}</a></li>`)}</ul>`);
-}
-
 export async function mount(root, { signal }) {
     await Promise.all([loadStyles('ai'), loadStyles('coach')]);
     if (signal.aborted) return;
-    render(root, html`<div class="page-head"><h1>Coach</h1></div><div class="coach-page"><section class="section talk" data-talk></section><section class="section" data-reviews></section></div>`);
+    render(root, html`<div class="page-head"><h1>Coach</h1></div><section class="section talk" data-talk></section>`);
     mountTalk($('[data-talk]', root), signal, Boolean(coachOrigin()) && window.self === window.top);
-    await showReviews($('[data-reviews]', root), signal);
+    // Their pictures stand on the buttons when the coach asks for a player.
+    if (savedPlayers().some((p) => !p.avatar)) refreshProfiles().catch(() => { /* keep the initials */ });
 }

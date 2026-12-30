@@ -2,7 +2,8 @@
 import { hero, item } from '../core/assets.js';
 import { KIND_NAMES } from '../lib/kinds.js';
 import { TRAIT_NAMES, traitTier } from '../lib/style.js';
-import { coachOrigin } from './site.js';
+import { clock } from '../lib/format.js';
+import { coachOrigin, isReview } from './site.js';
 
 export const MAX_IMAGES = 3;
 export const MAX_TEXT = 1000;
@@ -52,6 +53,7 @@ const isRate = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
 const isTrait = (t) => Object.hasOwn(TRAIT_NAMES, t?.key) && Number.isFinite(t.place) && t.place >= 0 && t.place <= 100 && Number.isFinite(t.value) && t.value >= 0;
 /** What stands on a button of a question: a hero by number, or a sign or a kind of hero by name. */
 const isPicture = (value) => isId(value) || SIGNS.includes(value) || Object.hasOwn(KIND_NAMES, value);
+const isPlayer = (p) => isId(p?.accountId) && isText(p.name, 100) && typeof p.picture === 'string';
 const isList = (value, most, fits) => Array.isArray(value) && value.length <= most && value.every(fits);
 
 /** Only the known shape reaches the page. */
@@ -63,14 +65,19 @@ export function isAnswer(a) {
             (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && (p.traits === undefined || isList(p.traits, 6, isTrait)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
             [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100))) &&
         (a.against === undefined || a.against === null || isId(a.against)) &&
-        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && (!a.choice.pick || ['hero', 'match'].includes(a.choice.pick)) && isList(a.choice.options, 4, (o) => isText(o?.text, 40) && isPicture(o.picture)))) &&
-        (a.matches === undefined || isList(a.matches, 6, (m) => [m?.matchId, m?.accountId, m?.heroId].every(isId) && [m.win, m.notScored, m.ready].every((yes) => typeof yes === 'boolean') && [m.kills, m.deaths, m.assists, m.at].every((n) => Number.isFinite(n) && n >= 0)));
+        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && (!a.choice.pick || ['hero', 'match', 'player'].includes(a.choice.pick)) && isList(a.choice.options, 6, (o) => isText(o?.text, 40) && (isPlayer(o.player) || isPicture(o.picture))))) &&
+        (a.matches === undefined || isList(a.matches, 6, (m) => [m?.matchId, m?.accountId, m?.heroId].every(isId) && [m.win, m.notScored, m.ready].every((yes) => typeof yes === 'boolean') && [m.kills, m.deaths, m.assists, m.at].every((n) => Number.isFinite(n) && n >= 0))) &&
+        (a.review === undefined || (isReview(a.review) && [a.review.matchId, a.review.accountId, a.review.heroId].every(isId)));
 }
 
+/** A review as text. */
+const retell = ({ heroId, won, durationS, kda, grades, moments, tip }) => [`Review of a match on ${hero(heroId).name}, ${won ? 'won' : 'lost'} after ${clock(durationS)}${kda ? `, ${kda}` : ''}.`,
+    ...grades.map((g) => `${g.label}: ${g.value}, usually ${g.usual}, letter ${g.tier}`), ...moments.map((m) => `${clock(m.at)} ${m.title}: ${m.big}. ${m.detail}`), `To try next: ${tip.goal}`].join('\n');
+
 /** What the coach said and showed, as text, so that a later question can build on it. */
-function recall({ reply, steps, heroes, matchups, items, players, phases = [], matches = [], choice = null }) {
+function recall({ reply, steps, heroes, matchups, items, players, phases = [], matches = [], review = null, choice = null }) {
     const names = (list) => list.map(({ id }) => item(id)?.name).filter(Boolean).join(', ');
-    return [reply, ...steps.map((s) => s.text), ...heroes.map((h) => `${hero(h.heroId).name} wins ${(h.rate * 100).toFixed(1)}%`), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
+    return [reply, review && retell(review), ...steps.map((s) => s.text), ...heroes.map((h) => `${hero(h.heroId).name} wins ${(h.rate * 100).toFixed(1)}%`), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
         items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
         ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.traits?.length && p.traits.map((t) => `${TRAIT_NAMES[t.key].toLowerCase()} ${traitTier(t)}`).join(', '), p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`),
         ...matches.map((m) => `${hero(m.heroId).name} ${m.notScored ? 'not scored' : m.win ? 'won' : 'lost'} ${m.kills}/${m.deaths}/${m.assists}`),
