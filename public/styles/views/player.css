@@ -88,6 +88,7 @@
 
 .player-tabs .seg { display: flex; }
 .player-tabs .seg button { padding-inline: 6px; }
+@media (min-width: 860px) { [data-history] > .seg { justify-self: start; } }
 .tab-off { display: none; }
 .player-people { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .player-people.tab-off { display: none; }

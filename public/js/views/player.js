@@ -20,6 +20,8 @@ export const title = 'Player';
 const MODES = { ranked: 'Ranked', unranked: 'Unranked', brawl: 'Street Brawl', other: 'Private and special' };
 const WINDOWS = [[20, 'Last 20'], [50, '50'], [100, '100'], ['all', 'All']];
 const TABS = [['matches', 'Matches'], ['heroes', 'Heroes'], ['people', 'Played with'], ['trend', 'Trend']];
+/** The match history shows one of these at a time. Regular is everything but Street Brawl. */
+const GAMES = [['regular', 'Regular'], ['brawl', 'Street Brawl']];
 const PAGE = 10;
 const MARKS = 20;
 const TOP_HEROES = 6;
@@ -286,6 +288,7 @@ export async function mount(root, { params, query, signal }) {
     const saved = savedPlayers().find((p) => p.accountId === accountId);
     const filters = readFilters(query);
     let tab = TABS.some(([id]) => id === query.get('show')) ? query.get('show') : 'matches';
+    let games = query.get('games') === 'brawl' ? 'brawl' : 'regular';
     let profile = null;
     let profileDone = false;
     let badge;
@@ -319,6 +322,11 @@ export async function mount(root, { params, query, signal }) {
     function filtered() {
         return matches.filter((m) => (!filters.mode || modeOf(m) === filters.mode) && (!filters.hero || m.heroId === filters.hero));
     }
+
+    const isBrawl = (m) => modeOf(m) === 'brawl';
+    /** A mode filter has already picked one kind, and a player with only one kind needs no choice. */
+    const splits = () => !filters.mode && matches.some(isBrawl) && !matches.every(isBrawl);
+    const inHistory = () => (splits() ? filtered().filter((m) => isBrawl(m) === (games === 'brawl')) : filtered());
 
     /* Header */
 
@@ -380,7 +388,7 @@ export async function mount(root, { params, query, signal }) {
         drawNumbers(list, inWindow, count);
         drawTrend(list, inWindow, count);
         drawHeroes(inWindow);
-        drawHistory(list);
+        drawHistory();
     }
 
     function drawFilters() {
@@ -507,12 +515,14 @@ export async function mount(root, { params, query, signal }) {
         return `${length === filters.last ? 'Last' : 'All'} ${plural(length, 'match', 'matches')}`;
     }
 
-    function drawHistory(list) {
+    function drawHistory() {
+        const list = inHistory();
         const section = $('[data-history]', body);
         const days = byDay(list.slice(0, limit));
         redraw(section, html`<div class="section-head"><h2>Match history</h2><p>${plural(list.length, 'match', 'matches')}</p></div>
+            ${splits() ? segmented('games', GAMES, games, 'Kind of match') : ''}
             ${list.some(isStandard) ? tierRule('Each Standard match is measured against this player\'s own last 20 matches on the same hero before it, not against other players. Souls are compared per minute. Street Brawl gets no letters.') : ''}
-            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf, reviewed) : html`<p class="muted">No matches fit these filters.</p>`}
+            ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf, reviewed) : html`<p class="muted">No ${splits() ? `${games === 'brawl' ? 'Street Brawl' : 'regular'} ` : ''}matches fit these filters.</p>`}
             ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(PAGE, list.length - limit)} more</button>` : ''}`);
     }
 
@@ -665,6 +675,13 @@ export async function mount(root, { params, query, signal }) {
         drawTabs();
         $(`[data-seg="show"][data-value="${tab}"]`, body).focus({ preventScroll: true });
     });
+    on(root, 'click', '[data-seg="games"]', (event, button) => {
+        games = button.dataset.value;
+        limit = PAGE;
+        updateState({ limit });
+        replaceQuery({ games: games === 'brawl' ? 'brawl' : '' });
+        drawHistory();
+    });
     on(root, 'change', '[data-filter]', (event, select) => setFilter({ [select.dataset.filter]: select.dataset.filter === 'hero' ? Number(select.value) : select.value }));
     on(root, 'click', '[data-clear-filters]', () => setFilter({ mode: '', hero: 0 }));
     on(root, 'click', '[data-all-heroes]', () => { allHeroes = !allHeroes; updateState({ allHeroes }); drawBody(); });
@@ -676,7 +693,7 @@ export async function mount(root, { params, query, signal }) {
         loadNames(kind);
     });
     on(root, 'click', '[data-more]', () => {
-        const next = filtered()[limit];
+        const next = inHistory()[limit];
         limit += PAGE;
         updateState({ limit });
         drawBody();
