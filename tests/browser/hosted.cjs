@@ -1,4 +1,4 @@
-// Run after an approved publication, from a checkout built with "npm run build".
+// Run after a release, from a checkout built like it with "npm run build:site".
 // BASE=https://brandeispatrick.github.io/deadlock.chat/ node tests/browser/hosted.cjs
 // The same command accepts the local Pages preview. Never generates a paid review.
 const assert = require('node:assert/strict');
@@ -119,9 +119,11 @@ async function checkCoach(page) {
   assert.doesNotMatch(await coach.innerText(), /API key/i);
   const configured = await page.locator('meta[name="coach-origin"]').getAttribute('content');
   if (configured) {
-    assert.equal(await summary.locator('[data-state]').innerText(), 'Site funded');
-    await coach.locator('[data-review-focus]').waitFor();
-    await coach.locator('[data-run]').waitFor(); // Inspect availability only. Never click.
+    assert.equal(await summary.locator('[data-state]').innerText(), 'Free');
+    // A player without a saved review. Inspect availability only. Never click.
+    const other = await coach.locator('[data-review-focus] option').evaluateAll((all) => all.find((o) => o.value && !/Lady Geist/.test(o.textContent)).value);
+    await coach.locator('[data-review-focus]').selectOption(other);
+    await coach.locator('[data-run]').waitFor();
   } else {
     assert.equal(await summary.locator('[data-state]').innerText(), 'Not enabled');
     await coach.getByText(/coach is not in yet/).waitFor();

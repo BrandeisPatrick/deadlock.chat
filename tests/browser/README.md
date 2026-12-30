@@ -67,7 +67,7 @@ Notes:
 
 ## After a release
 
-Keep the exact published `_site/` locally so the smoke check can verify the active worker. Run the following only after publication to the intended Pages project. The command never deploys. The checks never request a funded review. They cannot verify a real provider response or billing.
+Run `npm run build:site` on the published commit, so that the smoke check can compare the active service worker. It fails when the game data changed in between. Then build again. The command never deploys. The checks never request a funded review. They cannot verify a real provider response or billing.
 
 ```bash
 export BASE=https://brandeispatrick.github.io/deadlock.chat/
@@ -77,4 +77,4 @@ do
 done
 ```
 
-Separately verify the published URL on real phones. A live Claude review requires a separately authorized and configured service with a verified provider limit. Never paste a key into chat or add it to a test.
+Check the address on a real phone too. Never add a key to a test.
