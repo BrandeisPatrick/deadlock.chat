@@ -16,7 +16,7 @@ Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/do
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **Coach** answers with pictures and few words: who beats a hero, what to buy, how a player plays. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Claude writes the words, and every number comes from public match data.
+- **Coach** answers with pictures and few words: which hero fits you, who beats a hero, what to buy, how a player plays. When it needs to know more, it asks back with buttons to tap. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Claude writes the words, and every number comes from public match data.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.

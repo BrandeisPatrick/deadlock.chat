@@ -1,7 +1,7 @@
 /** What the coach shows instead of saying it: players, matchups like the feed in the game, items like cards in the shop, and orders with a sign. */
-import { avatar, heroIcon, html, icon, itemIcon, tierMark } from '../core/ui.js';
+import { avatar, heroIcon, html, icon, itemIcon, resultWord, tierMark } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
-import { num, pct, plural, points, safeUrl } from '../lib/format.js';
+import { num, pct, plural, points, safeUrl, timeAgo } from '../lib/format.js';
 import { KIND_NAMES } from '../lib/kinds.js';
 import { TRAIT_NAMES, traitTier, weakest } from '../lib/style.js';
 
@@ -64,9 +64,17 @@ function spotlight({ heroId, rate, kinds = [] }) {
 const DRAWN = { fight: 'swords', carry: 'farm', tank: 'defend', support: 'group', easy: 'star', hard: 'alert' };
 const drawn = (name, size) => icon(DRAWN[name] ?? name, size);
 
-/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. With pick there is one button, which opens the list of all heroes. */
-export const choices = ({ text, options, kind = '', pick = false }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
-    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}${pick ? html`<li><button class="btn" type="button" data-pick>${icon('heroes', 22)}<span>Choose a hero</span></button></li>` : ''}</ul></div>`;
+/** What the coach can ask for that does not fit on a few buttons. */
+const PICKS = { hero: ['heroes', 'Choose a hero'], match: ['spark', 'Choose a match'] };
+
+/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. With pick there is one button, which opens a list to choose from. */
+export const choices = ({ text, options, kind = '', pick = null }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
+    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}${pick ? html`<li><button class="btn" type="button" data-pick="${pick}">${icon(PICKS[pick][0], 22)}<span>${PICKS[pick][1]}</span></button></li>` : ''}</ul></div>`;
+
+/** A match to go through. The link opens its review. */
+const matchCard = (m) => html`<li><a class="pick-match" href="#/match/${m.matchId}?focus=${m.accountId}&review=1">${heroIcon(m.heroId)}
+    <span class="grow stack-tight"><b class="truncate">${hero(m.heroId).name}</b><span class="muted small">${resultWord(m)} · ${timeAgo(m.at)}</span></span>
+    <span class="stack-tight pick-numbers"><b><span class="sr-only">Kills, deaths, assists: </span>${m.kills}/${m.deaths}/${m.assists}</b>${m.ready ? html`<span class="muted small">${icon('check', 14)}Ready</span>` : ''}</span>${icon('chevron', 16)}</a></li>`;
 
 /** What to do, each with its sign. */
 const order = ({ sign, text }) => html`<li><i>${drawn(sign, 20)}</i><span>${text}</span></li>`;
@@ -74,11 +82,12 @@ const order = ({ sign, text }) => html`<li><i>${drawn(sign, 20)}</i><span>${text
 const shelf = (title, content) => html`<section class="pic"><h3 class="pic-title">${title}</h3>${content}</section>`;
 
 /** The pictures of an answer; '' when it has none. */
-export function pictures({ steps, heroes, matchups, items, players, phases = [], heroId = null }) {
+export function pictures({ steps, heroes, matchups, items, players, phases = [], matches = [], heroId = null }) {
     const [first, rest] = players.length > OPEN + 1 ? [players.slice(0, OPEN), players.slice(OPEN)] : [players, []];
     const orders = steps.length ? html`<ul class="pic-steps">${steps.map(order)}</ul>` : '', alone = players.length === 1;
     return html`${alone ? '' : orders}
         ${heroes.length === 1 ? spotlight(heroes[0]) : heroes.length ? html`<ul class="pic-wanted">${heroes.map(wanted)}</ul>` : ''}
+        ${matches.length ? html`<ul class="pick-matches">${matches.map(matchCard)}</ul>` : ''}
         ${matchups.length ? html`<ul class="pic-feed">${matchups.map(feedRow)}</ul>` : ''}
         ${items.length ? shelf('Buy', html`<ul class="pic-shop">${items.map(itemCard(heroId))}</ul>`) : ''}
         ${phases.map((phase) => shelf(phase.label, html`<ul class="pic-shop">${phase.items.map(itemCard(heroId))}</ul>`))}

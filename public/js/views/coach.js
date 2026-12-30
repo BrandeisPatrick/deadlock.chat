@@ -91,11 +91,12 @@ function choose(kind, i) {
     if (Object.hasOwn(QUICK, kind)) quick(kind, option.picture); else put({ text: option.text, images: [] });
 }
 
-/** The coach wants to know which hero. */
-async function pick() {
+/** The coach wants to know which hero, or which match. */
+async function pick(what) {
+    if (what === 'match') return quick('review');
     const id = await pickHero({ title: talk.at(-1)?.answer?.choice?.text ?? 'Choose a hero' });
     // The talk can have gone on while the list was open.
-    if (id && !asking && talk.at(-1)?.answer?.choice?.pick) put({ text: hero(id).name, images: [] });
+    if (id && !asking && talk.at(-1)?.answer?.choice?.pick === 'hero') put({ text: hero(id).name, images: [] });
 }
 
 async function quick(kind, chosen = null) {
@@ -180,7 +181,7 @@ function mountTalk(section, signal, live) {
 
     on(section, 'click', '[data-quick]', (event, b) => quick(b.dataset.quick, Number(b.dataset.about) || null), { signal });
     on(section, 'click', '[data-choice]', (event, b) => choose(b.dataset.kind, Number(b.dataset.choice)), { signal });
-    on(section, 'click', '[data-pick]', () => pick(), { signal });
+    on(section, 'click', '[data-pick]', (event, b) => pick(b.dataset.pick), { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });

@@ -63,15 +63,17 @@ export function isAnswer(a) {
             (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && (p.traits === undefined || isList(p.traits, 6, isTrait)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
             [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100))) &&
         (a.against === undefined || a.against === null || isId(a.against)) &&
-        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && [undefined, true, false].includes(a.choice.pick) && isList(a.choice.options, 4, (o) => isText(o?.text, 40) && isPicture(o.picture))));
+        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && (!a.choice.pick || ['hero', 'match'].includes(a.choice.pick)) && isList(a.choice.options, 4, (o) => isText(o?.text, 40) && isPicture(o.picture)))) &&
+        (a.matches === undefined || isList(a.matches, 6, (m) => [m?.matchId, m?.accountId, m?.heroId].every(isId) && [m.win, m.notScored, m.ready].every((yes) => typeof yes === 'boolean') && [m.kills, m.deaths, m.assists, m.at].every((n) => Number.isFinite(n) && n >= 0)));
 }
 
 /** What the coach said and showed, as text, so that a later question can build on it. */
-function recall({ reply, steps, heroes, matchups, items, players, phases = [], choice = null }) {
+function recall({ reply, steps, heroes, matchups, items, players, phases = [], matches = [], choice = null }) {
     const names = (list) => list.map(({ id }) => item(id)?.name).filter(Boolean).join(', ');
     return [reply, ...steps.map((s) => s.text), ...heroes.map((h) => `${hero(h.heroId).name} wins ${(h.rate * 100).toFixed(1)}%`), ...matchups.map((m) => `${hero(m.heroId).name} wins ${(m.rate * 100).toFixed(1)}% against ${hero(m.enemyId).name}`),
         items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
         ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.traits?.length && p.traits.map((t) => `${TRAIT_NAMES[t.key].toLowerCase()} ${traitTier(t)}`).join(', '), p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`),
+        ...matches.map((m) => `${hero(m.heroId).name} ${m.notScored ? 'not scored' : m.win ? 'won' : 'lost'} ${m.kills}/${m.deaths}/${m.assists}`),
         // worker/ask.mjs looks for these words.
         choice && `Asked back: ${choice.text} ${choice.options.map((o) => o.text).join(' / ')}`.trim()
     ].filter(Boolean).join('\n').slice(0, 4000);

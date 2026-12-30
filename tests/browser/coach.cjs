@@ -46,7 +46,7 @@ async function quick(name) {
     await page.goto(base + '#/coach');
     const poster = (label) => page.getByRole('button', { name: label });
     await poster('Beat a hero').waitFor();
-    assert.equal(await page.locator('.poster').count(), 4);
+    assert.equal(await page.locator('.poster').count(), 5);
     assert.equal(await page.locator('[data-box], [data-file]').count(), 0);
     assert.doesNotMatch(await page.locator('[data-talk]').innerText(), /Anthropic/);
     const answered = async (words) => { await page.getByText(words).waitFor(); await page.locator('.talk-wait').waitFor({ state: 'detached', timeout: 30000 }); };
@@ -99,6 +99,20 @@ async function quick(name) {
     assert(kinds.length > 1 && kinds.every((kind) => /Support/.test(kind)), kinds.join());
     assert(await page.getByRole('button', { name: /^What to buy on / }).isVisible());
     await short(); await shot('kinds', true); await wideEnough('kinds');
+
+    // A match to go through: whose, then which. It opens the review, and the talk is still there on the way back.
+    await poster('Review a match').click();
+    await page.locator('dialog [data-player]').first().click();
+    await page.locator('.pick-match').first().waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('.pick-match').count(), 6);
+    await short(); await shot('matches', true); await wideEnough('matches');
+    const link = await page.locator('.pick-match').first().getAttribute('href');
+    assert.match(link, /^#\/match\/\d+\?focus=\d+&review=1$/);
+    await page.locator('.pick-match').first().click();
+    await page.locator('.ai[open]').waitFor({ timeout: 40000 });
+    await page.goBack();
+    await page.locator('.pick-match').first().waitFor();
+    assert.equal(await page.locator('.pick-match').count(), 6);
     assert.deepEqual([errors, outside], [[], []]);
     console.log(`ok   quick questions ${name}`);
     await browser.close();
@@ -251,7 +265,7 @@ async function run(name) {
     assert.equal(await page.locator('.choice').count(), 1, 'only the newest question can be answered');
 
     // Which hero: one button opens the list of all heroes. Closing it asks nothing.
-    reply.body = { answer: { ...ANSWER, reply: 'That depends on you.', steps: [], matchups: [], items: [], players: [], heroes: [], choice: { text: 'Which hero do you play?', options: [], pick: true } }, left: 5 };
+    reply.body = { answer: { ...ANSWER, reply: 'That depends on you.', steps: [], matchups: [], items: [], players: [], heroes: [], choice: { text: 'Which hero do you play?', options: [], pick: 'hero' } }, left: 5 };
     await box.fill('What do I buy?');
     await box.press('Enter');
     await page.getByRole('button', { name: 'Choose a hero' }).click();
@@ -264,6 +278,15 @@ async function run(name) {
     await page.waitForFunction((n) => document.querySelectorAll('.talk-you').length === n && !document.querySelector('.talk-wait'), 6);
     assert.equal(asked.length, before + 1);
     assert.deepEqual(asked.at(-1).body.turns.slice(-2).map((t) => t.text.split('\n').at(-1)), ['Asked back: Which hero do you play?', 'Infernus']);
+
+    // Which match: the same list as behind the poster.
+    reply.body.answer = { ...reply.body.answer, reply: 'Gladly.', choice: { text: 'Which match?', options: [], pick: 'match' } };
+    await box.fill('Look at my last match');
+    await box.press('Enter');
+    await page.getByRole('button', { name: 'Choose a match' }).click();
+    await page.getByRole('dialog', { name: 'Whose match?' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
 
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };

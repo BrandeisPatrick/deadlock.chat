@@ -459,9 +459,10 @@ test('a question back: short answers with a picture each, and never twice in a r
     const option = (text, picture) => ({ text, picture }), text = 'What do you like to play?';
     const choice = async (question, ...turns) => { answers({ question }); return (await asked(...turns)).choice; };
     assert.deepEqual(await choice({ text, options: [option('Carry', 'carry'), option('Someone like Haze.', 'Haze'), option('Long fights', 'fight')] }),
-        { text, options: [option('Carry', 'carry'), option('Someone like Haze', HAZE), option('Long fights', 'fight')], pick: false });
+        { text, options: [option('Carry', 'carry'), option('Someone like Haze', HAZE), option('Long fights', 'fight')] });
     // One of all heroes does not fit on four buttons, so the page opens its list.
-    assert.deepEqual(await choice({ text: 'Which hero do you play?', wants: 'hero', options: [option('Haze', 'Haze')] }), { text: 'Which hero do you play?', options: [], pick: true });
+    assert.deepEqual(await choice({ text: 'Which hero do you play?', wants: 'hero', options: [option('Haze', 'Haze')] }), { text: 'Which hero do you play?', options: [], pick: 'hero' });
+    assert.equal((await choice({ text: 'Which match?', wants: 'match', options: [] })).pick, 'match');
     assert.equal(await choice({ text: '', wants: 'hero', options: [] }), null);
     assert.match(prompts[1].system, /The visitor taps a button instead of typing/);
     // What does not fit on a button goes, and so does the question when less than two answers are left.

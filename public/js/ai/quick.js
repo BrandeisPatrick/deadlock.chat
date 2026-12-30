@@ -7,11 +7,14 @@ import { activity, shownName } from '../core/search.js';
 import { heroKinds, KIND_NAMES } from '../lib/kinds.js';
 import { counterRows, heroRates } from '../lib/stats.js';
 import { heroAverages, strongest, STYLE, styleNumbers, styleOf, traitSpan, traitsOf, weakest } from '../lib/style.js';
+import { isStandard } from '../lib/tiers.js';
 import { itemLifts } from '../matchups/insight.js';
 import { itemNumbers, typicalOrder } from '../stats/item-numbers.js';
+import { readyMatches } from './site.js';
 
 const PICKS = 4;
 const EACH_PHASE = 3;
+const MATCHES = 6;
 /** Matches of one hero against another from which chance moves the win rate by less than a point. */
 const ENOUGH = 10_000;
 const inShop = (id) => (item(id)?.shopable ? item(id) : undefined);
@@ -107,12 +110,21 @@ async function scout({ accountId, name, picture }, signal) {
     });
 }
 
+/** The newest regular matches of a player. Each opens its review; a ready one is there at once. */
+async function review({ accountId, name }, signal) {
+    const [history, ready] = await Promise.all([getHistory(accountId, { signal }), readyMatches(accountId)]);
+    const matches = history.data.filter(isStandard).slice(0, MATCHES).map((m) => ({
+        matchId: m.matchId, accountId, heroId: m.heroId, win: m.win, notScored: m.notScored, kills: m.kills, deaths: m.deaths, assists: m.assists, at: m.startMs, ready: ready.has(m.matchId)
+    }));
+    return answer({ matches, reply: matches.length ? 'Which match do we go through?' : `No regular matches of ${name} to look at.` });
+}
+
 /** A sheet to choose a player in: saved ones first, or by Steam name. Resolves with { accountId, name, picture } or null. */
-function pickPlayer() {
+function pickPlayer(title = 'Who are you looking at?') {
     return new Promise((resolve) => {
         let chosen = null, rows = [], turn = 0;
         const search = new AbortController();
-        const { body, close } = openSheet('Who are you looking at?', html`<label class="field"><span class="sr-only">Steam name</span><input type="search" class="input" placeholder="Steam name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-filter></label><div data-found aria-live="polite"></div>`,
+        const { body, close } = openSheet(title, html`<label class="field"><span class="sr-only">Steam name</span><input type="search" class="input" placeholder="Steam name" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-filter></label><div data-found aria-live="polite"></div>`,
             { onClose: () => { search.abort(); resolve(chosen); } });
         const found = $('[data-found]', body), input = $('[data-filter]', body);
         const list = (next, none) => {
@@ -154,5 +166,6 @@ export const QUICK = {
     play: { label: 'Pick a hero', sign: 'heroes', choose: async () => 'any', ask: (kind) => KIND_NAMES[kind] ?? 'Which hero should I play?', find: play },
     beat: { label: 'Beat a hero', sign: 'aim', choose: () => pickHero({ title: 'Who do you have to beat?' }), ask: (id) => `How do I beat ${hero(id).name}?`, find: beat },
     buy: { label: 'What to buy', sign: 'buy', choose: () => pickHero({ title: 'Which hero do you play?' }), ask: (id) => `What do I buy on ${hero(id).name}?`, find: buy },
-    scout: { label: 'Scout a player', sign: 'search', choose: pickPlayer, ask: (p) => `How does ${p.name} play?`, find: scout }
+    scout: { label: 'Scout a player', sign: 'search', choose: () => pickPlayer(), ask: (p) => `How does ${p.name} play?`, find: scout },
+    review: { label: 'Review a match', sign: 'spark', choose: () => pickPlayer('Whose match?'), ask: (p) => `Review a match of ${p.name}.`, find: review }
 };

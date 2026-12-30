@@ -33,20 +33,22 @@
 .posters { display: grid; gap: 14px 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .posters[hidden] { display: none; }
 @media (max-width: 859.98px) { .posters:not(.is-small) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 860px) { .posters { grid-template-columns: repeat(4, minmax(0, 1fr)); } .posters:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .posters { grid-template-columns: repeat(4, minmax(0, 1fr)); } .posters:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .poster { --paper: var(--accent); flex-direction: column; gap: 10px; min-height: 108px; padding: 12px 8px; color: var(--ink); font: 400 clamp(14px, 4.2vw, 17px)/1.1 var(--display); text-transform: uppercase; rotate: -1.5deg; }
 .poster:nth-child(1) { color: var(--on-accent); }
 .poster:nth-child(2) { --paper: #e58c45; rotate: 1deg; }
 .poster:nth-child(3) { --paper: #a8dfba; rotate: -.6deg; }
 .poster:nth-child(4) { --paper: #f0cf6a; rotate: 1.4deg; }
 .poster:nth-child(5) { --paper: #c3abea; rotate: -1deg; }
-@media (max-width: 859.98px) { .posters:not(.is-small) > :nth-child(5) { grid-column: 1 / -1; flex-direction: row; min-height: 64px; rotate: -.5deg; } }
+.poster:nth-child(6) { --paper: #9cc4e8; rotate: .8deg; }
+/* The last of five has a row for itself. */
+@media (max-width: 859.98px) { .posters:not(.is-small) > :nth-child(5):last-child { grid-column: 1 / -1; flex-direction: row; min-height: 64px; rotate: -.5deg; } }
 .poster:focus-within { outline: 2px solid var(--on-plate); outline-offset: 2px; border-radius: var(--round-in); }
 /* Once the talk has begun they are only a row of answers to choose from. */
 .posters.is-small { display: flex; flex-wrap: wrap; gap: 8px; }
 .is-small .poster { flex-direction: row; gap: 8px; min-height: var(--tap); padding: 0 14px; font-size: 14px; }
 .is-small .poster .icon { width: 18px; height: 18px; }
-@media (max-width: 519.98px) { .posters.is-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .posters.is-small[hidden] { display: none; } .is-small .poster { padding: 0 8px; font-size: 13px; } .is-small .poster:nth-child(5) { grid-column: 1 / -1; } }
+@media (max-width: 519.98px) { .posters.is-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .posters.is-small[hidden] { display: none; } .is-small .poster { padding: 0 8px; font-size: 13px; } .is-small .poster:nth-child(5):last-child { grid-column: 1 / -1; } }
 
 /* ---------- Your words ---------- */
 
@@ -136,6 +138,14 @@
 .choice .icon { flex: none; box-sizing: content-box; padding: 6px; border-radius: 50%; background: var(--plate); color: #fbf3df; }
 .choice .hero-icon { flex: none; }
 @media (hover: hover) { .choice .btn:hover { --paper: #f0cf6a; } }
+
+/* Matches to go through. */
+.pick-matches { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+.pick-match { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); text-decoration: none; }
+.pick-match > .icon { flex: none; color: var(--dim); }
+.pick-numbers { justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
+.pick-numbers .small { display: inline-flex; align-items: center; gap: 4px; }
+@media (hover: hover) { .pick-match:hover b.truncate { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* Items as cards in the colour of their shelf. */
 .pic { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; }

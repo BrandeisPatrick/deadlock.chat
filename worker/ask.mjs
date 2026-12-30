@@ -103,8 +103,8 @@ const TOPICS = ['opponents', 'items', 'mistake', 'matchup', 'strongest', 'other'
 const SIGNS = ['fight', 'farm', 'buy', 'avoid', 'push', 'defend', 'group', 'save'];
 /** What can stand on a button of a question back: a sign, a kind of hero, or a hero. */
 const PICTURES = [...SIGNS, ...Object.keys(KIND_NAMES), ...heroByName.keys()];
-/** How a question back is answered: not at all because there is none, with one of the options, or with a hero from the list of all heroes. */
-const WANTS = ['nothing', 'option', 'hero'];
+/** How a question back is answered: not at all because there is none, with one of the options, with a hero from the list of all heroes, or with one of a player's matches. */
+const WANTS = ['nothing', 'option', 'hero', 'match'];
 /** How the page writes down a question back in the talk (recall in public/js/ai/ask.js). */
 const ASKED = /^Asked back: /m;
 
@@ -321,7 +321,7 @@ heroes: numbers from the list of heroes, at most ${BEST}, the best fit first. On
 question: something you ask back. The visitor taps a button instead of typing.
 - Only when the answer depends on something you do not know: what they like to play, which hero they play, or which of two things they mean. Give the best answer you have first. Never ask for what the conversation or a picture already tells, and never when the coach's last turn asked something.
 - text: one question of at most 8 words, without a digit. The reply asks nothing and does not ask for more information.
-- wants: "hero" when you need to know which hero, theirs or an enemy. The button then opens the list of all heroes, and the options stay empty. So somebody who wants to know what to buy without saying for whom is asked which hero they play. "option" for everything else. "nothing" without a question.
+- wants: "hero" when you need to know which hero, theirs or an enemy. The button then opens the list of all heroes, and the options stay empty. So somebody who wants to know what to buy without saying for whom is asked which hero they play. "match" when they want a match looked at, such as their last one, and there is no picture of it. The button then opens the recent matches of a player, and the coach goes through the one they choose, so say that instead of asking for a screenshot. "option" for everything else. "nothing" without a question.
 - options: 2 to ${OPTIONS} different answers as the visitor would say them, each at most 4 words and without a digit. picture: the hero when the option is a hero, the kind when it is a kind of hero, otherwise the sign that fits best.
 - With nothing to ask, the text and the options are empty too. That is the usual case.
 
@@ -452,17 +452,17 @@ function misplaced(line, player, playing) {
     return abilityNames.some((name) => !own.has(name) && line.toLowerCase().includes(name));
 }
 
-/** The question back as { text, options: [{ text, picture }], pick }, where a hero is a number and pick asks for one of all heroes; null without a question or a real choice. */
+/** The question back as { text, options: [{ text, picture }], pick }, where a hero is a number and pick is 'hero' or 'match' instead of options; null without a question or a real choice. */
 function readChoice(value) {
     const text = short(value?.text, QUESTION), seen = new Set(), options = [];
-    if (text && value.wants === 'hero') return { text, options, pick: true };
+    if (text && ['hero', 'match'].includes(value.wants)) return { text, options, pick: value.wants };
     for (const row of Array.isArray(value?.options) ? value.options : []) {
         const label = short(row?.text, OPTION)?.replace(/[\s.…]+$/, ''), key = label?.toLowerCase();
         if (!label || seen.has(key) || !PICTURES.includes(row.picture)) continue;
         seen.add(key);
         options.push({ text: label, picture: heroByName.get(row.picture)?.id ?? row.picture });
     }
-    return text && options.length > 1 ? { text, options: options.slice(0, OPTIONS), pick: false } : null;
+    return text && options.length > 1 ? { text, options: options.slice(0, OPTIONS) } : null;
 }
 
 /** What stands at these numbers of a list, each once. */
