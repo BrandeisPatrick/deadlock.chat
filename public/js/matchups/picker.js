@@ -31,7 +31,8 @@ const yours = (player, list) => html`<div class="stack-tight"><h2>Your heroes</h
 
 export async function mountPicker(root, { signal, unknown = false }) {
     const last = lastHero();
-    const player = savedPlayers()[0];
+    // The example players of a first visit say nothing about the visitor.
+    const player = savedPlayers().find((p) => !p.sample);
     // The home page keeps these up to date, so they are usually here and the hero grid below never moves.
     const saved = player && (await store.get(`history:${player.accountId}`))?.data;
     if (signal.aborted) return;

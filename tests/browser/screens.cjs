@@ -112,7 +112,7 @@ const tests = {
   },
   async picker(p) {
     await p.route('**/match-history*', async (r) => { await new Promise((d) => setTimeout(d, 2500)); r.continue(); });
-    await p.goto(base + '#/matchups'); await p.waitForSelector('.hero-grid'); await p.waitForTimeout(300); const top = () => p.evaluate(() => document.querySelector('.hero-grid').getBoundingClientRect().top + scrollY); const a = await top(); await p.waitForSelector('[data-yours] a', { timeout: 40000 }); await p.waitForTimeout(300); const b = await top(); ok('hero grid does not jump', Math.abs(a - b) < 8, `${a} ${b}`); await p.unroute('**/match-history*');
+    await p.goto(base + '#/matchups'); await p.evaluate(() => localStorage.setItem('deadlock_players_v2', JSON.stringify([{ accountId: 187900814, label: 'V', avatar: '' }]))); await p.reload(); await p.waitForSelector('.hero-grid'); await p.waitForTimeout(300); const top = () => p.evaluate(() => document.querySelector('.hero-grid').getBoundingClientRect().top + scrollY); const a = await top(); await p.waitForSelector('[data-yours] a', { timeout: 40000 }); await p.waitForTimeout(300); const b = await top(); ok('hero grid does not jump', Math.abs(a - b) < 8, `${a} ${b}`); await p.unroute('**/match-history*');
   },
   async chunk(p) {
     let n = 0; await p.goto(base + '#/'); await p.waitForSelector('.saved-row'); let loads = 0; p.on('load', () => { loads += 1; });

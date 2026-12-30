@@ -1,5 +1,5 @@
 /** Hero statistics: how often each hero wins and is picked, at a chosen rank and period. */
-import { heroIcon, html, loadStyles, on, openSheet, errorBox, emptyBox, debounce, render, skeleton, stat, tierMark, $ } from '../core/ui.js';
+import { heroIcon, html, loadStyles, on, openSheet, errorBox, emptyBox, debounce, render, skeleton, stat, stepIntoSheet, tierMark, $ } from '../core/ui.js';
 import { ensureHeroes, hero, heroList } from '../core/assets.js';
 import { daysAgo, getHeroStats, getHeroTrend } from '../core/deadlock.js';
 import { replaceQuery } from '../core/router.js';
@@ -201,7 +201,7 @@ export async function mount(root, { query, signal }) {
         if (!known) { closeSheet(); return; }
         if (!sheet) {
             sheet = openSheet(hero(view.open).name, html`<div class="stack sheet-hero" data-hero-sheet></div>
-                <div class="row row-wrap"><a class="btn btn-primary" href="#/matchups/${view.open}">Matchups</a><a class="btn" href="#/items?${itemQuery()}">What to buy</a></div>`, { onClose: closeSheet });
+                <div class="row row-wrap"><a class="btn btn-primary" href="#/matchups/${view.open}${filterText({})}">Matchups</a><a class="btn" href="#/items${filterText({ hero: view.open })}">What to buy</a></div>`, { onClose: closeSheet, addressed: true });
             on(sheet.body, 'pointermove', '[data-area]', readChart);
             on(sheet.body, 'pointerdown', '[data-area]', readChart);
         }
@@ -214,9 +214,11 @@ export async function mount(root, { query, signal }) {
             : emptyBox('No matches with these filters', 'Try a longer period or a wider rank.'));
     }
 
-    function itemQuery() {
+    /** The filters of this list for a link to another screen. */
+    function filterText(more) {
         const { days, rank } = filterQuery(view);
-        return new URLSearchParams({ hero: view.open, ...(days && { days }), ...(rank && { rank }) }).toString();
+        const text = new URLSearchParams({ ...more, ...(days && { days }), ...(rank && { rank }) }).toString();
+        return text && `?${text}`;
     }
 
     /** Also runs when the user follows a link in the sheet: the address then belongs to the next view. */
@@ -291,6 +293,7 @@ export async function mount(root, { query, signal }) {
     });
     on(root, 'click', '[data-open]', (event, target) => {
         view.open = Number(target.dataset.open);
+        stepIntoSheet();
         replaceQuery({ hero: view.open });
         drawSheet();
     });

@@ -8,7 +8,7 @@
  */
 import { getProfiles, getRanks, searchPlayers } from './deadlock.js';
 import { canResolveVanity, resolveVanity } from './players.js';
-import { go } from './router.js';
+import { go, updateState } from './router.js';
 import { avatar, debounce, html, icon, loadStyles, on, rankTag, render, $, $$ } from './ui.js';
 import { parseQuery, toSteamId64 } from '../lib/steam-id.js';
 import { plural } from '../lib/format.js';
@@ -57,7 +57,7 @@ function countryName(code) {
     try { return code ? regions.of(code) : ''; } catch { return ''; }
 }
 
-function activity({ matches30d, country }) {
+export function activity({ matches30d, country }) {
     const played = matches30d === null || matches30d === undefined ? '' : matches30d ? `${plural(matches30d, 'match', 'matches')} in 30 days` : 'No matches in 30 days';
     return [played, countryName(country)].filter(Boolean).join(' · ');
 }
@@ -96,7 +96,7 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     render(container, html`<form class="search" role="search" autocomplete="off">
         <div class="search-box">
             ${icon('search', 22)}
-            <input class="input" type="search" role="combobox" aria-label="Steam name, profile link or match ID" placeholder="Steam name, player or match ID"
+            <input class="input" type="search" role="combobox" aria-label="Steam name, profile link or match ID" placeholder="Steam name or match ID"
                 aria-autocomplete="list" aria-expanded="false" aria-controls="${listId}" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
             <button class="icon-btn" type="button" data-clear aria-label="Clear search" hidden>${icon('close')}</button>
         </div>
@@ -189,16 +189,18 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
 
     function foundText(options, fixed) {
         if (fixed.length > 1) return ID_CHOICE;
-        if (hasNamesakes(options)) return 'Several players use this name. Ask for their numeric Steam profile link or SteamID64 and paste it here to find the right account.';
+        if (hasNamesakes(options)) return 'Several players use this name. Their SteamID64 tells them apart.';
         const found = options.length - fixed.length;
         return found >= RESULTS ? `First ${found} players. Type more to narrow it down.` : found ? `${plural(found, 'player')} found` : '';
     }
 
     // Enter may submit while the response is still pending. Never guess between namesakes.
     function submitFirst() {
-        if (shown.options.some((o) => o.type === 'match') && shown.options.some((o) => o.type === 'player')) reveal();
-        else if (shown.kind === 'names' && hasNamesakes(shown.options)) reveal();
-        else choose(0);
+        const unclear = (shown.options.some((o) => o.type === 'match') && shown.options.some((o) => o.type === 'player')) || (shown.kind === 'names' && hasNamesakes(shown.options));
+        if (!unclear) { choose(0); return; }
+        reveal();
+        // On a phone the list is behind the keyboard.
+        if (matchMedia('(pointer: coarse)').matches) input.blur();
     }
 
     /** Replaces the stand-in ranks with the players' own. The list works without them. */
@@ -347,8 +349,10 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
         later();
     }
 
+    /** Back from the wrong player finds the search as it was. */
     function remember(option) {
         if (option?.player) rememberRecent(option.player);
+        updateState({ search: input.value });
     }
 
     function choose(index) {
@@ -441,6 +445,12 @@ export function mountSearch(container, { signal, autofocus = false } = {}) {
     }, { signal });
     signal?.addEventListener('abort', () => later.cancel(), { once: true });
 
+    const before = history.state?.search;
+    if (before) {
+        updateState({ search: '' });
+        input.value = before;
+        onInput();
+    }
     if (autofocus && matchMedia('(hover: hover) and (pointer: fine)').matches) {
         returning = true;
         input.focus({ preventScroll: true });

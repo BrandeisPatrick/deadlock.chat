@@ -23,6 +23,7 @@
 .match-warning .icon { flex: none; color: var(--neg); }
 .match-score { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .match-focus { min-width: 0; }
+.match-review { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
 .match-review.is-loading { min-height: 54px; }
 @media (max-width: 859.98px) { .match-focus { order: -1; } }
 

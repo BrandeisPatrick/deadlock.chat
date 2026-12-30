@@ -19,6 +19,7 @@ node tests/browser/upgrade.cjs
 node tests/browser/pages.cjs
 node tests/browser/identity.cjs
 node tests/browser/keys.cjs
+node tests/browser/sheets.cjs
 node tests/browser/sweep.cjs
 node tests/browser/screens.cjs
 node tests/browser/offline.cjs
@@ -35,6 +36,7 @@ PW_BROWSER=firefox node tests/browser/screens.cjs lanes undo
 |---|---|
 | `pages.cjs` | Checks the project path, static CSP, search, both mobile team tabs, manifest, absence of server routes and no credentials or coach requests in a frame |
 | `identity.cjs` | Synthetic namesakes, short numeric IDs, SteamID64, numeric links, rate-limit recovery, saved profiles and examples |
+| `sheets.cjs` | Back, Forward, Escape and links with open sheets, on a phone and a wide screen |
 | `keys.cjs` | Legacy key removal, absence of personal keys, simulated site-funded reviews, exact request fields, limits, cache reuse, deletion and escaping |
 | `trajectory.cjs` | Compares original and compact downloads with the API response, uses the movement controls at phone and desktop widths, reloads offline and checks ambiguous times and missing paths. Local project path only |
 | `hosted.cjs` | Compares the installed service worker to the built version, checks CSP and the project path, searches by Steam name and match ID, opens stats, checks export and offline access. Also checks coaching availability without requesting a review |

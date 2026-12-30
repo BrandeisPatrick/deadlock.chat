@@ -1,9 +1,9 @@
 /** The common questions, answered from public match data alone: no AI, no waiting, no cost. Same shape as an answer of the coach. */
-import { $, avatar, debounce, html, on, openSheet, pickHero, render } from '../core/ui.js';
+import { $, $$, avatar, debounce, html, on, openSheet, pickHero, rankTag, render } from '../core/ui.js';
 import { hero, item } from '../core/assets.js';
-import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, searchPlayers } from '../core/deadlock.js';
+import { getCounters, getHeroStats, getHistory, getItemStats, getPlayerAverages, getRanks, searchPlayers } from '../core/deadlock.js';
 import { savedPlayers } from '../core/players.js';
-import { shownName } from '../core/search.js';
+import { activity, shownName } from '../core/search.js';
 import { counterRows, heroRates } from '../lib/stats.js';
 import { heroAverages, styleNumbers, styleOf } from '../lib/style.js';
 import { itemLifts } from '../matchups/insight.js';
@@ -24,7 +24,7 @@ async function beat(heroId, signal) {
     const matchups = counterRows(counters.data, heroRates(stats.data), heroId).filter((row) => row.matches >= ENOUGH)
         .map((row) => ({ heroId: row.heroId, enemyId: heroId, rate: 1 - row.rate, expected: 1 - row.expected })).sort((a, b) => b.rate - a.rate).slice(0, PICKS);
     const items = (itemLifts(usual?.data, versus?.data, inShop) ?? []).slice(0, PICKS).map((row) => ({ id: row.itemId, edge: row.lift }));
-    return answer({ matchups, items, reply: matchups[0]?.rate > 0.5 ? `These win most against ${name}.` : `Nobody beats ${name} half the time. These come closest.` });
+    return answer({ matchups, items, against: heroId, reply: matchups[0]?.rate > 0.5 ? `These win most against ${name}.` : `Nobody beats ${name} half the time. These come closest.` });
 }
 
 /** The common items of a hero that win most, in the order they are bought. */
@@ -48,7 +48,9 @@ const HABITS = {
 
 /** How a player plays, from their public matches. */
 async function scout({ accountId, name, picture }, signal) {
-    const [history, averages] = await Promise.all([getHistory(accountId, { signal }), getPlayerAverages({ signal }).catch(() => null)]);
+    // The averages only add to the answer, so it does not wait long for them.
+    const soon = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
+    const [history, averages] = await Promise.all([getHistory(accountId, { signal }), getPlayerAverages({ signal: soon }).catch(() => null)]);
     const style = styleOf(history.data, null, heroAverages(averages?.data), (id) => hero(id).name);
     const numbers = styleNumbers(style), mains = style?.mains.map((row) => row.heroId) ?? [];
     const habits = numbers.tags.map((tag) => HABITS[tag]).filter(Boolean);
@@ -70,7 +72,10 @@ function pickPlayer() {
         const found = $('[data-found]', body), input = $('[data-filter]', body);
         const list = (next, none) => {
             rows = next;
-            render(found, rows.length ? html`<ul class="list">${rows.map((p, i) => html`<li><button type="button" class="list-row" data-player="${i}">${avatar(p.picture, p.name)}<strong class="truncate">${p.name}</strong></button></li>`)}</ul>` : html`<p class="muted">${none}</p>`);
+            render(found, rows.length ? html`<ul class="list">${rows.map((p, i) => html`<li><button type="button" class="list-row" data-player="${i}">${avatar(p.picture, p.name)}<span class="grow stack-tight"><strong class="truncate">${p.name}</strong>${p.about ? html`<span class="meta truncate">${p.about}</span>` : ''}</span><span data-rank="${p.accountId}"></span></button></li>`)}</ul>` : html`<p class="muted">${none}</p>`);
+            // The rank tells namesakes apart. The list works without it.
+            const fill = ({ data }) => data.forEach(({ accountId, badge }) => { const place = badge && $(`[data-rank="${accountId}"]`, found); if (place) render(place, rankTag(badge)); });
+            if (rows.length) getRanks(rows.map((p) => p.accountId), { signal: search.signal, onUpdate: fill }).then(fill).catch(() => {});
         };
         const saved = () => list(savedPlayers().map((p) => ({ accountId: p.accountId, name: shownName(p.label, p.accountId), picture: p.avatar })), 'Type a Steam name.');
         const look = debounce(async () => {
@@ -78,10 +83,21 @@ function pickPlayer() {
             if (text.length < 2) return saved();
             try {
                 const { data } = await searchPlayers(text, { signal: search.signal });
-                if (mine === turn) list(data.map((p) => ({ accountId: p.accountId, name: shownName(p.name, p.accountId), picture: p.avatar })), 'Nobody has that name.');
+                if (mine === turn) list(data.map((p) => ({ accountId: p.accountId, name: shownName(p.name, p.accountId), picture: p.avatar, about: activity(p) })), 'Nobody has that name.');
             } catch { if (mine === turn && !search.signal.aborted) list([], 'The search did not work. Try again.'); }
         }, 300);
         input.addEventListener('input', look);
+        // Down and Up go through the list. Enter takes the player when there is only one, and goes to the list when there are more.
+        body.addEventListener('keydown', (event) => {
+            const step = { ArrowDown: 1, ArrowUp: -1 }[event.key], all = $$('[data-player]', body), at = all.indexOf(document.activeElement);
+            if (event.key === 'Enter' && document.activeElement === input) {
+                event.preventDefault();
+                if (all.length === 1) all[0].click(); else all[0]?.focus();
+            } else if (step) {
+                event.preventDefault();
+                (at + step < 0 ? input : all[Math.min(at + step, all.length - 1)])?.focus();
+            }
+        });
         on(body, 'click', '[data-player]', (event, button) => { chosen = rows[Number(button.dataset.player)]; close(); });
         saved();
         if (matchMedia('(hover: hover)').matches) input.focus();

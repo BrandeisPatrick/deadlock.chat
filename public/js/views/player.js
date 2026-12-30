@@ -347,7 +347,7 @@ export async function mount(root, { params, query, signal }) {
             ${avatar(profile?.avatarLarge || profile?.avatar || saved?.avatar, known ? name() : ' ', 'lg')}
             <div class="player-title">
                 <h1>${known ? html`<bdi>${name()}</bdi>` : html`<span class="sr-only">Loading player</span><span class="skeleton player-wait"></span>`}</h1>
-                <p class="player-facts">${badge === undefined ? '' : rankTag(badge)}${last ? html`<span>Last played ${timeAgo(last)}</span>` : ''}${keep && label && profile && label !== name().slice(0, 60) ? html`<span>Saved as <bdi>${label}</bdi></span>` : ''}
+                <p class="player-facts">${badge === undefined ? '' : rankTag(badge)}${last ? html`<span>Last played ${timeAgo(last)}</span>` : ''}${label && profile && label !== name().slice(0, 60) ? html`<span>${keep ? 'Saved' : 'Listed'} as <bdi>${label}</bdi></span>` : ''}
                 </p>
             </div>
             <div class="player-actions">
@@ -515,6 +515,9 @@ export async function mount(root, { params, query, signal }) {
         return `${length === filters.last ? 'Last' : 'All'} ${plural(length, 'match', 'matches')}`;
     }
 
+    /** Each time as many again, so that a long history is a few presses away. */
+    const step = () => Math.min(limit, 100);
+
     function drawHistory() {
         const list = inHistory();
         const section = $('[data-history]', body);
@@ -523,7 +526,7 @@ export async function mount(root, { params, query, signal }) {
             ${splits() ? segmented('games', GAMES, games, 'Kind of match') : ''}
             ${list.some(isStandard) ? tierRule('Each Standard match is measured against this player\'s own last 20 matches on the same hero before it, not against other players. Souls are compared per minute. Street Brawl gets no letters.') : ''}
             ${list.length ? (wide.matches ? matchTable : matchRows)(days, accountId, fresh, gradesOf, reviewed) : html`<p class="muted">No ${splits() ? `${games === 'brawl' ? 'Street Brawl' : 'regular'} ` : ''}matches fit these filters.</p>`}
-            ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(PAGE, list.length - limit)} more</button>` : ''}`);
+            ${list.length > limit ? html`<button class="btn btn-block" type="button" data-more data-key="more">Show ${Math.min(step(), list.length - limit)} more</button>` : ''}`);
     }
 
     /* People: two requests of their own, after the main content. They cover all matches, not the filters. */
@@ -694,7 +697,7 @@ export async function mount(root, { params, query, signal }) {
     });
     on(root, 'click', '[data-more]', () => {
         const next = inHistory()[limit];
-        limit += PAGE;
+        limit += step();
         updateState({ limit });
         drawBody();
         $(`[data-key="m${next.matchId}"]`, body)?.focus({ preventScroll: true });
@@ -715,9 +718,15 @@ export async function mount(root, { params, query, signal }) {
     });
     on(root, 'click', '[data-refresh]', refresh);
     on(root, 'click', '[data-share]', () => shareLinkOrCopy(`${name()}: Deadlock stats`, location.href));
-    on(root, 'click', '.match-link', (event, row) => {
-        // The hero cell holds the real link; the rest of the row is a larger target for the mouse.
-        if (!event.target.closest('a') && !getSelection().toString()) $('a', row).click();
+    // The hero cell holds the real link; the rest of the row is a larger target for the mouse, also to open a new tab.
+    const openRow = (event, row) => {
+        if (event.target.closest('a') || getSelection().toString()) return;
+        const { ctrlKey, metaKey, shiftKey } = event;
+        $('a', row).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ctrlKey, metaKey, shiftKey }));
+    };
+    on(root, 'click', '.match-link', openRow);
+    on(root, 'auxclick', '.match-link', (event, row) => {
+        if (event.button === 1 && !event.target.closest('a')) window.open($('a', row).href, '_blank', 'noopener');
     });
 
     wide.addEventListener('change', () => { if (matches?.length) drawBody(); }, { signal });

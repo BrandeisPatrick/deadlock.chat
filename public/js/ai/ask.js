@@ -1,4 +1,4 @@
-/** Questions for the coach, with screenshots. The talk is kept in memory only and ends with the page. */
+/** Questions for the coach, with screenshots. */
 import { hero, item } from '../core/assets.js';
 import { coachOrigin } from './site.js';
 
@@ -56,7 +56,8 @@ export function isAnswer(a) {
         isList(a.items, 4, (i) => isId(i?.id) && (i.edge === null || (Number.isFinite(i.edge) && Math.abs(i.edge) < 1))) &&
         isList(a.players, 8, (p) => isText(p?.name, 100) && (p.accountId === null || isId(p.accountId)) && typeof p.unsure === 'boolean' &&
             (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
-            [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100)));
+            [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100))) &&
+        (a.against === undefined || a.against === null || isId(a.against));
 }
 
 /** What the coach said and showed, as text, so that a later question can build on it. */

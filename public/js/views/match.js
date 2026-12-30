@@ -76,6 +76,9 @@ function showMatch(root, matchId, query, signal) {
     };
     let review;
     let focusMovement;
+    // A link can ask for the review: it opens, and the page goes to it.
+    let wanted = query.get('review') === '1';
+    let left = null;
 
     /** Everything the section renderers read. */
     function view() {
@@ -113,7 +116,7 @@ function showMatch(root, matchId, query, signal) {
             signal, matchPaths: state.metadata?.matchPaths ?? null
         });
         mountReview();
-        loadOwn().finally(() => { result.style.minHeight = ''; });
+        loadOwn().finally(() => { result.style.minHeight = ''; if (!signal.aborted) seekReview(); });
     }
 
     function draw() {
@@ -144,7 +147,9 @@ function showMatch(root, matchId, query, signal) {
         const mine = new AbortController();
         review = mine;
         const old = $('.match-review', root);
-        const expanded = Boolean($('details[open]', old));
+        const asked = wanted;
+        wanted = false;
+        const expanded = asked || Boolean($('details[open]', old));
         const container = document.createElement('div');
         // Space for the panel is kept free while it is built, so what is below does not jump.
         container.className = 'match-review is-loading';
@@ -166,6 +171,15 @@ function showMatch(root, matchId, query, signal) {
         }
         container.classList.remove('is-loading');
         container.style.minHeight = '';
+        // Whoever comes back to this page returns to the place they left.
+        if (asked && !height && !mine.signal.aborted) { left = Math.round(scrollY); seekReview(); }
+    }
+
+    /** Brings the review of a link into sight. What is above it grows later, so this runs again then, unless the reader has moved on. */
+    function seekReview() {
+        if (left === null || Math.abs(scrollY - left) > 2) return;
+        $('.match-review', root).scrollIntoView({ block: 'start' });
+        left = Math.round(scrollY);
     }
     signal.addEventListener('abort', () => review?.abort(), { once: true });
 

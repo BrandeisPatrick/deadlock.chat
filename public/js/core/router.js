@@ -172,7 +172,12 @@ export function startRouter(root, { onRoute, onError }) {
         }
     }
 
-    window.addEventListener('hashchange', render);
+    window.addEventListener('hashchange', () => {
+        const { state } = history;
+        // A step into or out of a sheet stays on the same screen. Forward to a sheet draws it again, from the address.
+        if (state?.entry && state.entry === entry && (!state.sheet || document.querySelector('dialog[open]'))) return;
+        render();
+    });
     window.addEventListener('pagehide', leavePlace);
     render();
 }

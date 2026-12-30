@@ -59,9 +59,17 @@
 .player-stats .stat:first-child { grid-column: 1 / -1; }
 .stat-change { display: block; }
 @media (min-width: 860px) {
-    .record { min-height: 200px; }
+    /* Side by side, so that the first matches are on the first screen. */
+    .player-filters { display: flex; align-items: center; gap: 20px; }
+    .player-filters .seg button { min-width: 84px; }
+    [data-summary]:has(> .record) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; }
+    .player-body .grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    [data-history] { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+    [data-history] > * { grid-column: 1 / -1; }
+    [data-history] > .seg { grid-column: 1; }
+    [data-history] > .seg + .rule { grid-column: 2; }
     .record > div { padding-inline: 14px; }
-    .record > img { right: 56px; width: 180px; }
+    .record > img { right: 24px; width: 160px; }
     .player-stats { grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr)); }
     .player-stats .stat:first-child { grid-column: auto; }
 }

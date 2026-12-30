@@ -71,6 +71,11 @@ export function mountCards(container, review, { heroId, signal }) {
         next.textContent = at === all.length - 1 ? 'Start over' : 'Next';
         $('[role=status]', container).textContent = `${at + 1} of ${all.length}`;
     }
-    on(container, 'click', '[data-step]', (event, button) => show((at + Number(button.dataset.step) + all.length) % all.length), { signal });
+    on(container, 'click', '[data-step]', (event, button) => {
+        show((at + Number(button.dataset.step) + all.length) % all.length);
+        // The next card is read from its top, also when the last one was longer than the screen.
+        const box = $('.cards', container);
+        if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+    }, { signal });
     show(0);
 }

@@ -422,7 +422,7 @@ function readAnswer(answer, players, offer, allowed, playing) {
     return {
         reply: mend(reply, allowed), wrong: [...new Set(figures(plain(reply)).filter((n) => !allowed.has(n)))], counters,
         steps: value.steps.map((row) => ({ sign: row?.sign, text: short(row?.text, STEP)?.replace(/[\s.…]+$/, '') })).filter((step) => step.text && SIGNS.includes(step.sign)).slice(0, STEPS),
-        items: [...new Set(value.items)].map((n) => Number.isInteger(n) && offer[n - 1]).filter(Boolean).slice(0, ITEMS).map(({ item, edge }) => ({ id: item.id, edge }))
+        items: [...new Set(value.items)].map((n) => Number.isInteger(n) && offer[n - 1]).filter(Boolean).slice(0, ITEMS)
     };
 }
 
@@ -462,7 +462,9 @@ export async function answerQuestion(turns, { ask, get }) {
     const place = (i) => (order.includes(i) ? order.indexOf(i) : NAMED);
     const shown = players.map((player, i) => ({ ...player, i })).filter((p) => ['enemy', 'unknown'].includes(p.side) || (p.side === 'you' && p.style)).sort((a, b) => (a.side === 'you') - (b.side === 'you') || place(a.i) - place(b.i));
     return {
-        reply: best.reply, steps: best.steps, heroes: strongest, items: best.items,
+        reply: best.reply, steps: best.steps, heroes: strongest, items: best.items.map(({ item, edge }) => ({ id: item.id, edge })),
+        // The enemy that the points of the items are about, null when they compare items of one price.
+        against: best.items.find((one) => one.edge !== null)?.against ?? null,
         matchups: matchups.map(({ heroId, rate, expected }) => ({ heroId: reading.playing, enemyId: heroId, rate, expected })),
         players: shown.map(({ name, accountId, unsure, heroId, side, style, i }) => ({ name, accountId, unsure, heroId, side, ...styleNumbers(style), counter: best.counters.get(i) ?? null }))
     };

@@ -11,14 +11,15 @@
 .ai-main .field { max-width: 360px; }
 .ai-main [data-notice]:empty { display: none; }
 .ai-review { gap: 12px; overflow-wrap: anywhere; }
-.cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 8px); }
 .cards-line { position: relative; height: 14px; margin: 4px 0; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 2px no-repeat; }
 .cards-line i { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--card, var(--muted)); border: 2px solid var(--surface); }
 .cards-line i.is-on { scale: 1.6; z-index: 1; }
-/* All cards share one cell, so the buttons below stay where they are. */
+/* All cards share one cell, so the buttons below stay where they are. The first card is by far the longest: on a phone the others do not wait for it with an empty half. */
 .cards-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
 .card { grid-area: 1 / 1; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 4px 0; border: 0; background: none; visibility: hidden; }
 .card.is-on { visibility: visible; }
+@media (max-width: 599.98px) { .card[data-card=plain]:not(.is-on) { display: none; } }
 [data-card=good], [data-card=tip] { --card: var(--pos); }
 [data-card=missed] { --card: #8a5a00; }
 [data-card=cost] { --card: var(--neg); }

@@ -1,18 +1,24 @@
 /* Coach: the talk on its dark stage, the posters to press, the pictures of an answer, and the newest reviews. */
-.coach-page { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1000px) { .coach-page { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; gap: 40px; } }
+/* Plain stacks are columns, not grids: Safari lays grids inside grids out again and again, which made every key press here take a tenth of a second. */
+.view:has(> .coach-page), .coach-page, .talk, .stage { display: flex; flex-direction: column; }
+.coach-page { gap: var(--section); }
+@media (min-width: 1000px) { .coach-page { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; gap: 40px; } }
+.view:has(> .coach-page) { gap: 16px; }
 .talk { gap: 10px; }
-.stage { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); padding: 18px 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
+.stage { gap: 20px; padding: 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
 .talk-log { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.talk-log > * { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
 .stage .says { padding: 0; border: 0; background: none; }
-.talk-you { justify-self: end; display: flex; align-items: center; gap: 14px; max-width: 92%; scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
+.talk-you { justify-self: end; display: flex; align-items: center; gap: 14px; max-width: 92%; }
 .talk-you .says-line { justify-items: end; --strip: #eec5ae; }
 .talk-you .says-line b { color: #f3a98a; }
 .talk-you .says-line p { white-space: pre-wrap; }
 /* The same strip, turned round, with its tail towards the head on the right. */
 .talk-you .says-line p::before { scale: -1 1; }
 .talk-you .says-line p::after { right: auto; left: calc(100% - 5px); scale: -1 1; }
-.talk-you img { max-width: min(100%, 320px); max-height: 200px; border: 3px solid #fbf3df; border-radius: 6px; rotate: 1deg; }
+.talk-pics { display: flex; justify-content: end; gap: 8px; }
+.talk-you img { max-width: min(100%, 320px); max-height: min(200px, 26vh); border: 3px solid #fbf3df; border-radius: 6px; rotate: 1deg; }
+.talk-pics:has(> :nth-child(2)) img { flex: 0 1 96px; min-width: 0; height: 96px; object-fit: cover; }
 .talk-head { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border: 2px solid var(--ink); border-radius: 50%; background: #5b7fd0; color: #fbf3df; }
 /* The three squares that the game shows while somebody types. */
 .talk-wait { display: flex; align-items: center; gap: 5px; min-height: 22px; }
@@ -33,7 +39,7 @@
 .poster:nth-child(2) { --paper: #e58c45; rotate: 1deg; }
 .poster:nth-child(3) { --paper: #a8dfba; rotate: -.6deg; }
 .poster:nth-child(4) { --paper: #c3abea; rotate: 1.4deg; }
-.poster:focus-within { outline: 2px solid var(--on-plate); outline-offset: 2px; }
+.poster:focus-within { outline: 2px solid var(--on-plate); outline-offset: 2px; border-radius: var(--round-in); }
 /* Once the talk has begun they are only a row of answers to choose from. */
 .posters.is-small { display: flex; flex-wrap: wrap; gap: 8px; }
 .is-small .poster { flex-direction: row; gap: 8px; min-height: var(--tap); padding: 0 14px; font-size: 14px; }
@@ -42,14 +48,20 @@
 
 /* ---------- Your words ---------- */
 
-.talk-box { position: sticky; bottom: calc(var(--tabbar) + var(--safe-bottom) + 8px); z-index: 2; display: grid; gap: 10px; background: var(--plate); }
-/* Nothing of the talk shows between the box and the edge it sticks to. */
-.talk-box::before { content: ''; position: absolute; z-index: -1; inset: -8px 0; background: var(--plate); }
-.talk-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 4px 4px 4px 16px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); cursor: text; }
-.talk-line textarea { width: 100%; min-height: 44px; max-height: 160px; padding: 10px 0; border: 0; background: none; font-size: 16px; line-height: 24px; resize: none; }
+.talk-box { position: relative; z-index: 2; display: grid; gap: 10px; scroll-margin-bottom: calc(var(--tabbar) + var(--safe-bottom) + 12px); }
+/* Within reach in a long talk, where the screen has room for it. Nothing of the talk shows beside or below it. */
+@media (min-height: 480px) { .has-talk .talk-box { position: sticky; bottom: calc(var(--tabbar) + var(--safe-bottom) + 8px); } }
+.has-talk .talk-box::before { content: ''; position: absolute; z-index: -1; inset: -8px; background: var(--plate); }
+.talk-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 5px; border: var(--edge); border-radius: var(--round-in); background: var(--surface); color: var(--text); }
+.talk-line label { padding: 10px 0 10px 10px; cursor: text; }
+/* Whole lines only, six at most. */
+.talk-line textarea { display: block; field-sizing: content; width: 100%; height: 24px; min-height: 24px; max-height: 144px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 16px; line-height: 24px; resize: none; }
+@supports (field-sizing: content) { .talk-line textarea { height: auto; } }
+@media (max-height: 479.98px) { .talk-line textarea { max-height: 72px; } }
 .talk-line textarea::placeholder { color: var(--muted); opacity: 1; }
 .talk-line textarea:focus-visible { outline: 0; }
-.talk-line:focus-within { outline: 2px solid #9fe3bd; outline-offset: 2px; }
+.talk-line:focus-within, .is-drop .talk-line { outline: 2px solid #9fe3bd; outline-offset: 2px; }
+.is-drop .talk-line { outline-style: dashed; }
 .talk-line .btn { width: 52px; padding: 0; }
 .talk-line .btn:is(::before, ::after) { clip-path: var(--torn-s); }
 .talk-shots { display: flex; gap: 12px; padding-top: 8px; }

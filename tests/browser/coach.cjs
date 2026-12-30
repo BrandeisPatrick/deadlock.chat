@@ -168,6 +168,37 @@ async function run(name) {
     assert(jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg.length < 700_000);
     assert.deepEqual(Object.keys(first.body), ['turns']);
 
+    // In a long talk a failure is said where the eyes are, and what was typed in the meantime stays.
+    const inSight = (locator) => locator.evaluate((e) => { const { top, bottom } = e.getBoundingClientRect(), bar = document.querySelector('#nav').getBoundingClientRect().top; return top > 0 && bottom <= (bar > innerHeight / 2 ? bar : innerHeight) + 1; });
+    reply = { status: 429, body: { error: 'busy' } };
+    await box.fill('First');
+    await box.press('Enter');
+    await box.fill('Second');
+    await page.getByText('needs a few seconds between questions').waitFor();
+    await page.waitForTimeout(200);
+    assert(await inSight(page.locator('[data-notice]')), 'the failure is in sight');
+    assert.equal(await box.inputValue(), 'First\nSecond');
+    await box.fill('');
+
+    // A picture can be pasted and dropped anywhere on the page.
+    await page.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = c.height = 40; c.getContext('2d').fillRect(0, 0, 40, 40);
+        const blob = await new Promise((done) => { c.toBlob(done, 'image/png'); });
+        const data = new DataTransfer(); data.items.add(new File([blob], 'a.png', { type: 'image/png' }));
+        document.activeElement.blur();
+        document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        document.querySelector('h1').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    });
+    await page.locator('[data-shots] img').nth(1).waitFor();
+    for (const left of [1, 0]) { await page.locator('[data-drop]').first().click(); assert.equal(await page.locator('[data-shots] img').count(), left); }
+
+    // A phone can drop the page while the game is in front. The talk is still there, without its pictures.
+    await page.reload();
+    await page.locator('.pic-player').first().waitFor();
+    assert.equal(await page.locator('.talk-you').count(), 1);
+    assert.equal(await page.locator('.talk-you img').count(), 0);
+    reply = { status: 200, body: { answer: ANSWER, left: 2 } };
+
     // A second question carries the talk, but only a new picture is attached.
     hold = 0;
     await box.fill('And their support?');

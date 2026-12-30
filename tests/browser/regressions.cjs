@@ -60,8 +60,10 @@ const tests = {
   async picker() {
     for (const kind of ['empty', 'failed', 'saved']) await run(async (p, c) => {
       if (kind !== 'saved') await c.route('**/match-history*', (r) => new Promise((go) => { setTimeout(go, 1500); }).then(() => (kind === 'empty' ? r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }) : r.fulfill({ status: 500, headers: cors, body: 'x' }))));
-      if (kind === 'saved') { await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row'); await p.evaluate(() => localStorage.setItem('deadlock_players_v2', JSON.stringify([{ accountId: 187900814, label: 'V', avatar: '' }]))); }
-      await p.goto(base + '#/matchups'); if (kind === 'saved') await p.reload();
+      await p.goto(base + (kind === 'saved' ? '#/player/187900814' : '#/settings')); if (kind === 'saved') await p.waitForSelector('.match-row');
+      // Example players are not shown there, a saved one is.
+      await p.evaluate(() => localStorage.setItem('deadlock_players_v2', JSON.stringify([{ accountId: 187900814, label: 'V', avatar: '' }])));
+      await p.goto(base + '#/matchups'); await p.reload();
       await p.waitForSelector('.hero-grid'); const top = () => p.evaluate(() => document.querySelector('.hero-grid').getBoundingClientRect().top + scrollY);
       const a = await top(); await p.waitForTimeout(kind === 'failed' ? 9000 : 4000); const b = await top();
       ok(`picker ${kind}: grid stays`, Math.abs(a - b) < 1, `${a} -> ${b} | ${(await p.evaluate(() => { const s = document.querySelector('[data-yours]'); return s ? `${s.hidden} ${s.innerText.replace(/\n/g, ' | ')}` : 'none'; })).slice(0, 160)}`);

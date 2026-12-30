@@ -57,6 +57,7 @@ export function pictures({ steps, heroes, matchups, items, players, phases = [],
 }
 
 /** What the small numbers on the pictures mean, only for those that are there. */
-export function legend({ items, players, phases = [] }) {
-    return [items.length || phases.length ? 'The points are extra wins in a hundred matches.' : '', players.some((p) => p.usualSouls) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
+export function legend({ items, players, phases = [], against = null }) {
+    const rated = phases.length || items.some(({ edge }) => edge !== null);
+    return [!rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.usualSouls) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
 }

@@ -84,7 +84,7 @@ async function check(b, width) {
     await input.fill(name);
     await input.press('Enter');
     pending.resolve();
-    await page.locator('.search-status').filter({ hasText: /numeric Steam profile link or SteamID64/ }).waitFor();
+    await page.locator('.search-status').filter({ hasText: /SteamID64 tells them apart/ }).waitFor();
     assert.equal(await choices.count(), 2);
     for (const [i, id] of accounts.entries()) {
       const option = choices.nth(i);

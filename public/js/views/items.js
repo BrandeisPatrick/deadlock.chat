@@ -1,5 +1,5 @@
 /** Item statistics: what to buy, compared with other items of the same tier. */
-import { emptyBox, errorBox, heroIcon, html, icon, itemIcon, edgeBar, edgeText, debounce, loadStyles, on, openSheet, pickHero, render, segmented, skeleton, stat, tierMark, $ } from '../core/ui.js';
+import { emptyBox, errorBox, heroIcon, html, icon, itemIcon, edgeBar, edgeText, debounce, loadStyles, on, openSheet, pickHero, render, segmented, skeleton, stat, stepIntoSheet, tierMark, $ } from '../core/ui.js';
 import { ensureItems, hero, heroList, item } from '../core/assets.js';
 import { apiUrl, getHeroStats, getItemStats } from '../core/deadlock.js';
 import { getJson } from '../core/http.js';
@@ -221,7 +221,7 @@ export async function mount(root, { query, signal }) {
         if (!view.open) return;
         const known = shopItem(view.open);
         if (!known) { closeSheet(); return; }
-        if (!sheet) sheet = openSheet(known.name, html`<div class="stack sheet-hero" data-item-sheet></div><section class="stack" data-buyers></section>`, { onClose: closeSheet });
+        if (!sheet) sheet = openSheet(known.name, html`<div class="stack sheet-hero" data-item-sheet></div><section class="stack" data-buyers></section>`, { onClose: closeSheet, addressed: true });
         const { shown } = stats.state;
         const row = entries.find((r) => r.id === view.open);
         const who = shown.hero ? `${hero(shown.hero).name} matches` : 'all matches played';
@@ -345,6 +345,7 @@ export async function mount(root, { query, signal }) {
     });
     on(root, 'click', '[data-open]', (event, target) => {
         view.open = Number(target.dataset.open);
+        stepIntoSheet();
         replaceQuery({ item: view.open });
         drawSheet();
     });

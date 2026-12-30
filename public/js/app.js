@@ -1,7 +1,7 @@
 /** App entry: shell, navigation, sync and routing. */
 import { loadAssets } from './core/assets.js';
 import { startRouter } from './core/router.js';
-import { errorBox, html, icon, render, sign, toast, $ } from './core/ui.js';
+import { errorBox, html, icon, render, sign, toast, watchAvatars, $ } from './core/ui.js';
 import { mountSyncPill } from './core/sync-panel.js';
 import { onPlayers, startBackgroundSync } from './core/players.js';
 import { store } from './core/store.js';
@@ -28,6 +28,7 @@ render(nav, TABS.map(([id, href, label]) => html`<a href="${href}" data-tab="${i
 render(subnav, STATS.map(([id, label]) => html`<a href="#/${id}" data-tab="${id}">${label}</a>`));
 render($('#settings-link'), icon('settings', 22));
 mountSyncPill($('#sync'));
+watchAvatars();
 // Following the link would change the hash, which is the route.
 $('.skip-link').addEventListener('click', (event) => {
     event.preventDefault();

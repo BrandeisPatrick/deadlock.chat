@@ -134,11 +134,13 @@ export async function mount(root, { query, signal }) {
     }
 
     function loadFromMatch() {
+        // The heroes go into the address, so they wait until the sheet has left it.
+        let loaded = () => {};
         const { body, close } = openSheet('Load from a match', html`<form class="section" data-match>
             <label class="field">Match id<input class="input" name="match" inputmode="numeric" autocomplete="off" placeholder="159225071" required></label>
             <p class="muted small">If one of your saved players was in the match, their team becomes your side. Otherwise Team 1 does.</p>
             <p class="draft-error" role="alert" data-error></p>
-            <button class="btn btn-primary btn-block" type="submit">Load heroes</button></form>`);
+            <button class="btn btn-primary btn-block" type="submit">Load heroes</button></form>`, { onClose: () => { if (!signal.aborted) loaded(); } });
         on(body, 'submit', '[data-match]', async (event, form) => {
             event.preventDefault();
             const matchId = form.elements.match.value.match(/\d+/)?.[0];
@@ -155,9 +157,11 @@ export async function mount(root, { query, signal }) {
                 const you = match.players.find((p) => saved.has(p.accountId));
                 const mine = you?.team ?? 0;
                 const heroesOf = (team) => match.players.filter((p) => p.team === team).map((p) => p.heroId).slice(0, TEAM_SIZE);
+                loaded = () => {
+                    setTeams({ a: heroesOf(mine), b: heroesOf(1 - mine) });
+                    toast(`${you ? `${saved.get(you.accountId)}'s team` : 'Team 1'} is your side.${match.gameMode === 1 ? '' : ' The numbers are for standard matches.'}`);
+                };
                 close();
-                setTeams({ a: heroesOf(mine), b: heroesOf(1 - mine) });
-                toast(`${you ? `${saved.get(you.accountId)}'s team` : 'Team 1'} is your side.${match.gameMode === 1 ? '' : ' The numbers are for standard matches.'}`);
             } catch (error) {
                 if (!signal.aborted) fail(error?.kind === 'missing' ? 'There is no match with that id.' : error?.name === 'ApiError' ? error.message : 'This match has no player data.');
             }

@@ -112,7 +112,7 @@ test('a lobby: read, looked up, answered, with a card for each player', async (t
     const { left, answer: { matchups, ...shown } } = await response.json();
     assert.equal(left, 7);
     assert.deepEqual(matchups.map((m) => ({ ...m, expected: Math.round(m.expected * 1000) / 1000 })), [{ heroId: ABRAMS, enemyId: HAZE, rate: 0.471, expected: 0.48 }]);
-    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, heroes: [], items: [], players: [
+    assert.deepEqual(shown, { reply: REPLY, steps: STEPS, heroes: [], items: [], against: null, players: [
         { name: 'Night Owl', accountId: 11, unsure: false, heroId: HAZE, side: 'enemy', tags: ['Farms heavily', 'Hard to kill', 'Mostly plays Haze'], matches: 20, winRate: 0.5, soulsPerMin: 1500, usualSouls: 1200, kda: '7.0/4.0/9.0', fights: 16, usualFights: 17, deaths: 4, usualDeaths: 7, counter: 'Walk into their camps before the lanes open up.' },
         { name: 'Ghost', accountId: null, unsure: false, heroId: SEVEN, side: 'enemy', tags: [], matches: 0, winRate: null, soulsPerMin: null, usualSouls: null, kda: null, fights: null, usualFights: null, deaths: null, usualDeaths: null, counter: 'Stay out of the open when Storm Cloud starts.' },
         { name: 'Me', accountId: 33, unsure: false, heroId: ABRAMS, side: 'you', tags: ['Mostly plays Abrams'], matches: 12, winRate: 0.5, soulsPerMin: 1200, usualSouls: 1200, kda: '7.0/7.0/9.0', fights: 16, usualFights: 17, deaths: 7, usualDeaths: 7, counter: null }
@@ -229,7 +229,7 @@ test('a question without pictures, and one that has nothing to do with the game'
     const plain = { turns: [{ role: 'user', text: 'What does Echo Shard cost?' }] };
     reading({ about: ['other'], shows: '', playing: 'unknown', players: [], heroes: ['Haze', 'unknown'], items: ['echo shard', 'No Such Item'] });
     answers({ reply: 'It costs 6,400 souls.', steps: [], items: [1], counters: [{ line: 'Nobody here.', player: 1 }] });
-    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], heroes: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], players: [] });
+    assert.deepEqual(await asked(plain), { reply: 'It costs 6,400 souls.', steps: [], heroes: [], matchups: [], items: [{ id: ECHO_SHARD, edge: null }], against: null, players: [] });
     assert.equal(prompts[0].messages[0].content.length, 1);
     assert.match(said(1), /Echo Shard: tier 4 spirit item, 6,400 souls, has to be activated\. [A-Z][a-z]+/, 'with what it does');
     assert.match(said(1), /Abilities of Haze/);
@@ -380,13 +380,14 @@ test('items against one enemy on the hero of the visitor, also for a matchup, an
     answers({ items: [1], counters: [] });
     for (const about of [['matchup'], ['items']]) {
         reading({ about, heroes: ['Haze'], players: [] });
-        assert.deepEqual((await asked()).items.map((item) => item.id), [special]);
+        const { items, against } = await asked();
+        assert.deepEqual([items.map((item) => item.id), against], [[special], HAZE]);
         assert.match(said(1), /Wins \d\.\d points more than expected against Haze\./);
     }
     special = null;
     calls.length = 0;
     fake.heroTotals = [[ABRAMS, 5000]];
-    await asked();
+    assert.equal((await asked()).against, null);
     assert.match(said(1), /points (?:more|less) than other items of its price on Abrams/);
     assert.equal(calls.filter((url) => url.includes('item-stats')).length, 3);
 });

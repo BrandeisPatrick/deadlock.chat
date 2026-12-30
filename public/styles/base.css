@@ -142,7 +142,8 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 }
 
 .sync-pill { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--tap); padding: 0 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.sync-pill i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pos); }
+.sync-pill i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.sync-pill[data-state] i { background: var(--pos); }
 .sync-pill span { overflow: hidden; text-overflow: ellipsis; }
 .sync-pill[data-state='syncing'] i { background: var(--accent); animation: blink 1s steps(2, jump-none) infinite; }
 .sync-pill:is([data-state='offline'], [data-state='limited'], [data-state='idle']) i { background: var(--dim); }

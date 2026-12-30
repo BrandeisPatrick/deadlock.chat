@@ -235,7 +235,7 @@ async function showTopHeroes(section, signal) {
             .slice(0, TOP_HEROES);
         section.hidden = !top.length;
         render(section, html`<div class="section-head"><h2>Winning heroes this week</h2></div>
-            <ul class="list">${top.map(({ heroId, matches, rate }) => html`<li><a class="list-row" href="#/matchups/${heroId}">
+            <ul class="list">${top.map(({ heroId, matches, rate }) => html`<li><a class="list-row" href="#/matchups/${heroId}?days=7">
                 ${heroIcon(heroId)}<span class="grow stack-tight"><strong class="truncate">${hero(heroId).name}</strong><span class="meta">${num(matches)} matches</span></span>
                 <span class="mono">${pct(rate)}</span>${icon('chevron')}
             </a></li>`)}</ul>

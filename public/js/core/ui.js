@@ -107,9 +107,21 @@ export function itemIcon(id, size = 'md') {
 
 export function avatar(url, name = '', size = 'md') {
     const src = safeUrl(url);
+    const initial = [...String(name)].slice(0, 1).join('').toUpperCase() || '?';
     return html`<span class="avatar avatar-${size}">${src
-        ? html`<img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-        : html`<b aria-hidden="true">${[...String(name)].slice(0, 1).join('').toUpperCase() || '?'}</b>`}</span>`;
+        ? html`<img src="${src}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-initial="${initial}">`
+        : html`<b aria-hidden="true">${initial}</b>`}</span>`;
+}
+
+/** Without a connection there is no picture: the initial takes its place. */
+export function watchAvatars() {
+    document.addEventListener('error', ({ target }) => {
+        if (!target.dataset?.initial) return;
+        const initial = document.createElement('b');
+        initial.setAttribute('aria-hidden', 'true');
+        initial.textContent = target.dataset.initial;
+        target.replaceWith(initial);
+    }, true);
 }
 
 /** Rank emblem with its name; renders "Unranked" when there is no badge. */
@@ -203,25 +215,47 @@ export function toast(message, { href, label } = {}) {
     wait();
 }
 
+/** A step in the history for a sheet, so that the Back button of a phone closes the sheet and stays on the screen. */
+export function stepIntoSheet() {
+    if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, '');
+}
+
 /**
  * Opens a modal: a bottom sheet on phones, a centred dialog on larger screens.
  * Returns { body, close }. onClose runs however it is closed.
+ * addressed: the address says that it is open. Then its opener takes the step, when there is one to take.
  */
-export function openSheet(title, fragment, { onClose, wide = false } = {}) {
+export function openSheet(title, fragment, { onClose, wide = false, addressed = false } = {}) {
+    if (!addressed) stepIntoSheet();
     const dialog = document.createElement('dialog');
     dialog.className = `sheet${wide ? ' sheet-wide' : ''}`;
     dialog.setAttribute('aria-label', title);
     render(dialog, html`<header><h2>${title}</h2><button class="icon-btn" type="button" data-close aria-label="Close">${icon('close')}</button></header><div class="sheet-body">${fragment}</div>`);
-    const close = () => dialog.open && dialog.close();
-    const leave = () => close();
+    const leave = () => dialog.open && dialog.close();
+    // Only for a step back to the screen below. After a link in the sheet, onClose has to wait until the next screen has taken over.
+    const stepped = () => { if (history.state?.entry && !history.state.sheet) leave(); };
+    let closing = false;
+    const close = () => {
+        if (closing || !dialog.open) return;
+        closing = true;
+        if (!history.state?.sheet) { leave(); return; }
+        // The step back closes it, so that onClose already finds the address of the screen below.
+        history.back();
+        setTimeout(leave, 400);
+    };
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
     dialog.addEventListener('click', (event) => { if (event.target === dialog || event.target.closest('[data-close]')) close(); });
     dialog.addEventListener('close', () => {
+        window.removeEventListener('popstate', stepped);
         window.removeEventListener('hashchange', leave);
+        // The browser can close it by itself, for example at a second press of Escape.
+        if (!closing && history.state?.sheet) history.back();
         const message = $('#toast', dialog);
         if (message) document.body.append(message);
         dialog.remove();
         onClose?.();
     });
+    window.addEventListener('popstate', stepped);
     window.addEventListener('hashchange', leave);
     document.body.append(dialog);
     dialog.showModal();

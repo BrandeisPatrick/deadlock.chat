@@ -132,9 +132,9 @@ async function check(b, width) {
     assert.match(await card.innerText(), /You won[\s\S]*10:00[\s\S]*KDA[\s\S]*usual 1\.0[\s\S]*Haze on the enemy team left/i);
     assert(!await back.isVisible());
     assert((await next.boundingBox()).height >= 44);
-    const place = (await next.boundingBox()).y;
     await next.click();
     await card.getByText(unsafe, { exact: true }).waitFor();
+    const place = (await next.boundingBox()).y;
     assert.match(await card.innerText(), /Costly[\s\S]*3:20[\s\S]*1 objective lost/i);
     assert.equal(await page.locator('.cards a, .cards script, .cards img[src*="invalid"]').count(), 0);
     await next.press('Enter');

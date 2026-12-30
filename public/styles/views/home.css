@@ -61,6 +61,7 @@
 [data-personal] .saved-example { display: inline; }
 .saved-last { grid-area: last; align-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; white-space: nowrap; }
 .saved-hero { display: none; }
+@media (max-width: 359.98px) { .saved-last .hero-icon { display: none; } }
 .saved-wait { width: 120px; height: 14px; margin: 5px 0; border-radius: 7px; background: var(--surface-2); }
 .saved-form { grid-area: form; display: grid; justify-items: end; gap: 4px; font-size: 13px; color: var(--muted); }
 .form-marks { display: flex; gap: 2px; height: 18px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 1px no-repeat; }
