@@ -63,7 +63,7 @@ export function isAnswer(a) {
             (p.heroId === null || isId(p.heroId)) && SIDES.includes(p.side) && isList(p.tags, 3, (tag) => isText(tag, 60)) && (p.traits === undefined || isList(p.traits, 6, isTrait)) && Number.isSafeInteger(p.matches) && p.matches >= 0 &&
             [p.winRate, p.soulsPerMin, p.usualSouls, p.fights, p.usualFights, p.deaths, p.usualDeaths].every(isNumber) && (p.counter === null || isText(p.counter, 100))) &&
         (a.against === undefined || a.against === null || isId(a.against)) &&
-        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && isList(a.choice.options, 4, (o) => isText(o?.text, 40) && isPicture(o.picture))));
+        (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && [undefined, true, false].includes(a.choice.pick) && isList(a.choice.options, 4, (o) => isText(o?.text, 40) && isPicture(o.picture))));
 }
 
 /** What the coach said and showed, as text, so that a later question can build on it. */
@@ -73,7 +73,7 @@ function recall({ reply, steps, heroes, matchups, items, players, phases = [], c
         items.length && `Items: ${names(items)}`, ...phases.map((p) => `${p.label} items: ${names(p.items)}`),
         ...players.map((p) => `${p.name} (${p.side}): ${[...p.tags, p.traits?.length && p.traits.map((t) => `${TRAIT_NAMES[t.key].toLowerCase()} ${traitTier(t)}`).join(', '), p.counter].filter(Boolean).join('. ') || (p.accountId ? 'found' : 'not found')}`),
         // worker/ask.mjs looks for these words.
-        choice && `Asked back: ${choice.text} ${choice.options.map((o) => o.text).join(' / ')}`
+        choice && `Asked back: ${choice.text} ${choice.options.map((o) => o.text).join(' / ')}`.trim()
     ].filter(Boolean).join('\n').slice(0, 4000);
 }
 

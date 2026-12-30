@@ -250,6 +250,21 @@ async function run(name) {
     assert.equal(await box.inputValue(), 'Half a thou', 'a tap leaves the box alone');
     assert.equal(await page.locator('.choice').count(), 1, 'only the newest question can be answered');
 
+    // Which hero: one button opens the list of all heroes. Closing it asks nothing.
+    reply.body = { answer: { ...ANSWER, reply: 'That depends on you.', steps: [], matchups: [], items: [], players: [], heroes: [], choice: { text: 'Which hero do you play?', options: [], pick: true } }, left: 5 };
+    await box.fill('What do I buy?');
+    await box.press('Enter');
+    await page.getByRole('button', { name: 'Choose a hero' }).click();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    const before = asked.length;
+    await shot('pick', true); await wideEnough('pick');
+    await page.getByRole('button', { name: 'Choose a hero' }).click();
+    await page.locator('dialog [data-name=infernus]').click();
+    await page.waitForFunction((n) => document.querySelectorAll('.talk-you').length === n && !document.querySelector('.talk-wait'), 6);
+    assert.equal(asked.length, before + 1);
+    assert.deepEqual(asked.at(-1).body.turns.slice(-2).map((t) => t.text.split('\n').at(-1)), ['Asked back: Which hero do you play?', 'Infernus']);
+
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };
     await box.fill('Third');

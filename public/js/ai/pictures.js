@@ -64,9 +64,9 @@ function spotlight({ heroId, rate, kinds = [] }) {
 const DRAWN = { fight: 'swords', carry: 'farm', tank: 'defend', support: 'group', easy: 'star', hard: 'alert' };
 const drawn = (name, size) => icon(DRAWN[name] ?? name, size);
 
-/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. */
-export const choices = ({ text, options, kind = '' }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
-    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}</ul></div>`;
+/** A question of the coach with a button for each answer. kind: the common question that a button goes on with; without it the answer goes to the coach. said: the reply above it, which is not said twice. With pick there is one button, which opens the list of all heroes. */
+export const choices = ({ text, options, kind = '', pick = false }, said) => html`<div class="choice" role="group" aria-label="${text}">${text === said ? '' : html`<p>${text}</p>`}<ul>${options.map((option, i) => html`<li>
+    <button class="btn" type="button" data-choice="${i}" data-kind="${kind}">${typeof option.picture === 'number' ? heroIcon(option.picture, 'sm') : drawn(option.picture, 22)}<span>${option.text}</span></button></li>`)}${pick ? html`<li><button class="btn" type="button" data-pick>${icon('heroes', 22)}<span>Choose a hero</span></button></li>` : ''}</ul></div>`;
 
 /** What to do, each with its sign. */
 const order = ({ sign, text }) => html`<li><i>${drawn(sign, 20)}</i><span>${text}</span></li>`;

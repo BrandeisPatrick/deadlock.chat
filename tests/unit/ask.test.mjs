@@ -32,7 +32,7 @@ const READING = {
 };
 const REPLY = 'Night Owl is the one to watch. Meet them in their jungle early.';
 const STEPS = [{ text: 'Invade the jungle together', sign: 'group' }, { text: 'Save your charge for Haze', sign: 'save' }];
-const ANSWER = { reply: REPLY, steps: STEPS, items: [], heroes: [], question: { text: '', options: [] }, counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
+const ANSWER = { reply: REPLY, steps: STEPS, items: [], heroes: [], question: { text: '', wants: 'nothing', options: [] }, counters: [{ line: 'Walk into their camps before the lanes open up.', player: 1 }, { line: 'Stay out of the open when Storm Cloud starts.', player: 2 }] };
 
 const profile = (id, name, recent = 50) => ({ account_id: id, personaname: name, matches_played_last_30d: recent, friends: [] });
 const row = (i, more) => ({ match_id: 1000 + i, hero_id: HAZE, start_time: 1797000000 - i * 4000, game_mode: 1, match_mode: 4, player_team: 0, match_result: i % 2, player_kills: 7, player_deaths: 4, player_assists: 9, match_duration_s: 1800, net_worth: 45_000, ...more });
@@ -459,7 +459,10 @@ test('a question back: short answers with a picture each, and never twice in a r
     const option = (text, picture) => ({ text, picture }), text = 'What do you like to play?';
     const choice = async (question, ...turns) => { answers({ question }); return (await asked(...turns)).choice; };
     assert.deepEqual(await choice({ text, options: [option('Carry', 'carry'), option('Someone like Haze.', 'Haze'), option('Long fights', 'fight')] }),
-        { text, options: [option('Carry', 'carry'), option('Someone like Haze', HAZE), option('Long fights', 'fight')] });
+        { text, options: [option('Carry', 'carry'), option('Someone like Haze', HAZE), option('Long fights', 'fight')], pick: false });
+    // One of all heroes does not fit on four buttons, so the page opens its list.
+    assert.deepEqual(await choice({ text: 'Which hero do you play?', wants: 'hero', options: [option('Haze', 'Haze')] }), { text: 'Which hero do you play?', options: [], pick: true });
+    assert.equal(await choice({ text: '', wants: 'hero', options: [] }), null);
     assert.match(prompts[1].system, /The visitor taps a button instead of typing/);
     // What does not fit on a button goes, and so does the question when less than two answers are left.
     const good = [option('Carry', 'carry'), option('Tank', 'tank')];

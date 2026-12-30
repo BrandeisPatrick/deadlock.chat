@@ -1,5 +1,5 @@
 /** Coach: a talk like the ones in the game. The common questions are answered with pictures from public data, everything else by the coach. */
-import { $, avatar, html, icon, loadStyles, on, render, resultWord, sign, tierMark } from '../core/ui.js';
+import { $, avatar, html, icon, loadStyles, on, pickHero, render, resultWord, sign, tierMark } from '../core/ui.js';
 import { hero } from '../core/assets.js';
 import { refreshProfiles, savedPlayers } from '../core/players.js';
 import { shownName } from '../core/search.js';
@@ -91,6 +91,13 @@ function choose(kind, i) {
     if (Object.hasOwn(QUICK, kind)) quick(kind, option.picture); else put({ text: option.text, images: [] });
 }
 
+/** The coach wants to know which hero. */
+async function pick() {
+    const id = await pickHero({ title: talk.at(-1)?.answer?.choice?.text ?? 'Choose a hero' });
+    // The talk can have gone on while the list was open.
+    if (id && !asking && talk.at(-1)?.answer?.choice?.pick) put({ text: hero(id).name, images: [] });
+}
+
 async function quick(kind, chosen = null) {
     const { choose, ask, find } = QUICK[kind];
     const about = chosen ?? await choose();
@@ -173,6 +180,7 @@ function mountTalk(section, signal, live) {
 
     on(section, 'click', '[data-quick]', (event, b) => quick(b.dataset.quick, Number(b.dataset.about) || null), { signal });
     on(section, 'click', '[data-choice]', (event, b) => choose(b.dataset.kind, Number(b.dataset.choice)), { signal });
+    on(section, 'click', '[data-pick]', () => pick(), { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });

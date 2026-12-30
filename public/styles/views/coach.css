@@ -129,6 +129,7 @@
 .choice { display: grid; gap: 12px; }
 .choice p { font: 400 18px/1.2 var(--display); text-transform: uppercase; }
 .choice ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.choice ul:has(> :only-child) { max-width: 280px; }
 .choice .btn { --paper: #fbf3df; justify-content: flex-start; gap: 10px; width: 100%; min-height: 58px; padding: 6px 14px 8px; color: var(--ink); font-size: 16px; line-height: 1.2; text-align: left; }
 .choice li:nth-child(odd) { rotate: -.8deg; }
 .choice li:nth-child(even) { rotate: .7deg; }

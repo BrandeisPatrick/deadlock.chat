@@ -48,7 +48,7 @@ The response is `{answer, left}`. `left` is how many questions this visitor stil
 | `matchups` | At most three `{heroId, enemyId, rate, expected}`, chosen by the code. `heroId` is the visitor's hero. |
 | `items` | At most four `{id, edge}`. `edge` is how much more often the item wins against the one enemy than expected, or than others of its price on the visitor's hero. `null` when neither is known. |
 | `players` | Opponents, the most dangerous first, and the visitor when something is known about them, at most eight `{name, accountId, unsure, heroId, side, tags, matches, winRate, kda, soulsPerMin, usualSouls, fights, usualFights, deaths, usualDeaths, counter}` |
-| `choice` | A question back, `{text, options}` with two to four `{text, picture}`, or `null`. `picture` is the number of a hero, a kind of hero or a sign. An answer has at most 5 words and 28 characters. Never right after another question back, because every tap counts as a question. |
+| `choice` | A question back, `{text, options, pick}` with two to four options `{text, picture}`, or `null`. With `pick` there are no options: the page opens the list of all heroes. `picture` is the number of a hero, a kind of hero or a sign. An answer has at most 5 words and 28 characters. Never right after another question back, because every tap counts as a question. |
 
 Rates and edges are shares, so 0.01 is one point. In `players`, `kda` is the average "kills/deaths/assists", `fights` are kills and assists a match, `usual…` is what all players make on the same heroes, and the numbers cover up to 20 of the latest Standard matches, on all heroes. `counter` is `null` or has at most 10 words and 70 characters, without a digit. What is not known is `null`. Render everything as untrusted text.
 
