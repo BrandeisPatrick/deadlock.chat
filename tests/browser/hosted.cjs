@@ -143,7 +143,8 @@ async function smoke() {
     await page.locator('[role="option"][href^="#/player/"]').first().click();
     await page.locator('.match-row, .match-table tbody tr').first().waitFor();
     for (const [tab, heading] of [['heroes', 'Heroes'], ['items', 'Items']]) {
-      await page.locator('#nav [data-tab="' + tab + '"]').click();
+      await page.locator('#nav [data-tab="stats"]').click();
+      await page.locator('#subnav [data-tab="' + tab + '"]').click();
       // Both lists share markup. Wait until the requested route replaces the previous one.
       await page.getByRole('heading', { level: 1, name: heading, exact: true }).waitFor();
       await page.locator('[data-list] [data-open]').first().waitFor();

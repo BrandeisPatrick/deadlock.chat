@@ -1,0 +1,43 @@
+/* Coach: the talk, the box to ask in, and the newest reviews. */
+.coach-page { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) { .coach-page { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; } }
+.talk { gap: 20px; }
+.talk-log { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.talk-says { align-items: start; }
+.talk-says .coach { position: sticky; top: calc(var(--topbar) + var(--safe-top) + 12px); }
+.says .talk-bubble { position: relative; display: grid; gap: 10px; min-height: 72px; align-content: center; padding: 14px 16px; background: var(--surface-2); font-size: 17px; line-height: 1.45; }
+.says .talk-bubble::before { content: ''; position: absolute; right: 100%; top: 40px; border: 7px solid transparent; border-right-color: var(--surface-2); }
+.says .talk-bubble p { padding: 0; background: none; font: inherit; }
+.says .talk-bubble p::before { display: none; }
+.talk-bubble ul, .talk-bubble ol { display: grid; gap: 6px; padding-left: 22px; list-style: square; }
+.talk-bubble ol { list-style: decimal; }
+.talk-wait { animation: talk-wait 1.600s ease-in-out infinite alternate; }
+@keyframes talk-wait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .talk-wait { animation: none; } }
+.talk-you { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 88%; scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
+.talk-you img { max-width: min(100%, 320px); max-height: 220px; border: 1px solid var(--line-strong); }
+.talk-you p { padding: 10px 14px; background: var(--plate); color: var(--on-plate); font-size: 17px; white-space: pre-wrap; }
+.talk-starters { display: flex; flex-wrap: wrap; gap: 8px; }
+.talk-players { display: grid; gap: 0; padding: 0; list-style: none; border-top: 1px solid var(--line-strong); }
+.talk-player { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.talk-player > div { display: grid; gap: 6px; }
+.talk-player h3 { font: 700 17px/1.2 var(--font); text-transform: none; }
+.talk-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.talk-counter { font-size: 17px; font-weight: 600; line-height: 1.35; }
+
+.talk-box { position: sticky; bottom: calc(var(--tabbar) + var(--safe-bottom)); z-index: 2; display: grid; gap: 10px; padding: 10px 0; background: var(--bg); }
+.talk-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.talk-line .btn { width: 52px; min-height: 48px; padding: 0; }
+.talk-line textarea { min-height: 48px; max-height: 160px; padding: 11px 14px; line-height: 24px; resize: none; }
+.talk-attach { position: relative; cursor: pointer; }
+.talk-attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.talk-shots { display: flex; gap: 8px; }
+.talk-shots:empty, .talk-box [data-notice]:empty { display: none; }
+.talk-shots span { position: relative; }
+.talk-shots img { display: block; width: 96px; height: 64px; object-fit: cover; border: 1px solid var(--line-strong); }
+.talk-shots button { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 32px; height: 32px; background: var(--plate); color: var(--on-plate); }
+.talk-foot { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.talk-foot .btn { flex: none; }
+
+.coach-review > span:not(.avatar) { flex: 1; min-width: 0; }
+.coach-verdict { display: block; margin-top: 2px; }

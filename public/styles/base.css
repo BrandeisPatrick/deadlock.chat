@@ -101,6 +101,11 @@ small, .small { font-size: 13px; line-height: 1.4; }
 .nav a[aria-current] { color: var(--text); }
 .nav a[aria-current]::before { content: ''; position: absolute; top: -2px; left: 20%; right: 20%; height: 3px; background: var(--accent); }
 
+.subnav { display: flex; gap: 4px; max-width: 1180px; margin: 0 auto; padding: 12px max(var(--gutter), env(safe-area-inset-right, 0px)) 0 max(var(--gutter), env(safe-area-inset-left, 0px)); }
+.subnav[hidden] { display: none; }
+.subnav a { flex: auto; display: grid; place-items: center; min-height: var(--tap); padding: 0 6px; border-bottom: 2px solid var(--line-strong); color: var(--muted); font: 400 clamp(14px, 4.300vw, 17px)/1.1 var(--display); text-decoration: none; text-transform: uppercase; }
+.subnav a[aria-current] { border-color: var(--accent); color: var(--text); }
+
 main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(--gutter), env(safe-area-inset-right, 0px)) calc(var(--tabbar) + var(--safe-bottom) + 48px) max(var(--gutter), env(safe-area-inset-left, 0px)); }
 .view { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
 
@@ -110,7 +115,9 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
     .nav { position: static; height: 100%; padding: 0; border: 0; gap: 4px; }
     .nav a { flex: none; padding: 0 12px; font-size: 14px; }
     .nav a .icon { display: none; }
-    .nav a:hover { color: var(--text); }
+    .nav a:hover, .subnav a:hover { color: var(--text); }
+    .subnav { padding-top: 24px; }
+    .subnav a { flex: none; padding: 0 16px; font-size: 24px; }
     .nav a[aria-current]::before { top: auto; bottom: -2px; left: 12px; right: 12px; }
 }
 

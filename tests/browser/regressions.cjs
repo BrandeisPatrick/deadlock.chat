@@ -2,6 +2,7 @@ const { run, base, y } = require('./lib.cjs');
 const { out } = require('./engine.cjs');
 const ok = (name, v, x = '') => { if (!v) process.exitCode = 1; console.log(v ? 'ok  ' : 'FAIL', name, x); };
 const only = process.argv.slice(2);
+const cors = { 'Access-Control-Allow-Origin': '*' };
 const REVIEW = {
   verdict: 'A saved verdict that is long enough to wrap on a phone.', won: true, durationS: 1800, kda: '5/4/3', notes: [], grades: [],
   moments: Array.from({ length: 5 }, (_, i) => ({ kind: 'good', at: 300 * (i + 1), title: 'Card ' + i, big: '3 kills', detail: 'A detail of this card.', heroes: [], item: null, line: 'A line.' })),
@@ -68,11 +69,11 @@ const tests = {
   },
   async people() {
     await run(async (p) => {
-      await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row'); await p.waitForTimeout(4000);
+      await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row'); await p.click('[data-seg="show"][data-value="people"]'); await p.waitForTimeout(4000);
       const buttons = await p.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => /^show all/i.test(b.innerText) && b.offsetParent).map((b) => b.innerText)); console.log('     buttons', buttons.join(', '));
       for (const text of buttons) { await p.locator('main button:visible', { hasText: new RegExp(`^${text}$`, 'i') }).first().click(); await p.waitForTimeout(500); }
       const link = p.locator('main a[href^="#/player/"]:visible').last(); await link.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); const at = await y(p); const h = await p.evaluate(() => document.body.scrollHeight);
-      await link.click(); await p.waitForTimeout(3500); await p.goBack(); await p.waitForSelector('.match-row'); await p.waitForTimeout(4500);
+      await link.click(); await p.waitForTimeout(3500); await p.goBack(); await p.locator('main a[href^="#/player/"]:visible').last().waitFor(); await p.waitForTimeout(4500);
       ok('open lists come back', Math.abs(await y(p) - at) < 40, `${at} -> ${await y(p)}, height ${h} -> ${await p.evaluate(() => document.body.scrollHeight)}`);
       ok('note on unscored matches', /can include matches that the game did not score/.test(await p.innerText('main')));
       console.log('    ', (await p.innerText('main')).split('\n').filter((l) => /last|scored match|thin|luck/i.test(l)).slice(0, 5).join(' // '));
@@ -80,11 +81,11 @@ const tests = {
   },
   async reloadplace() {
     await run(async (p, c) => {
-      await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row'); await p.waitForTimeout(1500); await p.evaluate(() => scrollTo(0, 1500)); await p.waitForTimeout(300);
+      await p.goto(base + '#/player/187900814'); await p.waitForSelector('.match-row'); await p.waitForTimeout(1500); await p.evaluate(() => scrollTo(0, 1500)); await p.waitForTimeout(300); const at = await y(p);
       let failed = false; await c.route('**/js/views/draft.js*', (r) => { if (!failed) { failed = true; return r.abort(); } return r.continue(); });
       await p.evaluate(() => { location.hash = '#/draft'; }); await p.waitForFunction(() => /draft/i.test(document.querySelector('h1')?.innerText ?? '')); await p.waitForTimeout(2500);
       ok('page after the automatic reload opens at the top', await y(p) === 0, `failed once: ${failed}, y ${await y(p)}`);
-      await p.goBack(); await p.waitForSelector('.match-row'); await p.waitForTimeout(3000); ok('and Back still finds the old place', Math.abs(await y(p) - 1500) < 40, String(await y(p)));
+      await p.goBack(); await p.waitForSelector('.match-row'); await p.waitForTimeout(3000); ok('and Back still finds the old place', at > 600 && Math.abs(await y(p) - at) < 40, `${at} -> ${await y(p)}`);
     });
   },
   async words() {

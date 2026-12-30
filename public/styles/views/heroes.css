@@ -17,6 +17,7 @@
 [data-list] { transition: opacity .15s; }
 /* Old rows stay readable while the numbers for new filters load. */
 [data-list][aria-busy='true']:has(.list, .table) { opacity: .55; }
+@media (max-width: 359.98px) { .stats-row { gap: 8px; } .hero-row .meta { white-space: nowrap; } .hero-row .row-tier { width: 28px; } }
 @media (min-width: 860px) {
     .stats-bar { grid-template-columns: 260px minmax(0, 1fr); align-items: center; }
     .stats-head .fresh { white-space: normal; }

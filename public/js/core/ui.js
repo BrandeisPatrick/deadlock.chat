@@ -58,6 +58,8 @@ const ICONS = {
     chevron: '<path d="m9 5 7 7-7 7"/>',
     back: '<path d="m15 5-7 7 7 7"/>',
     share: '<path d="M12 15V4M8 7l4-4 4 4M5 13v7h14v-7"/>',
+    picture: '<path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/><circle cx="15.500" cy="9" r="1"/>',
+    send: '<path d="M4 12h15M13 6l6 6-6 6"/>',
     download: '<path d="M12 4v11M8 12l4 4 4-4M5 20h14"/>',
     spark: '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16l.8 2.200L22 19l-2.200.8L19 22l-.8-2.200L16 19l2.200-.8z"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>',
@@ -72,6 +74,14 @@ const ICONS = {
 export function icon(name, size = 20) {
     return html`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">${trusted(ICONS[name] ?? '')}</svg>`;
 }
+
+/* The three main tabs: solid shapes with stencil gaps, like the headings. */
+const SIGNS = {
+    home: '<path d="M8.100 7 8.900 3.300c.1-.6.7-.9 1.200-.7l1.900.7 1.900-.7c.5-.2 1.100.1 1.200.7L15.900 7z"/><path d="M3.800 8.200c2.500.6 5.200.9 8.200.9s5.700-.3 8.200-.9c-.6 1.500-1.800 2.300-3.600 2.700H7.400c-1.800-.4-3-1.200-3.600-2.700z"/><path d="M8.300 12h7.400c-.1 2.700-1.600 4.600-3.700 4.600S8.400 14.700 8.300 12z"/><path d="M2.800 22c.2-3.400 2-5.300 5.200-5.900l3.200 3.200V22zM21.200 22c-.2-3.400-2-5.300-5.200-5.900l-3.200 3.200V22z"/>',
+    stats: '<path d="M3.500 14.500 6 12.700l2.500 1.800V20h-5zM9.500 9.500 12 7.700l2.500 1.800V20h-5zM15.500 4.300 18 2.500l2.500 1.800V20h-5zM2.500 21h19v1.500h-19z"/>',
+    coach: '<path d="M6.300 6.200 7 2.900c.1-.5.5-.8 1-.7 2.300.4 4.500.3 6.700-.2.500-.1 1 .2 1.100.7l.6 3.100c-3.200 1-6.700 1.200-10.100.4z"/><path d="M2.300 7c5.600 2.200 12.600 1.900 18.200-.9.200 1.500-.6 2.500-2.100 3.200-4.300 1.900-9.500 2.100-13.700.6C3.200 9.400 2.300 8.500 2.300 7z"/><path fill-rule="evenodd" d="M5.600 11.300c3.700 1.100 7.900 1 11.600-.2l5.300 2.800-5.200 1.500c-.4 1.900-1.300 3.200-1.300 4 0 .9 1.200 1.300 1.800 2.600H3.300c.1-3.100 1.300-4.900 3.100-5.800-.6-1.500-.9-3.200-.8-4.900zm7.800 1.100a1.300 1.300 0 1 0 0 2.600 1.300 1.300 0 0 0 0-2.600z"/>'
+};
+export const sign = (name) => html`<svg class="icon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${trusted(SIGNS[name])}</svg>`;
 
 /** Square hero portrait. size: 'xs' 24 | 'sm' 32 | 'md' 44 | 'lg' 72 px. Decorative unless label is true. */
 export function heroIcon(id, size = 'md', { label = false } = {}) {

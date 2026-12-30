@@ -13,10 +13,11 @@ const ROUTES = {
     player: { load: () => import('../views/player.js'), tab: 'home' },
     import: { load: () => import('../views/import.js'), tab: 'home' },
     match: { load: () => import('../views/match.js'), tab: 'home' },
-    matchups: { load: () => import('../views/matchups.js'), tab: 'matchups' },
-    draft: { load: () => import('../views/draft.js'), tab: 'draft' },
-    heroes: { load: () => import('../views/heroes.js'), tab: 'heroes' },
-    items: { load: () => import('../views/items.js'), tab: 'items' },
+    heroes: { load: () => import('../views/heroes.js'), tab: 'stats' },
+    items: { load: () => import('../views/items.js'), tab: 'stats' },
+    matchups: { load: () => import('../views/matchups.js'), tab: 'stats' },
+    draft: { load: () => import('../views/draft.js'), tab: 'stats' },
+    coach: { load: () => import('../views/coach.js'), tab: 'coach' },
     settings: { load: () => import('../views/settings.js'), tab: 'settings' }
 };
 

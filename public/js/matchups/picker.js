@@ -36,7 +36,7 @@ export async function mountPicker(root, { signal, unknown = false }) {
     const saved = player && (await store.get(`history:${player.accountId}`))?.data;
     if (signal.aborted) return;
     render(root, html`
-        <div class="page-head"><h1>Matchups</h1><p>${unknown ? 'That link has no known hero in it. ' : ''}Choose the hero you play to see which opponents and partners go better or worse than expected.</p></div>
+        <div class="page-head"><h1 class="sr-only">Matchups</h1><p>${unknown ? 'That link has no known hero in it. ' : ''}Choose the hero you play to see which opponents and partners go better or worse than expected.</p></div>
         ${last ? html`<section class="section"><h2>Last opened</h2><ul class="mu-shortcuts">${shortcut(last, 'Open matchups')}</ul></section>` : ''}
         ${player ? html`<section class="section" data-yours ${saved && !topHeroes(saved).length ? html`hidden` : ''}>${yours(player, saved ? shortcuts(topHeroes(saved)) : waiting)}</section>` : ''}
         <section class="section">

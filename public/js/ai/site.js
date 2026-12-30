@@ -25,6 +25,11 @@ export async function readyMatches(accountId) {
     return new Set((await readyRows()).filter((row) => row.account === accountId).map((row) => row.match));
 }
 
+/** The newest ready review of each player, by account id. */
+export async function newestReady() {
+    return new Map((await readyRows()).toSorted((a, b) => a.match - b.match).map((row) => [row.account, row]));
+}
+
 const failures = {
     daily: 'That was your last review for today. The coach is back tomorrow.',
     today: 'The coach has seen a lot of matches today and needs some sleep. Try again tomorrow.',

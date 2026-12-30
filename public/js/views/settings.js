@@ -21,10 +21,11 @@ export async function mount(root, { signal }) {
             </div>
         </section>
         <section class="section settings" aria-labelledby="coach-heading">
-            <h2 id="coach-heading">AI review</h2>
+            <h2 id="coach-heading">Coach</h2>
             <div class="settings-body">
-                <p>${coachOrigin() ? 'The site pays for up to three reviews a day for each visitor, within a fixed budget.' : 'The coach is not in yet.'} No personal key is needed.</p>
+                <p>${coachOrigin() ? 'The site pays for up to three match reviews and ten questions a day for each visitor, within a fixed budget.' : 'The coach is not in yet.'} No personal key is needed.</p>
                 <p class="small muted">When you request a review, our service looks up the match and sends key moments, stats and items to Claude. It leaves out player names and account IDs. Public matches can still be recognizable.</p>
+                <p class="small muted">When you ask the coach a question, your text and screenshots go to Claude, and player names in them are looked up in public match data. This site does not keep them.</p>
             </div>
         </section>
         <p class="muted small">Data from <a href="https://deadlock-api.com" target="_blank" rel="noopener noreferrer">deadlock-api.com</a>. Not affiliated with Valve.</p>`);

@@ -1,7 +1,7 @@
 /** App entry: shell, navigation, sync and routing. */
 import { loadAssets } from './core/assets.js';
 import { startRouter } from './core/router.js';
-import { errorBox, html, icon, render, toast, $ } from './core/ui.js';
+import { errorBox, html, icon, render, sign, toast, $ } from './core/ui.js';
 import { mountSyncPill } from './core/sync-panel.js';
 import { onPlayers, startBackgroundSync } from './core/players.js';
 import { store } from './core/store.js';
@@ -13,17 +13,19 @@ for (const area of ['sessionStorage', 'localStorage']) {
 }
 
 const TABS = [
-    ['home', '#/', 'Players', 'heroes'],
-    ['matchups', '#/matchups', 'Matchups', 'swords'],
-    ['draft', '#/draft', 'Draft', 'draft'],
-    ['heroes', '#/heroes', 'Heroes', 'star'],
-    ['items', '#/items', 'Items', 'items']
+    ['home', '#/', 'Players'],
+    ['stats', '#/heroes', 'Stats'],
+    ['coach', '#/coach', 'Coach']
 ];
+/** The screens under Stats, by route. */
+const STATS = [['heroes', 'Heroes'], ['items', 'Items'], ['matchups', 'Matchups'], ['draft', 'Draft']];
 
 const view = $('#view');
 const nav = $('#nav');
+const subnav = $('#subnav');
 
-render(nav, TABS.map(([id, href, label, glyph]) => html`<a href="${href}" data-tab="${id}">${icon(glyph, 22)}<span>${label}</span></a>`));
+render(nav, TABS.map(([id, href, label]) => html`<a href="${href}" data-tab="${id}">${sign(id)}<span>${label}</span></a>`));
+render(subnav, STATS.map(([id, label]) => html`<a href="#/${id}" data-tab="${id}">${label}</a>`));
 render($('#settings-link'), icon('settings', 22));
 mountSyncPill($('#sync'));
 // Following the link would change the hash, which is the route.
@@ -47,9 +49,11 @@ async function start() {
     }
     let first = true;
     startRouter(view, {
-        onRoute({ tab }) {
-            nav.querySelectorAll('a').forEach((link) => {
-                if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+        onRoute({ name, tab }) {
+            subnav.hidden = tab !== 'stats';
+            document.querySelectorAll('#nav a, #subnav a').forEach((link) => {
+                const here = link.dataset.tab === (link.parentElement === nav ? tab : name);
+                if (here) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
             });
             // Move focus to the new screen for keyboard and screen-reader users, but not on first load.
             if (!first) view.focus({ preventScroll: true });

@@ -116,7 +116,7 @@ export async function mount(root, { query, signal }) {
     let entries = [];
     const wide = matchMedia('(min-width: 860px)');
 
-    render(root, html`<div class="page-head"><h1>Items</h1><p>Strongest items, each compared with others of the same price. +2.0 means two points more wins.</p></div>
+    render(root, html`<div class="page-head"><h1 class="sr-only">Items</h1><p>Strongest items, each compared with others of the same price. +2.0 means two points more wins.</p></div>
         <section class="section">
             <div class="stats-bar items-bar"><button class="btn hero-choice" type="button" data-choose-hero aria-haspopup="dialog"></button>${searchField('Find an item', view.search)}
                 <div class="filters">${select('slot', 'Slot', SLOTS, view.slot)}${select('tier', 'Price', TIER_OPTIONS, view.tier)}${timeAndRank(view)}</div></div>

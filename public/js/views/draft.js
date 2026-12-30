@@ -43,7 +43,7 @@ export async function mount(root, { query, signal }) {
 
     render(root, html`
         <div class="draft-board">
-            <h1>Draft</h1>
+            <h1 class="sr-only">Draft</h1>
             <div class="draft-teams" data-teams></div>
             <div class="draft-tools"><div class="draft-actions">
                 <button class="btn" type="button" data-swap>Swap</button>

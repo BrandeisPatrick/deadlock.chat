@@ -23,16 +23,12 @@ function changeText({ change, certain }) {
     return html`<span class="change ${certain ? (change > 0 ? 'pos' : 'neg') : 'muted'}">${points(change)}</span>`;
 }
 
-// The no-break spaces keep short headings on one line; long ones may wrap.
+// The other numbers of a hero are in its sheet. The no-break spaces keep short headings on one line; long ones may wrap.
 const COLUMNS = [
     { key: 'name', label: 'Hero', first: 'asc', value: (r) => r.name, cell: (r) => html`<span class="place">${r.place ?? '–'}</span>${heroIcon(r.id, 'sm')}<span>${r.name}</span>${tierMark(r.grade, 'sm')}` },
     { key: 'rate', label: 'Win\u00a0rate', rate: true, value: (r) => r.rate, cell: (r) => html`<b>${pct(r.rate)}</b>${plusMinus(r)}` },
     { key: 'change', label: '7-day change', value: (r) => r.trend?.change ?? null, cell: (r) => (r.trend ? html`<span class="change-cell">${sparkline(r.trend.line, r.span)}${changeText(r.trend)}</span>` : '') },
     { key: 'pick', label: 'Pick\u00a0rate', value: (r) => r.pick, cell: (r) => pct(r.pick) },
-    { key: 'kda', label: 'KDA', value: (r) => r.kda, cell: (r) => fixed(r.kda, 2) },
-    { key: 'souls', label: 'Souls', value: (r) => r.souls, cell: (r) => num(r.souls) },
-    { key: 'heroDamage', label: 'Hero damage', value: (r) => r.heroDamage, cell: (r) => num(r.heroDamage) },
-    { key: 'objectiveDamage', label: 'Objective damage', value: (r) => r.objectiveDamage, cell: (r) => num(r.objectiveDamage) },
     { key: 'matches', label: 'Matches', value: (r) => r.matches, cell: (r) => compact(r.matches) }
 ];
 
@@ -46,15 +42,15 @@ function phoneRow(row, column) {
     const byRate = ['name', 'rate', 'change'].includes(column.key);
     return html`<li><button type="button" class="list-row stats-row hero-row" data-open="${row.id}" data-key="open-${row.id}" aria-haspopup="dialog">
         <span class="place">${row.place ?? '–'}</span>${heroIcon(row.id)}
-        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${byRate ? `${pct(row.pick)} picked` : `${pct(row.rate)} win rate`}</span></span>
-        <span class="row-value">${byRate ? html`<b><span class="sr-only">win rate </span>${pct(row.rate)}</b>${plusMinus(row)}` : html`<b>${column.cell(row)}</b>`}</span>
+        <span class="grow stack-tight"><strong>${row.name}</strong><span class="meta">${byRate ? html`<span class="sr-only">pick rate </span>${pct(row.pick)} · ${compact(row.matches)}<span class="sr-only"> matches</span>` : `${pct(row.rate)} win rate`}</span></span>
+        <span class="row-value">${byRate ? html`<b><span class="sr-only">win rate </span>${pct(row.rate)}</b>${plusMinus(row) || (row.trend ? html`<span class="sr-only">7-day change </span>${changeText(row.trend)}` : '')}` : html`<b>${column.cell(row)}</b>`}</span>
         <span class="row-tier">${tierMark(row.grade)}</span>
     </button></li>`;
 }
 
 function phoneList({ ranked, few }, column) {
-    const label = ['name', 'change'].includes(column.key) ? 'Win rate' : column.label;
-    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Hero</span><span class="row-value">${label}</span><span class="row-tier">Tier</span></div>
+    const byRate = ['name', 'rate', 'change'].includes(column.key);
+    return html`<div class="stats-legend" aria-hidden="true"><span class="grow">Hero${byRate ? html`<br>Pick rate · Matches` : ''}</span><span class="row-value">${byRate ? html`Win rate<br>7-day change` : column.label}</span><span class="row-tier">Tier</span></div>
         <ol class="list">${ranked.map((r) => phoneRow(r, column))}${few.length ? html`<li class="stats-few">${FEW_TEXT}</li>${few.map((r) => phoneRow(r, column))}` : ''}</ol>`;
 }
 
@@ -118,7 +114,7 @@ export async function mount(root, { query, signal }) {
     let entries = [];
     const wide = matchMedia('(min-width: 860px)');
 
-    render(root, html`<div class="page-head"><h1>Heroes</h1><p>Strongest heroes by win rate. Set your rank to see yours.</p></div>
+    render(root, html`<div class="page-head"><h1 class="sr-only">Heroes</h1><p>Strongest heroes by win rate. Open one for its souls, damage and KDA.</p></div>
         <section class="section">
             <div class="stats-bar">${searchField('Find a hero', view.search)}<div class="filters">${timeAndRank(view)}${select('type', 'Hero type', TYPES, view.type)}</div></div>
             <div class="stats-head"><p class="fresh" role="status" data-status></p><div class="only-narrow" data-sorting></div></div>
