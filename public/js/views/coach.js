@@ -1,12 +1,14 @@
 /** Coach: a talk like the ones in the game. The common questions are answered with pictures from public data, everything else by the coach. */
 import { $, $$, html, icon, loadStyles, on, pickHero, render, sign } from '../core/ui.js';
 import { hero } from '../core/assets.js';
-import { refreshProfiles, savedPlayers } from '../core/players.js';
+import { refreshProfiles, savedPlayers, setOwnAccount } from '../core/players.js';
 import { plural } from '../lib/format.js';
+import { readMatchAsk } from '../lib/match-ask.js';
+import { mountBoard } from '../match/board.js';
 import { askCoach, isAnswer, MAX_IMAGES, MAX_TEXT, readImage } from '../ai/ask.js';
 import { cardsView, says, showCard, stepCard } from '../ai/cards.js';
 import { choices, legend, pictures } from '../ai/pictures.js';
-import { ANY, pickPlayer, QUICK, reviewOf, whose } from '../ai/quick.js';
+import { ANY, askedMatch, boardOf, pickPlayer, QUICK, reviewOf, whose } from '../ai/quick.js';
 import { coachOrigin } from '../ai/site.js';
 
 export const title = 'Coach';
@@ -15,6 +17,7 @@ const TIME_LIMIT_MS = 115_000;
 const FEW_LEFT = 3;
 /** About as high as the bars at the top and the bottom and the question box take from a phone. */
 const BARS = 180;
+const GOING = 'Going through the match';
 
 /*
  * The talk outlives the screen, so a look at a player's page does not end it. A turn is { text, images } or { answer }. wait: what the coach does in the meantime. at: the card of a review that is open.
@@ -66,7 +69,22 @@ function send() {
     const question = { text: draft.text.trim(), images: draft.images };
     if (asking || (!question.text && !question.images.length)) return;
     draft = { text: '', images: [] };
-    put(question);
+    // Which match somebody means is plain without the coach.
+    const wanted = question.images.length ? null : readMatchAsk(question.text, savedPlayers().map((p) => ({ accountId: p.accountId, name: p.label })));
+    if (wanted) findMatch(question, wanted); else put(question);
+}
+
+/** The question goes back into the box, to be sent again, in front of what was typed in the meantime. */
+function giveBack(question, error) {
+    draft = { text: [question.text, draft.text].filter(Boolean).join('\n').slice(0, MAX_TEXT), images: [...question.images, ...draft.images].slice(0, MAX_IMAGES) };
+    notice = error.message;
+}
+
+function findMatch(question, wanted) {
+    answerWith({ ...question, wait: wanted.look ? 'Looking for the match' : GOING }, () => askedMatch(wanted, AbortSignal.timeout(TIME_LIMIT_MS)), (error) => {
+        // Only our own messages are for the reader.
+        giveBack(question, error.name === 'Error' || error.name === 'ApiError' ? error : new Error('The match did not load. Try again.'));
+    });
 }
 
 /** A question to the coach: from the box, or an answer that was tapped. */
@@ -77,11 +95,7 @@ function put(question) {
         const { answer, left } = await askCoach(talk, controller.signal);
         if (left !== null && left <= FEW_LEFT) notice = left ? `${plural(left, 'question')} left today.` : 'That was your last question for today.';
         return answer;
-    // The question goes back into the box, to be sent again, in front of what was typed in the meantime.
-    }, (error) => {
-        draft = { text: [question.text, draft.text].filter(Boolean).join('\n').slice(0, MAX_TEXT), images: [...question.images, ...draft.images].slice(0, MAX_IMAGES) };
-        notice = error.message;
-    }).finally(() => clearTimeout(timer));
+    }, (error) => giveBack(question, error)).finally(() => clearTimeout(timer));
 }
 
 /** What an answer asks back, or null. To look at a match, the coach first has to know whose. */
@@ -89,8 +103,9 @@ const asksBack = (answer) => (answer?.choice?.pick === 'match' ? whose('review')
 
 /** An answer that was tapped goes on where the question came from: a common one, or the coach. */
 function choose(kind, i) {
-    const option = asksBack(talk.at(-1)?.answer)?.options[i];
+    const choice = asksBack(talk.at(-1)?.answer), option = choice?.options[i];
     if (!option || asking) return;
+    if (choice.mine && option.player) setOwnAccount(option.player.accountId);
     if (Object.hasOwn(QUICK, kind)) quick(kind, option.player ?? option.picture); else put({ text: option.text, images: [] });
 }
 
@@ -100,26 +115,43 @@ async function pick(what, kind) {
     const chosen = await (what === 'player' ? pickPlayer(kind) : pickHero({ title: answer.choice.text }));
     // The talk can have gone on while the list was open.
     if (!chosen || asking || talk.at(-1)?.answer !== answer) return;
-    if (what === 'player') quick(kind, chosen); else put({ text: hero(chosen).name, images: [] });
+    if (what === 'player') {
+        if (asksBack(answer).mine) setOwnAccount(chosen.accountId);
+        quick(kind, chosen);
+    } else put({ text: hero(chosen).name, images: [] });
 }
 
-/** The coach goes through a match of a list. */
-function review(matchId) {
-    const match = talk.flatMap((turn) => turn.answer?.matches ?? []).find((m) => m.matchId === matchId);
-    if (!match || asking) return;
-    const text = `${hero(match.heroId).name}, ${match.notScored ? 'not scored' : match.win ? 'win' : 'loss'}, ${match.kills}/${match.deaths}/${match.assists}`;
-    answerWith({ text, images: [], wait: match.ready ? '' : 'Going through the match' }, async () => {
+/** A match that was tapped in a list. */
+function choseMatch(matchId) {
+    const match = talk.flatMap((turn) => turn.answer?.matches ?? []).findLast((m) => m.matchId === matchId);
+    if (match) goThrough(match);
+}
+
+/** The coach goes through a match, or only shows it. */
+function goThrough(match) {
+    if (asking) return;
+    const text = `${hero(match.heroId).name}, ${match.notScored ? 'not scored' : match.win ? 'win' : 'loss'}, ${[match.kills, match.deaths, match.assists].map((n) => n ?? '?').join('/')}`;
+    if (match.look) { answerWith({ text, images: [] }, async () => boardOf(match), () => {}); return; }
+    answerWith({ text, images: [], wait: match.ready ? '' : GOING }, async () => {
         const answer = await reviewOf(match, AbortSignal.timeout(TIME_LIMIT_MS));
         match.ready = true;
         return answer;
     }, (error) => { notice = error.message; });
 }
 
+/** The coach took somebody else for the one who asks. */
+function notMe() {
+    const { mine } = talk.at(-1)?.answer ?? {};
+    if (!mine || asking) return;
+    setOwnAccount(null);
+    answerWith({ text: 'That is not me.', images: [] }, () => askedMatch({ matchId: null, accountId: null, mine: true, ...mine }, AbortSignal.timeout(TIME_LIMIT_MS)), (error) => { notice = error.message; });
+}
+
 async function quick(kind, chosen = null) {
-    const { choose, ask, find } = QUICK[kind];
+    const { choose, ask, find, wait = '' } = QUICK[kind];
     const about = chosen ?? (choose ? await choose() : ANY);
     if (!about || asking) return;
-    answerWith({ text: ask(about), images: [] }, () => find(about, AbortSignal.timeout(TIME_LIMIT_MS)), () => { notice = 'The numbers did not load. Try again.'; });
+    answerWith({ text: ask(about), images: [], wait }, () => find(about, AbortSignal.timeout(TIME_LIMIT_MS)), () => { notice = 'The numbers did not load. Try again.'; });
 }
 
 async function attach(files) {
@@ -137,14 +169,16 @@ async function attach(files) {
 /** last: the newest turn. i: its place in the talk. */
 function turnView(turn, i, last) {
     if (!turn.answer) return html`<div class="talk-you"><div class="says-line"><b>You</b>${turn.images.length ? html`<div class="talk-pics">${turn.images.map((url) => html`<img src="${url}" alt="Your screenshot">`)}</div>` : ''}${turn.text || !turn.images.length ? html`<p>${turn.text || 'A screenshot'}</p>` : ''}</div><span class="talk-head">${sign('home')}</span></div>`;
-    const { reply, next, review: gone, heroes: [pick] } = turn.answer, choice = asksBack(turn.answer), small = legend(turn.answer);
-    if (gone) return html`<div class="talk-review" data-turn="${i}">${cardsView(gone, gone.heroId)}</div>${last ? html`<div class="pics"><a class="btn" href="#/match/${gone.matchId}?focus=${gone.accountId}">Match details</a></div>` : ''}`;
+    const { reply, next, review: gone, match, mine, heroes: [pick] } = turn.answer, choice = asksBack(turn.answer), small = legend(turn.answer);
+    const wrong = last && mine ? html`<div class="pics"><button class="btn" type="button" data-not-me>Not you?</button></div>` : '';
+    if (gone) return html`<div class="talk-review" data-turn="${i}">${cardsView(gone, gone.heroId, { watch: true })}</div><div data-board="${i}"></div>${wrong}`;
+    if (match) return html`${says('good', reply)}<div data-board="${i}"></div>${wrong}`;
     // One thing to press at a time: the answers to a question, or what to ask next.
     const more = last && !choice;
     return html`${says('good', reply)}<div class="pics">${pictures(turn.answer)}${small ? html`<p class="small pic-legend">${small}</p>` : ''}
         ${last && choice ? choices(choice, reply) : ''}
         ${more && next ? html`<button class="btn" type="button" data-quick="beat" data-about="${next}">${icon('aim')}Beat ${hero(next).name}</button>` : ''}
-        ${more && pick ? html`<button class="btn" type="button" data-quick="buy" data-about="${pick.heroId}">${icon('buy')}What to buy on ${hero(pick.heroId).name}</button>` : ''}</div>`;
+        ${more && pick ? html`<button class="btn" type="button" data-quick="buy" data-about="${pick.heroId}">${icon('buy')}What to buy on ${hero(pick.heroId).name}</button>` : ''}</div>${wrong}`;
 }
 
 const poster = (kind, { label, sign: name }) => html`<button class="btn poster" type="button" data-quick="${kind}">${icon(name, 26)}<span>${label}</span></button>`;
@@ -152,7 +186,7 @@ const poster = (kind, { label, sign: name }) => html`<button class="btn poster" 
 function mountTalk(section, signal, live) {
     const status = html`<p class="small talk-notice" role="status" data-notice></p>`;
     render(section, html`<div class="stage"><div class="talk-log" data-log role="log" aria-label="Talk with the coach"></div>
-        <div class="posters" data-posters>${Object.entries(QUICK).filter(([, one]) => live || !one.live).map(([kind, one]) => poster(kind, one))}${live ? html`<label class="btn poster">${icon('picture', 26)}<span>Read a screenshot</span><input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple data-file></label>` : ''}</div>
+        <div class="posters" data-posters>${Object.entries(QUICK).filter(([, one]) => one.label && (live || !one.live)).map(([kind, one]) => poster(kind, one))}${live ? html`<label class="btn poster">${icon('picture', 26)}<span>Read a screenshot</span><input class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple data-file></label>` : ''}</div>
         ${live ? html`<form class="talk-box" data-box>${status}
             <div class="talk-shots" data-shots></div>
             <div class="talk-line">
@@ -173,6 +207,27 @@ function mountTalk(section, signal, live) {
     };
     const ready = () => { button.disabled = asking || (!draft.text.trim() && !draft.images.length); };
 
+    // The matches that are open in the talk, by turn. They keep their place in time while the talk around them is drawn again.
+    const boards = new Map();
+    /** When the moment on the open card of a review was, null for a card without one. */
+    const momentOf = ({ answer: { review: gone }, at = 0 }) => { const m = gone?.moments[at - 1]; return m && m.at < gone.durationS ? m.at : null; };
+    function openBoard(turn) {
+        const { review: gone, match } = turn.answer, { matchId, accountId } = gone ?? match, box = document.createElement('div'), life = new AbortController();
+        box.className = 'board';
+        const board = mountBoard(box, { matchId, accountId, reviewed: gone ? accountId : null, signal: AbortSignal.any([signal, life.signal]), onReview: live ? goThrough : null });
+        const at = momentOf(turn);
+        if (at !== null) board.seek(at);
+        return { ...board, box, end: () => life.abort() };
+    }
+    function drawBoards() {
+        for (const [turn, { end }] of boards) if (!talk.includes(turn)) { end(); boards.delete(turn); }
+        for (const place of $$('[data-board]', log)) {
+            const turn = talk[place.dataset.board];
+            if (!boards.has(turn)) boards.set(turn, openBoard(turn));
+            place.replaceWith(boards.get(turn).box);
+        }
+    }
+
     /** show: what has to be in sight afterwards, the last 'question' or the 'box' with its notice. */
     redraw = (show = '') => {
         if (signal.aborted) return;
@@ -181,6 +236,7 @@ function mountTalk(section, signal, live) {
         render(log, html`${talk.length ? talk.map((turn, i) => turnView(turn, i, i === talk.length - 1)) : says('good', 'What do you need?')}
             ${asking ? says('plain', html`<span class="talk-wait"><i></i><i></i><i></i><span class="${waiting ? '' : 'sr-only'}">${waiting || 'Thinking'}</span></span>`) : ''}`);
         $$('.talk-review', log).forEach((box) => showCard(box, talk[box.dataset.turn].at ?? 0));
+        drawBoards();
         posters.classList.toggle('is-small', talk.length > 0 || draft.images.length > 0);
         // While the coach waits for an answer, only the answers are there to press.
         posters.hidden = asking || Boolean(asksBack(talk.at(-1)?.answer));
@@ -202,8 +258,21 @@ function mountTalk(section, signal, live) {
     on(section, 'click', '[data-quick]', (event, b) => quick(b.dataset.quick, Number(b.dataset.about) || null), { signal });
     on(section, 'click', '[data-choice]', (event, b) => choose(b.dataset.kind, Number(b.dataset.choice)), { signal });
     on(section, 'click', '[data-pick]', (event, b) => pick(b.dataset.pick, b.dataset.kind), { signal });
-    on(section, 'click', '[data-match]', (event, b) => review(Number(b.dataset.match)), { signal });
-    on(section, 'click', '[data-step]', (event, b) => { const box = b.closest('.talk-review'); talk[box.dataset.turn].at = stepCard(box, b); keepTalk(); }, { signal });
+    on(section, 'click', '[data-match]', (event, b) => choseMatch(Number(b.dataset.match)), { signal });
+    on(section, 'click', '[data-not-me]', notMe, { signal });
+    on(section, 'click', '[data-step]', (event, b) => {
+        const box = b.closest('.talk-review'), turn = talk[box.dataset.turn];
+        turn.at = stepCard(box, b);
+        keepTalk();
+        // The map goes along to the moment on the card.
+        const at = momentOf(turn);
+        if (at !== null) boards.get(turn)?.seek(at);
+    }, { signal });
+    on(section, 'click', '[data-watch]', (event, b) => {
+        const { watch, box } = boards.get(talk[b.closest('.talk-review').dataset.turn]);
+        watch(Number(b.dataset.watch));
+        ($('[data-board-map]', box) ?? box).scrollIntoView({ block: 'start' });
+    }, { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });

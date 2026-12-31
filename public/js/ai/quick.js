@@ -2,7 +2,7 @@
 import { $, $$, avatar, debounce, html, on, openSheet, pickHero, rankTag, render } from '../core/ui.js';
 import { hero, heroList, item } from '../core/assets.js';
 import { getCounters, getHeroStats, getHistory, getItemStats, getMatch, getPlayerAverages, getPlayerMetrics, getRanks, searchPlayers } from '../core/deadlock.js';
-import { savedPlayers } from '../core/players.js';
+import { ownAccount, savedPlayers } from '../core/players.js';
 import { activity, shownName } from '../core/search.js';
 import { heroKinds, KIND_NAMES } from '../lib/kinds.js';
 import { counterRows, heroRates } from '../lib/stats.js';
@@ -98,7 +98,8 @@ function expected({ mains: [most], all }) {
 }
 
 /** What a question about a player asks first. */
-const WHO = { scout: 'Who are you looking at?', review: 'Whose match?' };
+const WHO = { scout: 'Who are you looking at?', review: 'Whose match?', browse: 'Whose match?', last: 'Whose match?', open: 'Whose match?' };
+const WHICH_IS_YOU = 'Which one is you?';
 
 /** Which player: the saved ones on buttons, all others by name. */
 export const whose = (kind) => ({
@@ -124,13 +125,63 @@ async function scout({ accountId, name, picture }, signal) {
     });
 }
 
-/** The newest regular matches of a player, to choose one from. */
-async function newest({ accountId, name }, signal) {
+/** The newest regular matches of a player. */
+async function matchesOf(accountId, most, signal) {
     const { data } = await getHistory(accountId, { signal });
-    const matches = await Promise.all(data.filter(isStandard).slice(0, MATCHES).map(async (m) => ({
+    return Promise.all(data.filter(isStandard).slice(0, most).map(async (m) => ({
         matchId: m.matchId, accountId, heroId: m.heroId, win: m.win, notScored: m.notScored, kills: m.kills, deaths: m.deaths, assists: m.assists, at: m.startMs, ready: Boolean(await keptReview(m.matchId, { accountId }))
     })));
-    return answer({ matches, reply: matches.length ? 'Which match do we go through?' : `No regular matches of ${name} to look at.` });
+}
+const noMatches = (name) => answer({ reply: `No regular matches of ${name} to look at.` });
+
+/** The newest matches, to choose one from. look: only to see it, so choosing one costs no review. */
+const list = (look) => async ({ accountId, name }, signal) => {
+    const matches = await matchesOf(accountId, MATCHES, signal);
+    return matches.length ? answer({ matches: matches.map((m) => ({ ...m, look })), reply: look ? 'Which one do you want to see?' : 'Which match do we go through?' }) : noMatches(name);
+};
+
+/** The match itself, without a review. */
+export function boardOf({ matchId, accountId = null }, reply = 'Here it is. Press play, or tap a hero.') {
+    return answer({ reply, match: { matchId, accountId } });
+}
+
+/** The last match at once. */
+const last = (look) => async ({ accountId, name }, signal) => {
+    const [match] = await matchesOf(accountId, 1, signal);
+    return !match ? noMatches(name) : look ? boardOf(match, `The last one: ${match.notScored ? 'not scored' : match.win ? 'a win' : 'a loss'} on ${hero(match.heroId).name}. Press play.`) : reviewOrBoard(match, signal);
+};
+
+/** A review, or the match itself with the reason why there is no review. */
+async function reviewOrBoard(match, signal) {
+    try { return await reviewOf(match, signal); } catch (error) {
+        if (signal.aborted) throw error;
+        return boardOf(match, error.message);
+    }
+}
+
+/**
+ * The answer to a question that only asks for a match: { matchId, accountId, mine, last, look } from readMatchAsk().
+ * When it does not say whose, the coach asks back.
+ */
+export async function askedMatch({ matchId, accountId, mine, last: newest, look }, signal) {
+    if (matchId) {
+        if (look) return boardOf({ matchId, accountId: accountId ?? ownAccount() });
+        const match = await getMatch(matchId, { signal }).catch(() => null);
+        if (!match) throw new Error(`Match ${matchId} did not load. Check the number, or try again later.`);
+        // Whoever asks knows best who they are: named in the link, known on this device, or the only saved player in the match.
+        const there = (id) => match.data.players.some((p) => id && p.accountId === id), saved = savedPlayers().filter((p) => there(p.accountId));
+        const who = [accountId, ownAccount(), saved.length === 1 ? saved[0].accountId : null].find(there);
+        if (!who) return boardOf({ matchId }, 'Which hero are we talking about? Tap one below.');
+        return reviewOrBoard({ matchId, accountId: who, heroId: match.data.players.find((p) => p.accountId === who).heroId }, signal);
+    }
+    const kind = newest ? (look ? 'open' : 'last') : look ? 'browse' : 'review', id = accountId ?? (mine ? ownAccount() : null);
+    if (id) {
+        const found = await QUICK[kind].find({ accountId: id, name: shownName(savedPlayers().find((p) => p.accountId === id)?.label, id) }, signal);
+        // Said from memory, so there is a way to correct it.
+        return accountId ? found : { ...found, mine: { last: newest, look } };
+    }
+    const text = mine ? WHICH_IS_YOU : WHO[kind];
+    return answer({ reply: text, choice: { ...whose(kind), text, ...(mine && { mine }) } });
 }
 
 /** The review of a match from that list: the one that is there, or a new one. Fails with a message for the reader. */
@@ -193,5 +244,9 @@ export const QUICK = {
     beat: { label: 'Beat a hero', sign: 'aim', choose: () => pickHero({ title: 'Who do you have to beat?' }), ask: (id) => `How do I beat ${hero(id).name}?`, find: beat },
     buy: { label: 'What to buy', sign: 'buy', choose: () => pickHero({ title: 'Which hero do you play?' }), ask: (id) => `What do I buy on ${hero(id).name}?`, find: buy },
     scout: { label: 'Scout a player', sign: 'search', ask: (p) => p.name ?? 'How does somebody play?', find: askWho('scout', scout) },
-    review: { label: 'Review a match', sign: 'spark', live: true, ask: (p) => p.name ?? 'Go through a match with me.', find: askWho('review', newest) }
+    review: { label: 'Review a match', sign: 'spark', live: true, ask: (p) => p.name ?? 'Go through a match with me.', find: askWho('review', list(false)) },
+    // Not on a poster: what is left to do once the coach knows whose match was asked for.
+    browse: { ask: (p) => p.name, find: askWho('browse', list(true)) },
+    last: { ask: (p) => p.name, wait: 'Going through the match', find: askWho('last', last(false)) },
+    open: { ask: (p) => p.name, find: askWho('open', last(true)) }
 };

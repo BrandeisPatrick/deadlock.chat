@@ -28,7 +28,8 @@ function opening({ verdict, won, durationS, kda, notes, grades }) {
     </article>`;
 }
 
-function moment(m, durationS) {
+/** watch: there is a map near the cards to see it on. Something about the whole match has no moment. */
+function moment(m, durationS, watch) {
     const [label, sign] = KINDS[m.kind];
     return html`<article class="card" data-card="${m.kind}">
         <h3 class="card-kind">${icon(sign, 18)}${label} <span>${m.at === durationS ? 'Whole match' : clock(m.at)}</span></h3>
@@ -37,6 +38,7 @@ function moment(m, durationS) {
             <div class="card-icons">${m.heroes.slice(0, 3).map((id) => heroIcon(id, 'md', { label: true }))}${m.item ? itemIcon(m.item, 'md') : ''}</div>
             <div><h4>${m.title}</h4><p class="card-big">${m.big}</p><p>${m.detail}</p></div>
         </div>
+        ${watch && m.at < durationS ? html`<div><button type="button" class="btn" data-watch="${m.at}">${icon('play', 18)}Watch it on the map</button></div>` : ''}
     </article>`;
 }
 
@@ -52,8 +54,8 @@ function ending(tip, heroId) {
     </article>`;
 }
 
-export function cardsView(review, heroId) {
-    const cards = [opening(review), ...review.moments.map((m) => moment(m, review.durationS)), ending(review.tip, heroId)];
+export function cardsView(review, heroId, { watch = false } = {}) {
+    const cards = [opening(review), ...review.moments.map((m) => moment(m, review.durationS, watch)), ending(review.tip, heroId)];
     const place = (at) => Math.min(98, Math.max(2, (at / review.durationS) * 100));
     return html`<section class="cards" aria-label="Match review">
         <div class="cards-line" aria-hidden="true">${review.moments.map((m) => html`<i data-card="${m.kind}" style="left:${place(m.at).toFixed(1)}%"></i>`)}</div>

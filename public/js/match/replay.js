@@ -13,10 +13,12 @@ const SPEEDS = [[5, '5×'], [15, '15×'], [45, '45×']];
 const TRAIL_S = 30;
 const FEED_S = 30;
 const FEED_ROWS = 3;
+/** Of the match, before and after a moment that is watched, at the slowest speed. */
+const BEFORE_S = 20, AFTER_S = 5;
 
 const percent = (units) => `${((units + VIEW) / (2 * VIEW) * 100).toFixed(2)}%`;
 
-function frame(players, duration, left) {
+function frame(players, duration, left, picker) {
     const inset = `${((VIEW - MAP_RADIUS) / (2 * VIEW) * 100).toFixed(2)}%`;
     return html`<div class="replay">
         <div class="stack">
@@ -39,9 +41,9 @@ function frame(players, duration, left) {
             </div>
             <ol class="replay-feed small" data-replay-feed aria-label="Deaths in the last ${FEED_S} seconds"></ol>
             <div class="field"><span>Speed</span><div data-replay-speed></div></div>
-            <label class="field">Follow a hero<select class="select" data-replay-follow>
+            ${picker ? html`<label class="field">Follow a hero<select class="select" data-replay-follow>
                 <option value="">Nobody</option>${players.map((p) => html`<option value="${p.slot}">${p.hero} · ${teamName(p.team)}</option>`)}
-            </select></label>
+            </select></label>` : ''}
             <p class="small muted">Positions are recorded about once a second and lined up with the kills and deaths. Most are within 10 metres.${
                 left.length ? ` No usable positions for ${joinWords(left.map((p) => p.hero))}.` : ''}</p>
         </div>
@@ -58,13 +60,14 @@ function feedRow({ at, slot, by }, players) {
 
 /**
  * readInfo: returns the match_info of the full record, or null. Reading it and lining up the paths takes a moment,
- * so it waits until the section is opened. Returns a function that follows another account.
+ * so inside a closed section it waits until that is opened. picker: false when the page has its own way to choose a hero.
+ * Returns { follow(slot or null), seek(at), watch(at) }. watch plays what led to a moment, and stops shortly after it.
  */
-export function mountReplay(root, dossier, { signal, readInfo }) {
+export function mountReplay(root, dossier, { signal, readInfo, picker = true }) {
     const { players } = dossier;
     const section = root.closest('details');
     let followed = players.find((p) => p.accountId && p.accountId === dossier.focusId)?.slot ?? null;
-    let replay, at = 0, speed = SPEEDS[1][0], frameId = 0, previous = 0, shownFeed;
+    let replay, at = 0, speed = SPEEDS[1][0], frameId = 0, previous = 0, stopAt = Infinity, shownFeed;
 
     const playing = () => frameId !== 0;
 
@@ -105,6 +108,7 @@ export function mountReplay(root, dossier, { signal, readInfo }) {
         if (!playing()) return;
         cancelAnimationFrame(frameId);
         frameId = 0;
+        stopAt = Infinity;
         drawPlay();
     }
 
@@ -114,7 +118,7 @@ export function mountReplay(root, dossier, { signal, readInfo }) {
         previous = now;
         frameId = requestAnimationFrame(step);
         draw();
-        if (at >= replay.duration) pause();
+        if (at >= Math.min(replay.duration, stopAt)) pause();
     }
 
     function play() {
@@ -126,6 +130,11 @@ export function mountReplay(root, dossier, { signal, readInfo }) {
 
     const drawSpeed = () => render($('[data-replay-speed]', root), segmented('replay-speed', SPEEDS, speed, 'Speed'));
 
+    function showFollowed() {
+        const select = $('[data-replay-follow]', root);
+        if (select) select.value = followed ?? '';
+    }
+
     function open() {
         if (replay !== undefined) return;
         replay = buildReplay(readInfo());
@@ -133,15 +142,16 @@ export function mountReplay(root, dossier, { signal, readInfo }) {
             render(root, html`<p class="muted small" data-replay-missing>This match record has no positions.</p>`);
             return;
         }
-        render(root, frame(players, replay.duration, players.filter((p) => !replay.tracks.has(p.slot))));
-        $('[data-replay-follow]', root).value = followed ?? '';
+        render(root, frame(players, replay.duration, players.filter((p) => !replay.tracks.has(p.slot)), picker));
+        at = Math.min(at, replay.duration);
+        showFollowed();
         drawSpeed();
         drawPlay();
         draw();
     }
 
     on(root, 'click', '[data-replay-play]', () => (playing() ? pause() : play()), { signal });
-    on(root, 'input', '[data-replay-time]', (_, slider) => { at = Number(slider.value); draw(); }, { signal });
+    on(root, 'input', '[data-replay-time]', (_, slider) => { at = Number(slider.value); stopAt = Infinity; draw(); }, { signal });
     on(root, 'click', '[data-replay-death]', (_, button) => {
         pause();
         const next = button.dataset.replayDeath === '1' ? replay.deaths.find((d) => d.at > at) : replay.deaths.findLast((d) => d.at < Math.floor(at));
@@ -154,14 +164,32 @@ export function mountReplay(root, dossier, { signal, readInfo }) {
         $(`[data-seg="replay-speed"][data-value="${speed}"]`, root).focus();
     }, { signal });
     on(root, 'change', '[data-replay-follow]', (_, select) => { followed = select.value === '' ? null : Number(select.value); draw(); }, { signal });
-    section.addEventListener('toggle', () => (section.open ? open() : pause()), { signal });
+    section?.addEventListener('toggle', () => (section.open ? open() : pause()), { signal });
     signal.addEventListener('abort', pause, { once: true });
-    if (section.open) open();
+    if (!section || section.open) open();
 
-    return (accountId) => {
-        followed = players.find((p) => accountId && p.accountId === accountId)?.slot ?? null;
+    const seek = (to) => {
+        pause();
+        at = Math.max(0, to);
         if (!replay) return;
-        $('[data-replay-follow]', root).value = followed ?? '';
+        at = Math.min(at, replay.duration);
         draw();
+    };
+    return {
+        follow(slot) {
+            followed = slot;
+            if (!replay) return;
+            showFollowed();
+            draw();
+        },
+        seek,
+        watch(moment) {
+            seek(moment - BEFORE_S);
+            if (!replay) return;
+            [[speed]] = SPEEDS;
+            drawSpeed();
+            play();
+            stopAt = moment + AFTER_S;
+        }
     };
 }

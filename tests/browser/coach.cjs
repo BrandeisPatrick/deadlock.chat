@@ -116,6 +116,108 @@ async function quick(name) {
     await browser.close();
 }
 
+/** A match that is asked for in plain words: the coach needs no question for it, and the match opens in the talk with the map to play. */
+async function match(name) {
+    const { browser, page, errors, shot, wideEnough } = await open(name);
+    const asked = [];
+    let reply = { status: 200, body: { review: REVIEW } };
+    await page.route('https://coach.test.workers.dev/**', async (route) => {
+        const request = route.request(), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' };
+        if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        asked.push({ path: new URL(request.url()).pathname, body: JSON.parse(request.postData()) });
+        return route.fulfill({ status: reply.status, headers, contentType: 'application/json', body: JSON.stringify(reply.body) });
+    });
+    await page.goto(base + '#/coach');
+    const box = page.getByRole('textbox', { name: 'Your question' });
+    await box.waitFor();
+    const say = async (text) => { await box.fill(text); await box.press('Enter'); };
+    const board = (n) => page.locator('.board').nth(n);
+    const ready = async (n) => { await board(n).locator('.board-hero').first().waitFor({ timeout: 40000 }); await board(n).locator('[data-replay-play]').waitFor(); };
+    const clock = async (n) => { const [m, s] = (await board(n).locator('[data-replay-clock]').innerText()).split(' / ')[0].split(':').map(Number); return m * 60 + s; };
+
+    // Whose is asked once and then known.
+    await say('Analyze my last match');
+    await page.getByRole('group', { name: 'Which one is you?' }).waitFor();
+    assert.equal(asked.length, 0);
+    await page.locator('.choice button').first().click();
+    await page.locator('.talk-review').waitFor({ timeout: 40000 });
+    assert.deepEqual(asked.map((a) => a.path), ['/review']);
+    const me = await page.evaluate(() => JSON.parse(localStorage.deadlock_me));
+    assert.equal(me, await page.evaluate(() => JSON.parse(localStorage.deadlock_players_v2)[0].accountId));
+
+    // The match stands below the cards, with the player followed. The map goes along with the cards.
+    await ready(0);
+    assert.equal(await board(0).locator('.board-hero').count(), 12);
+    assert.equal(await board(0).locator('.board-hero[aria-pressed=true]').count(), 1);
+    assert.equal(await board(0).locator('[data-replay-hero].is-followed').count(), 1);
+    assert(await board(0).locator('[data-board-review]').isHidden(), 'this player has a review already');
+    assert.match(await board(0).getByRole('link', { name: 'Match details' }).getAttribute('href'), new RegExp(`^#/match/\\d+\\?focus=${me}$`));
+    await page.locator('.talk-review').getByRole('button', { name: 'Next' }).click();
+    assert.equal(await clock(0), 600);
+    await shot('board', true); await wideEnough('board');
+    await page.getByRole('button', { name: 'Watch it on the map' }).click();
+    await page.waitForTimeout(1500);
+    const playing = await clock(0);
+    assert(playing > 580 && playing < 605, `it plays what led to the moment, at ${playing}`);
+    await board(0).getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await clock(0), 605, 'and stops shortly after it');
+    const small = await board(0).locator(':is(button, a, input, select):visible').evaluateAll((all) => all.filter((e) => e.offsetWidth < 44 || e.offsetHeight < 44).map((e) => e.textContent.trim() || e.getAttribute('aria-label')));
+    assert.deepEqual(small, [], 'small tap targets');
+
+    // To see it costs no review, and the talk above stays as it is.
+    await say('show me my last match');
+    await ready(1);
+    assert.equal(asked.length, 1);
+    assert.equal(await clock(0), 605);
+    assert.equal(await clock(1), 0);
+    assert.equal(await page.getByRole('button', { name: 'Not you?' }).count(), 1);
+
+    // Any match by its number. Tapping a hero follows them, and the coach can go through it as that hero.
+    await say('show me match 159225071');
+    await ready(2);
+    const geist = board(2).getByRole('button', { name: /Lady Geist/ }).first();
+    if (await geist.getAttribute('aria-pressed') !== 'true') await geist.click();
+    assert.match(await geist.innerText(), /2\/9\/3/);
+    assert.match(await board(2).locator('[data-replay-hero].is-followed').getAttribute('title'), /Lady Geist/);
+    await shot('board-look', true); await wideEnough('board of a match');
+    await board(2).getByRole('button', { name: 'Go through it as Lady Geist' }).click();
+    await page.locator('.talk-review').nth(1).waitFor({ timeout: 40000 });
+    assert.deepEqual(asked.at(-1), { path: '/review', body: { matchId: 159225071, slot: 6 } });
+
+    // Without a review left there is still the match.
+    reply = { status: 429, body: { error: 'daily' } };
+    await say('go through https://example.com/#/match/159225071?focus=101473911');
+    await page.getByText('That was your last review for today').waitFor({ timeout: 40000 });
+    await ready(4);
+    assert.match(await board(4).locator('[data-replay-hero].is-followed').getAttribute('title'), /Warden/);
+
+    // After a reload everything is there again, with the map at the open card.
+    await page.reload();
+    await ready(0);
+    assert.equal(await page.locator('.board').count(), 5);
+    await page.waitForFunction(() => document.querySelector('[data-replay-clock]').textContent.startsWith('10:00'));
+
+    // A match that does not exist gives the question back.
+    const said = await page.locator('.talk-you').count();
+    await page.route('**/matches/99999999999/metadata*', (route) => route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }));
+    await say('analyze match 99999999999');
+    await page.getByText('Match 99999999999 did not load').waitFor({ timeout: 40000 });
+    assert.equal(await box.inputValue(), 'analyze match 99999999999');
+    assert.equal(await page.locator('.talk-you').count(), said);
+
+    // The coach remembered the wrong player.
+    await say('open my last match');
+    await page.getByRole('button', { name: 'Not you?' }).click({ timeout: 40000 });
+    await page.getByRole('group', { name: 'Which one is you?' }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.deadlock_me), undefined);
+    assert(asked.every((a) => a.path === '/review'), 'no question went to the coach');
+    await page.getByRole('button', { name: 'New talk' }).click();
+    assert.equal(await page.locator('.board').count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(`ok   match in the talk ${name}`);
+    await browser.close();
+}
+
 async function run(name) {
     const { browser, page, errors, shot, wideEnough } = await open(name);
     const asked = [];
@@ -279,7 +381,7 @@ async function run(name) {
 
     // A match to go through. The coach asks whose, then which, and all of it stays in the talk.
     reply.body.answer = { ...reply.body.answer, reply: 'Gladly.', choice: { text: 'Which match?', options: [], pick: 'match' } };
-    await box.fill('Look at my last match');
+    await box.fill('I keep losing and do not know why');
     await box.press('Enter');
     await page.getByRole('group', { name: 'Whose match?' }).waitFor();
     await page.locator('.choice button').first().click();
@@ -339,4 +441,6 @@ async function run(name) {
     await browser.close();
 }
 
-(async () => { for (const name of Object.keys(sizes).filter((n) => !only || n === only)) await Promise.all([run(name), quick(name)]); })().catch((error) => { console.error(`FAIL ${only ?? ''}`, error.message); process.exit(1); });
+// The second argument picks one part: run, quick or match.
+const parts = Object.entries({ run, quick, match }).filter(([part]) => !process.argv[3] || part === process.argv[3]).map(([, check]) => check);
+(async () => { for (const name of Object.keys(sizes).filter((n) => !only || n === only)) await Promise.all(parts.map((check) => check(name))); })().catch((error) => { console.error(`FAIL ${only ?? ''}`, error.message); process.exit(1); });

@@ -98,6 +98,6 @@ export function pictures({ steps, heroes, matchups, items, players, phases = [],
 /** What the small print under the pictures says, only for those that are there. */
 export function legend({ items, players, phases = [], matches = [], against = null }) {
     const rated = phases.length || items.some(({ edge }) => edge !== null);
-    return [matches.some((m) => !m.ready) ? 'You get three new reviews a day. Ready ones do not count.' : '', !rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.traits?.length) ? 'The letters compare the last 50 matches with other players on the same heroes. S is the top tenth, D the bottom quarter. The weakest is orange.' : '',
+    return [matches.some((m) => !m.ready && !m.look) ? 'You get three new reviews a day. Ready ones do not count.' : '', !rated ? '' : against ? `The points say how much better an item does against ${hero(against).name} than usual, not how often it wins.` : 'The points say how much more an item wins than others of its price.', players.some((p) => p.traits?.length) ? 'The letters compare the last 50 matches with other players on the same heroes. S is the top tenth, D the bottom quarter. The weakest is orange.' : '',
         players.some((p) => p.usualSouls && !p.traits?.length) ? 'The mark on a bar is what others do on the same heroes.' : ''].filter(Boolean).join(' ');
 }

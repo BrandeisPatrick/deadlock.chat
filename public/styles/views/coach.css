@@ -160,6 +160,34 @@
 .pick-numbers .small { display: inline-flex; align-items: center; gap: 4px; }
 @media (hover: hover) { .pick-match:hover b.truncate { text-decoration: underline; text-underline-offset: 3px; } }
 
+/* A match in the talk, on paper: the map first, then both teams to choose a hero to follow. */
+.board { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 14px 12px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
+.board .btn { color: var(--ink); }
+.board .btn-primary { color: var(--on-accent); }
+.board-head { display: grid; gap: 2px; justify-items: center; text-align: center; }
+.board-score { display: flex; align-items: baseline; gap: 14px; }
+.board-score b { color: var(--team); font-size: 14px; }
+.board-score strong { font: 400 28px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+[data-board-map] { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
+.board-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.board-teams section, .board-teams ul { display: grid; align-content: start; gap: 6px; }
+.board-teams h4 { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.board-teams h4 .muted { font-weight: 600; }
+.board-hero { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 4px 6px; border: 1.5px solid var(--line-strong); border-radius: var(--round-in); text-align: left; }
+.board-hero > span:last-child { display: grid; min-width: 0; line-height: 1.2; }
+.board-hero b { font-size: 14px; }
+.board-hero .muted { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board-hero[aria-pressed='true'] { border-color: var(--ink); background: var(--plate); color: var(--on-plate); }
+.board-hero[aria-pressed='true'] .muted { color: var(--on-plate-muted); }
+@media (max-width: 379.98px) { .board-souls { display: none; } }
+.board-foot { display: flex; flex-wrap: wrap; gap: 10px; }
+.board-foot [hidden] { display: none; }
+@media (min-width: 860px) {
+    .board { padding: 18px; }
+    .board .replay { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; }
+    .board-teams ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* Items as cards in the colour of their shelf. */
 .pic { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; }
 .pic-title { justify-self: start; padding: 7px 11px 6px; background: #fbf3df; color: var(--ink); font: 400 15px/1 var(--display); text-transform: uppercase; white-space: nowrap; clip-path: var(--torn-s); rotate: -3deg; }

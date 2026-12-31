@@ -67,7 +67,9 @@ export function isAnswer(a) {
         (a.against === undefined || a.against === null || isId(a.against)) &&
         (a.choice === undefined || a.choice === null || (isText(a.choice.text, 80) && (!a.choice.pick || ['hero', 'match', 'player'].includes(a.choice.pick)) && isList(a.choice.options, 6, (o) => isText(o?.text, 40) && (isPlayer(o.player) || isPicture(o.picture))))) &&
         (a.matches === undefined || isList(a.matches, 6, (m) => [m?.matchId, m?.accountId, m?.heroId].every(isId) && [m.win, m.notScored, m.ready].every((yes) => typeof yes === 'boolean') && [m.kills, m.deaths, m.assists, m.at].every((n) => Number.isFinite(n) && n >= 0))) &&
-        (a.review === undefined || (isReview(a.review) && [a.review.matchId, a.review.accountId, a.review.heroId].every(isId)));
+        (a.review === undefined || (isReview(a.review) && [a.review.matchId, a.review.accountId, a.review.heroId].every(isId))) &&
+        (a.match === undefined || (isId(a.match?.matchId) && (a.match.accountId === null || isId(a.match.accountId)))) &&
+        (a.mine === undefined || [a.mine?.last, a.mine?.look].every((yes) => typeof yes === 'boolean'));
 }
 
 /** A review as text. */

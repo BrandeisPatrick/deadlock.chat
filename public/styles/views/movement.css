@@ -46,7 +46,8 @@
 .replay-hero.is-followed { z-index: 2; }
 .replay-hero.is-followed .hero-icon { width: 32px; height: 32px; box-shadow: 0 0 0 6px var(--accent); }
 .replay-bar { display: flex; align-items: center; gap: 10px; }
-.replay-bar input { flex: 1; min-width: 0; min-height: var(--tap); accent-color: var(--accent); cursor: pointer; }
+/* Without a width of its own the slider would keep 129px and push a small screen apart. */
+.replay-bar input { flex: 1; width: 0; min-width: 0; min-height: var(--tap); accent-color: var(--accent); cursor: pointer; }
 .replay-bar .icon-btn { background: var(--accent); color: var(--on-accent); }
 .replay-clock { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 [data-replay-speed] button { min-width: 56px; }

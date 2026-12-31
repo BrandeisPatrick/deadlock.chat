@@ -193,6 +193,18 @@ export function removePlayer(accountId) {
     emit({ type: 'changed' }, true);
 }
 
+const OWN_KEY = 'deadlock_me';
+
+/** The account of whoever uses this device, once they have said which one it is; null before. */
+export function ownAccount() {
+    const id = read(OWN_KEY);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function setOwnAccount(accountId) {
+    try { if (accountId) localStorage.setItem(OWN_KEY, JSON.stringify(accountId)); else localStorage.removeItem(OWN_KEY); } catch { /* storage full or blocked: asked again next time */ }
+}
+
 /** Link that adds this device's saved players to another device. Holds public account ids only. */
 export function shareLink() {
     const ids = savedPlayers().map((p) => p.accountId.toString(36)).join('.');

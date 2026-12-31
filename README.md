@@ -17,7 +17,7 @@ Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/do
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
 - **Map replay** plays the whole match on the map: every hero at once, with a time slider, three speeds, jumps from death to death and a trail behind the hero you follow.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
-- **Coach** answers with pictures and few words: which hero fits you, who beats a hero, what to buy, how a player plays. When it needs to know more, it asks back with buttons to tap. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Claude writes the words, and every number comes from public match data.
+- **Coach** answers with pictures and few words: which hero fits you, who beats a hero, what to buy, how a player plays. When it needs to know more, it asks back with buttons to tap. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Say "analyze my last match" or "show me match 159225071", and the match opens in the talk, with every hero on the map to play back. Claude writes the words, and every number comes from public match data.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
 - **Draft tool**: win estimate for 6v6 drafts and suggestions for the next pick.
 - **Hero and item statistics** by rank and time window.
@@ -71,7 +71,7 @@ Only the contents of `_site/` go online. Tests, the Worker and historical files 
 
 ### The coach
 
-The buttons for heroes, items and players need nothing but public data. Screenshots, typed questions and match reviews go to a [Cloudflare Worker](worker/README.md), which asks Claude Sonnet 5.6 on the site's account. Visitors never enter a key.
+The buttons for heroes, items and players need nothing but public data. Typing "show me my last match" needs nothing else either: the browser understands it by itself (`js/lib/match-ask.js`) and remembers on the device which player you are. Screenshots, other typed questions and match reviews go to a [Cloudflare Worker](worker/README.md), which asks Claude Sonnet 5.6 on the site's account. Visitors never enter a key.
 
 - **Limits.** 30 questions and three reviews a day for each visitor, $2.50 a day and $50 in all. After that the rest of the site goes on without it.
 - **Privacy.** A question, its screenshots and the talk so far go to Anthropic. Player names on a screenshot go to the public Deadlock API. The Worker keeps neither. The talk, without its pictures, stays in the visitor's own browser tab until it is closed. For a review the browser only sends the match number and the player's slot.

@@ -77,7 +77,7 @@ function showMatch(root, matchId, query, signal) {
     };
     let review;
     let focusMovement;
-    let focusReplay;
+    let replay;
     // A link can ask for the review: it opens, and the page goes to it.
     let wanted = query.get('review') === '1';
     let left = null;
@@ -117,7 +117,7 @@ function showMatch(root, matchId, query, signal) {
         focusMovement = mountMovement($('[data-part="movement"]', root), state.dossier, {
             signal, matchPaths: state.metadata?.matchPaths ?? null
         });
-        focusReplay = mountReplay($('[data-part="replay"]', root), state.dossier, {
+        replay = mountReplay($('[data-part="replay"]', root), state.dossier, {
             signal, readInfo: () => state.metadata && JSON.parse(state.metadata.text).match_info
         });
         mountReview();
@@ -269,7 +269,7 @@ function showMatch(root, matchId, query, signal) {
         change();
         loadOwn();
         focusMovement?.(accountId);
-        focusReplay?.(accountId);
+        replay?.follow(state.dossier.players.find((p) => accountId && p.accountId === accountId)?.slot ?? null);
         const ready = mountReview();
         if (fromReview) {
             await ready;
