@@ -57,6 +57,8 @@ const ICONS = {
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
     back: '<path d="m15 5-7 7 7 7"/>',
+    play: '<path fill="currentColor" d="M8 5v14l11-7z"/>',
+    pause: '<path d="M8 5v14M16 5v14"/>',
     share: '<path d="M12 15V4M8 7l4-4 4 4M5 13v7h14v-7"/>',
     picture: '<path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="9" r="1"/>',
     send: '<path d="M4 12h15M13 6l6 6-6 6"/>',

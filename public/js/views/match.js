@@ -11,6 +11,7 @@ import { patch } from '../match/patch.js';
 import { isGraded, loadPast } from '../match/grades.js';
 import { mountLeadChart } from '../match/lead-chart.js';
 import { mountMovement } from '../match/movement.js';
+import { mountReplay } from '../match/replay.js';
 import { resultView } from '../match/result.js';
 import { isSortKey, scoreboardView, teamOrder } from '../match/scoreboard.js';
 import { beforeView, dataView, failedView, killsView, lanesView, timelineView } from '../match/story.js';
@@ -76,6 +77,7 @@ function showMatch(root, matchId, query, signal) {
     };
     let review;
     let focusMovement;
+    let focusReplay;
     // A link can ask for the review: it opens, and the page goes to it.
     let wanted = query.get('review') === '1';
     let left = null;
@@ -99,7 +101,7 @@ function showMatch(root, matchId, query, signal) {
         if (brawl) state.sort.key = 'damage';
         const more = [
             ...(brawl ? [] : [['lanes', 'Lanes'], ['chart', 'Soul lead']]),
-            ['timeline', 'Timeline'], ['kills', 'Who killed whom'], ['movement', 'Movement and deaths'],
+            ['timeline', 'Timeline'], ['kills', 'Who killed whom'], ['replay', 'Map replay'], ['movement', 'Movement and deaths'],
             ['before', 'Before the match'], ['data', 'Export data']
         ];
         render(root, html`<section class="section" data-part="result" data-keep-height="result"></section>
@@ -114,6 +116,9 @@ function showMatch(root, matchId, query, signal) {
         if (!brawl) mountLeadChart($('[data-part="chart"]', root), state.dossier, { signal });
         focusMovement = mountMovement($('[data-part="movement"]', root), state.dossier, {
             signal, matchPaths: state.metadata?.matchPaths ?? null
+        });
+        focusReplay = mountReplay($('[data-part="replay"]', root), state.dossier, {
+            signal, readInfo: () => state.metadata && JSON.parse(state.metadata.text).match_info
         });
         mountReview();
         loadOwn().finally(() => { result.style.minHeight = ''; if (!signal.aborted) seekReview(); });
@@ -264,6 +269,7 @@ function showMatch(root, matchId, query, signal) {
         change();
         loadOwn();
         focusMovement?.(accountId);
+        focusReplay?.(accountId);
         const ready = mountReview();
         if (fromReview) {
             await ready;

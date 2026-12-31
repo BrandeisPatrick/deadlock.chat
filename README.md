@@ -15,6 +15,7 @@ Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/do
 - **Player search** by Steam name, with live suggestions. Also accepts numeric profile links, SteamID64, SteamID3, Steam account IDs and match IDs. A short number may identify a match or a player. Pick the Steam profile to open the player's history. For namesakes, compare SteamID64 or use the numeric profile link. For custom Steam links such as `/id/name`, search by display name instead.
 - **Player profiles**: rank, form, heroes, teammates, opponents and full match history.
 - **Match breakdowns** show the scoreboard, lanes, soul lead, objectives, items, who killed whom and how even the match looked beforehand.
+- **Map replay** plays the whole match on the map: every hero at once, with a time slider, three speeds, jumps from death to death and a trail behind the hero you follow.
 - **Movement and farm** lets you scrub a hero's track, jump to a recorded death and compare changes in resources and combat between checkpoints. Street Brawl shows movement and combat.
 - **Coach** answers with pictures and few words: which hero fits you, who beats a hero, what to buy, how a player plays. When it needs to know more, it asks back with buttons to tap. Send a screenshot of a lobby or a scoreboard, type a question, or let it walk you through the key moments of a match. Claude writes the words, and every number comes from public match data.
 - **Matchups**: which opponents and partners go better or worse than expected, head-to-head numbers and items that do better against a given hero.
@@ -25,6 +26,8 @@ Data comes from the community-run [Deadlock API](https://api.deadlock-api.com/do
 ## Reading a match
 
 Search for `187900814`, choose the Steam account and open match `159225071`. The direct link is `#/match/159225071?focus=187900814`. A phone shows the result and four headline stats first. Tap a player for exact numbers and expand the damage, item, ability, income or death rows. Switch team tabs to inspect the other six heroes.
+
+Open **Map replay** and press play, or step through the deaths. A cross marks a dead hero until they are back. Positions come about once a second. A teleport adds two samples to a path, so the replay finds the teleports and checks them against the time and place of every kill and death. In 26 test matches, kills and deaths kept out of that check were 2 metres off at the median, and nine in ten were within 10 metres. A hero without a usable path is left out and named below the map.
 
 Use **Jump to stats** to open **Movement and farm**, pick a hero and choose a death. The orange cross marks the recorded location. The slider follows positions in sample order. Pink dots trace recent live samples. Gaps have no known live position.
 

@@ -26,3 +26,37 @@
     .movement-layout { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 32px; }
     .movement-stats dd { font-size: 20px; }
 }
+
+/* Map replay: the picture of the map, a trail and one portrait per hero, all placed in percent of the same square. */
+.replay { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--gap); }
+.replay-map { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border: var(--edge); border-radius: var(--round); background: var(--surface-2); }
+.replay-map > img, .replay-map > svg { position: absolute; }
+.replay-map > svg { inset: 0; width: 100%; height: 100%; }
+.replay-ground { opacity: .75; }
+[data-replay-trail] { fill: none; stroke: var(--accent); stroke-width: 130; stroke-linecap: round; stroke-linejoin: round; }
+.replay-side { position: absolute; padding: 0 8px; border-radius: 6px; background: var(--surface); color: var(--team); font-size: 13px; }
+.replay-side.team-1 { top: 8px; left: 8px; }
+.replay-side.team-0 { right: 8px; bottom: 8px; }
+.replay-hero { position: absolute; z-index: 1; translate: -50% -50%; }
+.replay-hero .hero-icon { display: grid; border: 0; outline: 3px solid var(--team); }
+.replay-hero.is-down { z-index: 0; }
+.replay-hero.is-down .hero-icon { background: var(--ink); }
+.replay-hero.is-down img { filter: grayscale(1); opacity: .5; }
+.replay-hero.is-down::after { content: ''; position: absolute; inset: 15%; background: linear-gradient(45deg, transparent 45%, var(--on-accent) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, var(--on-accent) 45% 55%, transparent 55%); }
+.replay-hero.is-followed { z-index: 2; }
+.replay-hero.is-followed .hero-icon { width: 32px; height: 32px; box-shadow: 0 0 0 6px var(--accent); }
+.replay-bar { display: flex; align-items: center; gap: 10px; }
+.replay-bar input { flex: 1; min-width: 0; min-height: var(--tap); accent-color: var(--accent); cursor: pointer; }
+.replay-bar .icon-btn { background: var(--accent); color: var(--on-accent); }
+.replay-clock { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+[data-replay-speed] button { min-width: 56px; }
+.replay-jump { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.replay-jump .btn { padding: 0 8px; }
+/* Room for all rows, so that nothing below moves while it plays. */
+.replay-feed { min-height: 4.5em; margin: 0; padding: 0; list-style: none; }
+.replay-feed strong { color: var(--team); }
+@media (min-width: 860px) {
+    .replay { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 32px; }
+    .replay-hero .hero-icon { width: 30px; height: 30px; }
+    .replay-hero.is-followed .hero-icon { width: 40px; height: 40px; }
+}

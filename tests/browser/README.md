@@ -25,6 +25,7 @@ node tests/browser/screens.cjs
 node tests/browser/offline.cjs
 node tests/browser/regressions.cjs review toast
 node tests/browser/trajectory.cjs
+node tests/browser/replay.cjs
 node tests/browser/hosted.cjs
 
 # Set PW_BROWSER on any command. Examples for selected routes and groups
@@ -39,6 +40,7 @@ PW_BROWSER=firefox node tests/browser/screens.cjs lanes undo
 | `sheets.cjs` | Back, Forward, Escape and links with open sheets, on a phone and a wide screen |
 | `keys.cjs` | Legacy key removal, absence of personal keys, simulated site-funded reviews, exact request fields, limits, cache reuse, deletion and escaping |
 | `trajectory.cjs` | Compares original and compact downloads with the API response, uses the movement controls at phone and desktop widths, reloads offline and checks ambiguous times and missing paths. Local project path only |
+| `replay.cjs` | Compares the markers of the map replay with the recorded place of every death and killer, then uses the controls on a phone and a wide screen. Also a Street Brawl and a match without positions |
 | `hosted.cjs` | Compares the installed service worker to the built version, checks CSP and the project path, searches by Steam name and match ID, opens stats, checks export and offline access. Also checks coaching availability without requesting a review |
 | `sweep.cjs` | Waits for each route's content at 360, 390 and 1280px. Checks for sideways overflow, small tap targets, small inputs and page errors. Prints console warnings and errors |
 | `screens.cjs` | Lane totals at 320, 390 and 1280px, Undo during profile loading, scroll position on Back and reload, skip link, sync panel, share links, draft, failed module loads, closed sections on a narrow screen, tier letters, player details, chart table and disabled coaching |
