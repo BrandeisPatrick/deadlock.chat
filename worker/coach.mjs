@@ -6,7 +6,9 @@ import abilityRows from '../public/data/abilities.json' with { type: 'json' };
 import { normalizeMeta } from '../public/js/lib/match.js';
 import { buildDossier } from '../public/js/lib/dossier.js';
 import { normalizeHistory } from '../public/js/lib/history.js';
+import { buildReplay } from '../public/js/lib/replay.js';
 import { earlier, gradeMatch, isStandard } from '../public/js/lib/tiers.js';
+import { matchRecord, sceneOf } from './record.mjs';
 import { readReview, reviewFacts, reviewRequest } from './review.mjs';
 import { answerQuestion, MAX_QUESTION_BYTES, parseQuestion } from './ask.mjs';
 import { capOf, HOLD, HOLD_QUESTION } from './budget.mjs';
@@ -15,7 +17,8 @@ export { Budget } from './budget.mjs';
 const MODEL = 'claude-sonnet-5-6';
 /** Micro-dollars per token. */
 const PRICE = { input: 2, output: 10 };
-const MAX_INPUT_BYTES = 16_000;
+/** Of the whole request. The hold in budget.mjs counts on it. Less important parts of the match record make room when it gets longer. */
+const MAX_INPUT_BYTES = 20_000;
 /** Includes the tokens the model thinks with. */
 const MAX_OUTPUT_TOKENS = 3000;
 /** A second answer is only asked for when the first one fails the check of its numbers and names. */
@@ -171,10 +174,21 @@ async function modelInput(raw, matchId, slot) {
         const away = new Map((info.players.find((o) => o.player_slot === p.slot).death_details ?? []).map((d) => [d?.game_time_s, d?.death_duration_s]));
         p.deathLog = p.deathLog.map((d) => ({ ...d, back: d.at + (positive(away.get(d.at)) ? away.get(d.at) : 0) }));
     }
-    const review = reviewFacts(dossier, { own, abilities });
+    const scene = sceneOf(dossier.players, dossier.players.find((p) => p.focus), positions(info), isStandard(match));
+    const review = reviewFacts(dossier, { own, abilities, scene, record: matchRecord(dossier, { info, scene }) });
     if (!review) return null;
-    const { system, messages, format } = reviewRequest(review);
-    return { review, body: JSON.stringify({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages, output_config: { effort: 'medium', format } }) };
+    let body;
+    for (let least = 0; least <= 10; least++) {
+        const { system, messages, format } = reviewRequest(review, least);
+        body = JSON.stringify({ model: MODEL, max_tokens: MAX_OUTPUT_TOKENS, system, messages, output_config: { effort: 'medium', format } });
+        if (encoder.encode(body).byteLength <= MAX_INPUT_BYTES) break;
+    }
+    return { review, body };
+}
+
+/** Everybody's place at every second, or null. A review can do without. */
+function positions(info) {
+    try { return buildReplay(info); } catch { return null; }
 }
 
 /** The text of one answer, '' when it did not follow the form, or null when it stopped early. Throws when the provider failed. spend(cost) hears what it cost, or hold when that is not known. */

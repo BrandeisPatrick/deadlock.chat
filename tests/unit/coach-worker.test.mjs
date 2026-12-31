@@ -153,7 +153,7 @@ test('fresh match, one redacted prompt, one global reservation, then only the pi
     }
     assert.equal(provider.method, 'POST');
     assert.deepEqual(provider.headers, { 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' });
-    assert.ok(Buffer.byteLength(provider.body) <= 16_000);
+    assert.ok(Buffer.byteLength(provider.body) <= 20_000);
     const { system, messages, output_config, ...options } = JSON.parse(provider.body);
     assert.deepEqual(options, { model: MODEL, max_tokens: 3000 });
     assert.equal(output_config.effort, 'medium');
@@ -163,8 +163,9 @@ test('fresh match, one redacted prompt, one global reservation, then only the pi
     assert.match(system, /coach on a Deadlock statistics site/);
     assert.match(messages[0].content, /The player was Lady Geist and lost/);
     assert.match(messages[0].content, /too few earlier matches on Lady Geist/);
-    assert.match(messages[0].content, /1\. \[WELL PLAYED\] Your longest life\. 34 min alive\. You did not die between 0:00 and 34:23\./);
+    assert.match(messages[0].content, /1\. \[WELL PLAYED\] 34:23\. Your longest life\. 34 min alive\. You did not die between 0:00 and 34:23\./);
     assert.match(messages[0].content, /- Soul Exchange: /);
+    assert.match(messages[0].content, /^<match_record>[\s\S]*Lady Geist \(YOU\) \| York \| \?\/1\/\?[\s\S]*YOUR DEATHS\n34:23 to Infernus[\s\S]*<\/match_record>/);
     // 2,000 tokens in at $2 and 700 out at $10 per million, in micro-dollars.
     assert.deepEqual(settled, [[...limits[0].args, 11_000]]);
     assert.doesNotMatch(provider.body, /private\.example|Steam name|878255719|983357522|23456\.78|9832\.51|917362514|192\.0\.2\.42|only-a-mock-value|0123456789abcdef|undefined|NaN/);
@@ -208,7 +209,9 @@ test('the bundled snapshot describes a hero with an alternate form', async t => 
     assert.equal((await send({ body: { matchId: MATCH, slot: 8 } })).status, 200);
     const prompt = JSON.parse(calls[1].init.body).messages[0].content;
     assert.match(prompt, /The player was Silver/);
-    assert.doesNotMatch(prompt, /undefined|NaN|\?/);
+    // In the record a ? stands for a missing number. Names are never missing.
+    assert.doesNotMatch(prompt, /undefined|NaN/);
+    assert.doesNotMatch(prompt.split('</match_record>')[1], /\?/);
 });
 
 test('missing or ambiguous slots and upstream failures never reserve or spend money', async t => {

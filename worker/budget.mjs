@@ -6,7 +6,12 @@ const USD = 1_000_000;
 const MOST_USD = 50;
 /** One busy day cannot use up the budget. */
 const DAY_SHARE = 1 / 20;
-/** Held for a review before it is asked for: more than two answers at full length can cost. */
+/**
+ * Held for a review before it is asked for, at $2 per million tokens in and $10 out:
+ *   the request   20,000 bytes at most (coach.mjs), at two bytes a token or more           = 10,000 in  = 20,000 micro-dollars
+ *   the answer    3,000 tokens at most, thinking included                                               = 30,000 micro-dollars
+ * That is 50,000, at most twice.
+ */
 export const HOLD = 100_000;
 /**
  * Held for a question (ask.mjs), at $2 per million tokens in and $10 out:

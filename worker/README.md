@@ -8,9 +8,20 @@ The Worker has two routes: `POST /review` reviews one match, and `POST /ask` ans
 
 The browser sends an HTTPS `POST /review` with `credentials: 'omit'` and `Content-Type: application/json`. The JSON contains only a positive integer `matchId` and `slot`. A one-based slot selects a player. Extra fields, query strings, cookies, credentials and arbitrary prompts are refused. The preflight allows only this POST from the configured HTTPS origins.
 
-The Worker fetches the public match by ID from the Deadlock API, checks the returned match and roster, and picks up to seven key moments with the shared match code and bundled game snapshots (`review.mjs`): well played, missed chance or costly, always with at least one that went well. It also fetches that player's public match history and the damage in up to 20 earlier matches on the same hero, so the review can use the letters of the match page. A review still works when those are missing. It never asks Steam for profiles. Only the Worker calls Anthropic. The prompt omits the match number, Steam names, account IDs, avatars and raw coordinates. It includes heroes, items, scores, recorded event times and the comparison with the player's own earlier matches. These public details may still identify a match. The community API sees the requested match number and the account ID of the selected player. Anthropic receives the prompt under the operator's provider policy.
+The Worker fetches the public match by ID from the Deadlock API, checks the returned match and roster, and picks up to seven key moments with the shared match code and bundled game snapshots (`review.mjs`): well played, missed chance or costly, always with at least one that went well. It also fetches that player's public match history and the damage in up to 20 earlier matches on the same hero, so the review can use the letters of the match page. A review still works when those are missing. It never asks Steam for profiles. Only the Worker calls Anthropic. The prompt omits the match number, Steam names, account IDs, avatars and raw coordinates. It includes the match record described below and the comparison with the player's own earlier matches. These public details may still identify a match. The community API sees the requested match number and the account ID of the selected player. Anthropic receives the prompt under the operator's provider policy.
 
-Claude gets the finished cards and answers in a fixed JSON form: which three to five cards to show, one short line for each, a verdict and a tip. Every number on a card comes from the code. A line with a number, a link or a hero, item or ability that its card does not name is replaced by a line written in the code. If the verdict or the tip fails, the Worker asks once more under the same hold. This check cannot catch every ill-fitting sentence, so the page keeps its note that the coach can be wrong.
+**The match record.** The raw metadata is over 1 MB, mostly samples, so Claude never gets it. `record.mjs` works out what it means and writes the whole match as 8 to 13 KB of plain text from the player's side:
+
+- the result, the scoreboard of all players, the lanes at 9:00, the soul lead over time, every objective and every fight with at least three deaths, with where it was and whether the player was there;
+- each death of the player: to whom, where, which enemies and teammates were within 25 metres, how far the nearest teammate was, how many were alive and how long it took to come back;
+- the player's kills, items, ability points, damage by type and by enemy, damage taken from each enemy, aim, parries and sources of souls beside those of the teammates, the numbers of each stretch between two samples, and where the player spent the time;
+- the biggest items of everybody else, and a list of what this match did not record.
+
+Places come from the paths on the match clock (`public/js/lib/replay.js`) and are told as names, such as "York (enemy side)". With kills hidden from that clock in 25 matches, "within 25 metres" was right 96.5% of the time. Who was near is only told for players whose position is known, and the card **Caught alone** needs the position of every living teammate and 35 metres of room. Street Brawl has other maps, so there the record has distances but no place names. Every value is checked to be a number, and what is missing is a `?`, never a zero.
+
+The record comes first in the message, then the cards, then the task. Each card has its time, so that Claude can find the same moment in the record, and the names that a line about it may use. When a request would get longer than the limit, the least important sections go first (`keep` in `record.mjs`).
+
+Claude also gets the finished cards and answers in a fixed JSON form: which three to five cards to show, one short line for each, a verdict and a tip. Every number on a card comes from the code. A line with a number, a link or the name of an item, an ability or a hero that has nothing to do with its card is replaced by a line written in the code. If the verdict or the tip fails, the Worker asks once more under the same hold. This check cannot catch every ill-fitting sentence, so the page keeps its note that the coach can be wrong.
 
 The client receives `{review, model}` or a short `{error}` code. Render the review as untrusted text. Responses use `Cache-Control: no-store`. The code logs no requests, answers or provider errors. Worker observability is off in the supplied config.
 
@@ -68,7 +79,7 @@ This table is about reviews, and the site budget covers both.
 | Browser body | 128 UTF-8 bytes |
 | Public metadata | 4 MiB and 12 seconds |
 | Earlier matches | 12 MiB and 8 seconds for the history, 4 MiB and 8 seconds for the damage |
-| Claude input | 16,000 UTF-8 bytes for the entire serialized request |
+| Claude input | 20,000 UTF-8 bytes for the entire serialized request. In 25 matches, seen from each of their 284 players, it was 7,800 to 17,500. |
 | Model | `claude-sonnet-5-6`, 3,000 output tokens with thinking, 40 seconds in all, at most two answers, no fallback |
 | Claude response | 128 KiB for the envelope, lines of at most 150 characters, 220 for the tip |
 | Site budget | $50 in all (`BUDGET_USD`), never reset by itself, at most a twentieth of it per UTC day, nothing after `BUDGET_ENDS` |
@@ -92,7 +103,7 @@ The reservation also blocks concurrent and later attempts for the same review, i
 
 The object keeps timestamps and keyed digests of the Cloudflare client address and review identifier. For a question the second digest is random. It drops records after a day and keeps only the total. Clients sharing an IP share limits. A different IP, a salt change or a new storage namespace can permit a second charge for the same review. Preserve the salt, binding, object name and stored data through releases. The time window limits duplicate spending without requiring a login or browser-generated identifier.
 
-The 10-cent hold is a conservative allowance for two answers at full length. In the last 17 test reviews of real matches on December 27, 2026 an answer cost 0.9 to 1.5 cents, 1.2 on average, so $50 buys about 4,200 reviews. Anthropic bills for token usage, which differs from the byte count. The Worker cannot verify provider pricing or console settings. The provider limit is an independent safeguard. Recheck the rate and disable the coach if pricing or the model changes.
+The 10-cent hold is a conservative allowance for two answers at full length. In the last 17 test reviews of real matches on December 27, 2026 an answer cost 0.9 to 1.5 cents, 1.2 on average, so $50 buys about 4,200 reviews. That was before the match record, which adds an estimated 3,000 to 4,500 tokens, 0.6 to 0.9 cents. The price with it was not measured yet. Anthropic bills for token usage, which differs from the byte count. The Worker cannot verify provider pricing or console settings. The provider limit is an independent safeguard. Recheck the rate and disable the coach if pricing or the model changes.
 
 The 40-cent hold covers the longest possible question: three pictures at 4,784 tokens each, 8,000 bytes of conversation, and all three calls at full length come to about 38.8 cents (arithmetic in `budget.mjs`, checked by a unit test). About 50 real questions at low effort on December 30, 2026 cost 2.4 to 4.8 cents with a screenshot and 1 to 2 without, and took 3 to 15 seconds. At high effort, the setting since then, questions without a screenshot took 5 to 15 seconds and one with a screenshot 20. Their price was not measured. Because of the hold, only six questions can be open at the same time on one day's share of $2.50. The next visitor gets `today` until one of them is settled.
 
@@ -122,7 +133,7 @@ To switch it off, set `SITE_AI_ENABLED` to `false` and deploy. Revoke the provid
 From the repository root, Node 22 or newer can run the suites with mocked networking and storage.
 
 ```sh
-node --test tests/unit/coach-worker.test.mjs tests/unit/coach-budget.test.mjs tests/unit/ask.test.mjs tests/unit/style.test.mjs
+node --test tests/unit/coach-worker.test.mjs tests/unit/coach-review.test.mjs tests/unit/coach-record.test.mjs tests/unit/coach-budget.test.mjs tests/unit/ask.test.mjs tests/unit/style.test.mjs
 ```
 
 With Wrangler installed, check the bundle locally without uploading it. Keep the output outside the Pages site.

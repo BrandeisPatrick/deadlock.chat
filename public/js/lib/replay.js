@@ -12,6 +12,8 @@ const MISS_M = 15;
 /** Room for a path that ended before the match did: how many teleports it can have more than its length shows. */
 const SPARE_PAIRS = 40;
 const EARLY_END_COST = 20;
+/** For a teleport where the path has a gap or is over. */
+const NO_PAIR = 12;
 /** Faster than this between two samples is a teleport. Nothing is drawn in between. */
 const MAX_SPEED_M = 40;
 
@@ -26,7 +28,7 @@ const metres = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / UNITS_PER_METRE;
  */
 function pairCost(samples, i) {
     const [from, left, arrived, to] = [samples[i], samples[i + 1], samples[i + 2], samples[i + 3]];
-    if (!left || !arrived) return 12;
+    if (!left || !arrived) return NO_PAIR;
     const around = ((from ? metres(from, left) : 0) + (to ? metres(arrived, to) : 0)) / 2;
     const unmarked = [left, arrived].filter((p) => p.movement !== 'Ability').length;
     return Math.min(6, Math.max(0.2, 4 - (metres(left, arrived) - around) / 6)) + 3 * unmarked;
@@ -50,6 +52,8 @@ function syncPath({ interval, samples }, events, duration) {
         const k = Math.round(event.at / interval);
         if (k < steps) at.set(k, [...(at.get(k) ?? []), event]);
     }
+    // The same few samples are asked for with every number of teleports, so work each place out once.
+    const jumpCosts = Float64Array.from(samples, (_, i) => pairCost(samples, i));
     let costs = new Float64Array(width).fill(Infinity);
     costs[0] = 0;
     const jumped = new Uint8Array(steps * width);
@@ -57,7 +61,7 @@ function syncPath({ interval, samples }, events, duration) {
         const next = new Float64Array(width).fill(Infinity);
         for (let pairs = 0; pairs < width; pairs++) {
             const stay = costs[pairs];
-            const jump = k && pairs && costs[pairs - 1] < Infinity ? costs[pairs - 1] + pairCost(samples, k - 1 + 2 * (pairs - 1)) : Infinity;
+            const jump = k && pairs && costs[pairs - 1] < Infinity ? costs[pairs - 1] + (jumpCosts[k - 1 + 2 * (pairs - 1)] ?? NO_PAIR) : Infinity;
             const best = Math.min(stay, jump);
             if (best === Infinity) continue;
             if (jump < stay) jumped[k * width + pairs] = 1;
