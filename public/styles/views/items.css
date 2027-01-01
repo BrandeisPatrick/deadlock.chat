@@ -8,7 +8,7 @@
 .items-bar .filters { grid-column: 1 / -1; }
 /* Two by two on a phone: in one row the rank would be out of sight. */
 @media (max-width: 599.98px) {
-    .items-bar .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 0; padding-inline: 0; overflow: visible; }
+    .items-bar .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .items-bar .filters .select { width: 100%; max-width: none; }
 }
 @media (min-width: 860px) {

@@ -36,7 +36,7 @@
     .player-loading .skeleton + .skeleton { height: 135px; }
 }
 
-.player-body { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); overflow-anchor: none; }
+.player-body { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); overflow-anchor: none; }
 .player-filters { display: grid; grid-template-columns: minmax(0, 1fr); }
 .player-filters .rule[open] { padding-bottom: 0; }
 .player-selects { display: flex; gap: 8px; }

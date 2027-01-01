@@ -145,6 +145,8 @@ const tests = {
     ok('details start closed', await p.locator('[data-fold][open]').count() === 0);
     for (const part of await p.locator('[data-fold]').evaluateAll((all) => all.map((e) => e.dataset.fold))) {
       await unfold(p, part);
+      // The map is drawn a moment after the section opens.
+      if (part === 'replay') await p.locator('[data-replay-play]').waitFor();
       const box = await p.locator(`[data-fold="${part}"]`).evaluate((e) => ({ title: e.querySelector('summary').offsetHeight, all: e.offsetHeight, wide: e.scrollWidth - e.clientWidth }));
       ok(part + ' opens at 320px', box.title >= 44 && box.all > box.title + 40 && box.wide <= 1, JSON.stringify(box));
     }

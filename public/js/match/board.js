@@ -28,7 +28,7 @@ function frame(match, players, href) {
     return html`<div class="board-head"><p class="board-score"><b class="team-0">${teamName(0)}</b><strong>${show(a)}<span class="muted"> : </span>${show(b)}</strong><b class="team-1">${teamName(1)}</b></p>
             <p class="muted small">${match.winner === null ? 'Result unknown' : `${teamName(match.winner)} won`} after ${clock(match.durationS)}. The score is in kills.</p></div>
         <div data-board-map></div>
-        <p class="muted small">Tap a hero to follow them on the map.</p>
+        <p class="board-hint muted small">Tap a hero to follow them on the map.</p>
         <div class="board-teams">${TEAMS.map((team) => teamList(players, team, match.winner))}</div>
         <div class="board-foot"><button class="btn btn-primary" type="button" data-board-review hidden></button><a class="btn" href="${href}">Match details</a></div>`;
 }

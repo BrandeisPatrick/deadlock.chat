@@ -154,10 +154,18 @@ async function match(name) {
     assert.match(await board(0).getByRole('link', { name: 'Match details' }).getAttribute('href'), new RegExp(`^#/match/\\d+\\?focus=${me}$`));
     await page.locator('.talk-review').getByRole('button', { name: 'Next' }).click();
     assert.equal(await clock(0), 600);
+    // What a phone shows at once: the card with its buttons, and after "Watch" both teams, the map and the slider.
+    const between = (from, to) => page.evaluate(([a, b]) => {
+        const edge = (selector, side) => document.querySelector(selector).getBoundingClientRect()[side];
+        return { above: Math.round(edge(a, 'top') - edge('.topbar', 'bottom')), below: Math.round(edge('.talk-box', 'top') - edge(b, 'bottom')) };
+    }, [from, to]);
+    const roomy = name !== 'wide' && page.viewportSize().height >= 640;
+    if (roomy) { const gap = await between('.cards', '.cards-nav'); assert(gap.above >= 0 && gap.below >= 0, `the buttons of a card are in sight ${JSON.stringify(gap)}`); }
     await shot('board', true); await wideEnough('board');
     await page.getByRole('button', { name: 'Watch it on the map' }).click();
     await page.waitForTimeout(1500);
     const playing = await clock(0);
+    if (roomy) { const gap = await between('.board-teams', '.replay-bar'); assert(gap.above >= 0 && gap.below >= 0, `teams, map and slider are in sight together ${JSON.stringify(gap)}`); }
     assert(playing > 580 && playing < 605, `it plays what led to the moment, at ${playing}`);
     await board(0).getByRole('button', { name: 'Play', exact: true }).waitFor();
     assert.equal(await clock(0), 605, 'and stops shortly after it');

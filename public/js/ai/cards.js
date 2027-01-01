@@ -79,9 +79,10 @@ export function showCard(container, to) {
 /** After a press on Back or Next. */
 export function stepCard(container, button) {
     const at = showCard(container, $$('.card', container).findIndex((card) => card.classList.contains('is-on')) + Number(button.dataset.step));
-    // The next card is read from its top, also when the last one was longer than the screen.
-    const box = $('.cards', container);
-    if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+    // The next card is read from its top, also when the last one was longer than the screen. The buttons stay in sight where they fit.
+    const box = $('.cards', container), nav = $('.cards-nav', container);
+    const covered = parseFloat(getComputedStyle(nav).scrollMarginBottom) + (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
+    if (box.getBoundingClientRect().top < 0 || nav.getBoundingClientRect().bottom > innerHeight - covered) box.scrollIntoView({ block: 'start' });
     return at;
 }
 

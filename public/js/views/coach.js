@@ -271,7 +271,9 @@ function mountTalk(section, signal, live) {
     on(section, 'click', '[data-watch]', (event, b) => {
         const { watch, box } = boards.get(talk[b.closest('.talk-review').dataset.turn]);
         watch(Number(b.dataset.watch));
-        ($('[data-board-map]', box) ?? box).scrollIntoView({ block: 'start' });
+        // On a phone both teams stand above the map. They come along.
+        const top = (part) => $(part, box)?.getBoundingClientRect().top ?? 0;
+        ($(top('.board-teams') < top('[data-board-map]') ? '.board-teams' : '[data-board-map]', box) ?? box).scrollIntoView({ block: 'start' });
     }, { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {

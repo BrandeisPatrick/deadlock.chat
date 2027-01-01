@@ -52,7 +52,7 @@
 
     --gutter: 12px;
     --gap: 12px;
-    --section: 32px;
+    --section: 24px;
     --tap: 44px;
     --topbar: 52px;
     --tabbar: 58px;
@@ -68,6 +68,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
+/* Room for the bars wherever the page scrolls to. Nothing needs a scroll-margin for them again. */
 html { -webkit-text-size-adjust: 100%; scroll-padding: calc(var(--topbar) + var(--safe-top) + 12px) 0 calc(var(--tabbar) + var(--safe-bottom) + 12px); background: var(--bg); }
 body { min-height: 100dvh; background: var(--bg) url('../art/paper.webp') top center / 512px; color: var(--text); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
 img, svg { display: block; max-width: 100%; }
@@ -125,8 +126,10 @@ small, .small { font-size: 13px; line-height: 1.4; }
 .subnav a[aria-current] { color: var(--on-accent); }
 .subnav a[aria-current]::before { inset: 4px 0; }
 
-main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(--gutter), env(safe-area-inset-right, 0px)) calc(var(--tabbar) + var(--safe-bottom) + 48px) max(var(--gutter), env(safe-area-inset-left, 0px)); }
+main { display: block; max-width: 1180px; margin: 0 auto; padding: 16px max(var(--gutter), env(safe-area-inset-right, 0px)) calc(var(--tabbar) + var(--safe-bottom) + 48px) max(var(--gutter), env(safe-area-inset-left, 0px)); }
 .view { display: grid; gap: var(--section); grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 859.98px) { .subnav { padding-top: 6px; } .subnav:not([hidden]) ~ main { padding-top: 8px; } }
 
 @media (min-width: 860px) {
     main { padding-top: 40px; }
@@ -210,12 +213,10 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .check { display: inline-flex; align-items: center; gap: 10px; min-height: var(--tap); font-size: 14px; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 0; font-size: 16px; accent-color: var(--accent); }
 
-/* Filters: one row that scrolls sideways on a phone. */
-.filters { position: relative; display: flex; gap: 8px; align-items: center; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
-.filters::-webkit-scrollbar { display: none; }
-.filters > * { flex: none; }
+/* Filters: one row, and a second one on a phone that is too narrow. Nothing is out of sight. */
+.filters { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .filters .select { width: auto; max-width: 220px; font-size: 16px; }
-@media (min-width: 860px) { .filters { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; } }
+@media (max-width: 859.98px) { .filters > * { flex: 1 1 auto; min-width: 0; } .filters .select { width: 100%; max-width: none; padding-inline: 11px 28px; background-position: right 10px center; } }
 
 .seg { display: inline-flex; gap: 2px; max-width: 100%; padding: 2px; border: var(--edge); border-radius: var(--round); background: var(--surface); }
 .seg button { flex: 1; min-height: var(--tap); padding: 0 14px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
@@ -320,6 +321,8 @@ main { display: block; max-width: 1180px; margin: 0 auto; padding: 24px max(var(
 .rule summary { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); color: var(--muted); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
 .rule summary::-webkit-details-marker { display: none; }
 .rule[open] { padding-bottom: 8px; }
+/* One small line with room for a finger around it: the room may reach into the gaps. */
+@media (max-width: 859.98px) { .rule { margin-block: -10px; } }
 .rule .stack { max-width: 62ch; color: var(--muted); font-size: 14px; }
 
 /* Everything that is not the main thing waits behind one tap. */

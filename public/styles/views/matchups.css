@@ -27,6 +27,7 @@
 @media (hover: hover) { .mu-shortcut:hover strong { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; } }
 .mu-tools { display: grid; gap: 12px; }
 .mu-tools > label { display: block; }
+@media (max-width: 859.98px) { .mu-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px; } .mu-tools > :is(h2, label:only-of-type) { grid-column: 1 / -1; } .mu-tools .input { min-height: var(--tap); } }
 
 /* Hero page */
 .mu-hero { display: flex; align-items: center; gap: 12px; }

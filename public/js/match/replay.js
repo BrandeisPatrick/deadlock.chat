@@ -25,7 +25,7 @@ function frame(players, duration, left, picker) {
             <div class="replay-map" role="img" aria-label="The map with every hero, Team 1 at the bottom and Team 2 at the top">
                 <img class="replay-ground" src="${MAP}" alt="" decoding="async" style="inset:${inset}">
                 <svg viewBox="${-VIEW} ${-VIEW} ${2 * VIEW} ${2 * VIEW}" aria-hidden="true"><path data-replay-trail d=""/></svg>
-                <b class="replay-side team-1">Team 2</b><b class="replay-side team-0">Team 1</b>
+                <b class="replay-side team-1">Team 2</b><b class="replay-side team-0">Team 1</b><b class="replay-side replay-name only-narrow" data-replay-name hidden></b>
                 ${players.map((p) => html`<span class="replay-hero team-${p.team}" data-replay-hero="${p.slot}" title="${p.hero}" hidden>${heroIcon(p.heroId, 'xs')}</span>`)}
             </div>
             <div class="replay-bar">
@@ -36,15 +36,15 @@ function frame(players, duration, left, picker) {
         </div>
         <div class="stack replay-side-panel">
             <div class="replay-jump">
-                <button class="btn" type="button" data-replay-death="-1">${icon('back')}Previous death</button>
-                <button class="btn" type="button" data-replay-death="1">Next death${icon('chevron')}</button>
+                <button class="btn" type="button" data-replay-death="-1" aria-label="Previous death">${icon('back')}<span class="only-wide">Previous death</span><span class="only-narrow">Death</span></button>
+                <button class="btn" type="button" data-replay-death="1" aria-label="Next death"><span class="only-wide">Next death</span><span class="only-narrow">Death</span>${icon('chevron')}</button>
             </div>
             <ol class="replay-feed small" data-replay-feed aria-label="Deaths in the last ${FEED_S} seconds"></ol>
-            <div class="field"><span>Speed</span><div data-replay-speed></div></div>
+            <div class="field replay-speed"><span>Speed</span><div data-replay-speed></div></div>
             ${picker ? html`<label class="field">Follow a hero<select class="select" data-replay-follow>
                 <option value="">Nobody</option>${players.map((p) => html`<option value="${p.slot}">${p.hero} · ${teamName(p.team)}</option>`)}
             </select></label>` : ''}
-            <p class="small muted">Positions are recorded about once a second and lined up with the kills and deaths. Most are within 10 metres.${
+            <p class="small muted">Recorded about once a second. Most positions are within 10 metres.${
                 left.length ? ` No usable positions for ${joinWords(left.map((p) => p.hero))}.` : ''}</p>
         </div>
     </div>`;
@@ -82,6 +82,12 @@ export function mountReplay(root, dossier, { signal, readInfo, picker = true }) 
             el.classList.toggle('is-down', place.down);
             el.classList.toggle('is-followed', slot === followed);
         }
+        // On a phone the list with the names is out of sight, or has no names.
+        const who = players.find((p) => p.slot === followed), name = $('[data-replay-name]', root);
+        name.hidden = !who;
+        name.textContent = who?.hero ?? '';
+        name.classList.toggle('team-0', who?.team === 0);
+        name.classList.toggle('team-1', who?.team === 1);
         const trail = followed === null ? [] : trailAt(replay, followed, at, TRAIL_S);
         $('[data-replay-trail]', root).setAttribute('d', trail.map((p, i) => `${i ? 'L' : 'M'}${Math.round(p.x)} ${Math.round(-p.y)}`).join(''));
         const slider = $('[data-replay-time]', root);

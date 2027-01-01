@@ -5,8 +5,6 @@
 .stats-bar { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .stats-search .input { min-height: var(--tap); }
 .stats-bar .select { field-sizing: content; }
-/* Holds the hidden label text inside the sideways scroller; without it the page grows wider than the phone. */
-.stats-bar .filters { position: relative; }
 .stats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .stats-head .fresh { flex: 1; min-width: 0; color: var(--muted); white-space: pre-line; }
 .stats-sort { display: flex; align-items: center; }

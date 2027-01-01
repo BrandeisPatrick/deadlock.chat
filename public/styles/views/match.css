@@ -20,9 +20,10 @@
 .match-warning .icon { flex: none; color: var(--neg); }
 .match-score { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
 .match-focus { min-width: 0; }
-.match-review { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
 .match-review.is-loading { min-height: 54px; }
 @media (max-width: 859.98px) { .match-focus { order: -1; } }
+/* Empty unless something did not load. Without this it would leave a double gap. */
+[data-part='failed']:not(:has(*)) { display: none; }
 
 .versus { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: var(--edge); border-radius: var(--round); background: var(--surface); table-layout: fixed; }
 .versus tbody > tr > * { border-top: 1px solid var(--line); }
@@ -56,6 +57,8 @@
 .player-meta .rank img { width: 20px; height: 20px; }
 [aria-expanded] > .icon { flex: none; color: var(--dim); transition: transform .15s; }
 [aria-expanded='true'] > .icon { transform: rotate(90deg); }
+/* On a phone the word does not fit beside the hero and would make this row taller than the others. The bar is enough there. */
+@media (max-width: 859.98px) { .player-meta .tag-focus { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
 /* The bar and the word "Focus" both mark the focus player. */
 .list > .is-focus { position: relative; background: var(--surface); }
 .list > .is-focus::before { content: ''; position: absolute; inset: 6px auto 6px -12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }

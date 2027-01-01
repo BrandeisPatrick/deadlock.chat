@@ -5,7 +5,6 @@
 .talk { gap: 10px; }
 .stage { gap: 20px; padding: 16px; border: var(--edge); border-radius: 18px; background: var(--plate); box-shadow: var(--frame); color: var(--on-plate); }
 .talk-log { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
-.talk-log > * { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
 .stage .says { padding: 0; border: 0; background: none; }
 .talk-you { justify-self: end; display: flex; align-items: center; gap: 14px; max-width: 92%; }
 .talk-you .says-line { justify-items: end; --strip: #eec5ae; }
@@ -26,11 +25,19 @@
 .talk-wait span { margin-left: 6px; }
 @keyframes talk-wait { from { opacity: .2; } }
 
+/* On a phone every pixel beside the talk is missing in the map and in the lines of the coach. */
+@media (max-width: 599.98px) {
+    .stage { gap: 16px; margin-inline: -6px; padding: 14px 12px; }
+    .talk-log { gap: 16px; }
+    .stage .says { grid-template-columns: 54px minmax(0, 1fr); gap: 14px; }
+}
+
 /* ---------- Posters ---------- */
 
 .posters { display: grid; gap: 14px 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .posters[hidden] { display: none; }
-@media (max-width: 859.98px) { .posters:not(.is-small) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Low enough that the line to write on is on the first screen too. */
+@media (max-width: 859.98px) { .posters:not(.is-small) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .posters:not(.is-small) .poster { gap: 8px; min-height: 84px; } }
 @media (min-width: 860px) { .posters { grid-template-columns: repeat(4, minmax(0, 1fr)); } .posters:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .poster { --paper: var(--accent); flex-direction: column; gap: 10px; min-height: 108px; padding: 12px 8px; color: var(--ink); font: 400 clamp(14px, 4.2vw, 17px)/1.1 var(--display); text-transform: uppercase; rotate: -1.5deg; }
 .poster:nth-child(1) { color: var(--on-accent); }
@@ -48,7 +55,7 @@
 
 /* ---------- Your words ---------- */
 
-.talk-box { position: relative; z-index: 2; display: grid; gap: 10px; scroll-margin-bottom: calc(var(--tabbar) + var(--safe-bottom) + 12px); }
+.talk-box { position: relative; z-index: 2; display: grid; gap: 10px; }
 /* Within reach in a long talk, where the screen has room for it. Nothing of the talk shows beside or below it. */
 @media (min-height: 480px) { .has-talk .talk-box { position: sticky; bottom: calc(var(--tabbar) + var(--safe-bottom) + 8px); } }
 .has-talk .talk-box::before { content: ''; position: absolute; z-index: -1; inset: -8px; background: var(--plate); }
@@ -148,8 +155,14 @@
 .talk-review .card-kind { color: var(--tone, var(--on-plate)); }
 .talk-review :is(.card-kind span, .card > .muted) { color: var(--on-plate-muted); }
 .talk-review :is(.usual, .card-fact) { padding: 14px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
-@media (max-width: 379.98px) { .talk-review .usual dd { grid-template-columns: 24px 46px minmax(0, 1fr) auto; } }
+/* The line to write on covers the end of the screen. */
+.talk-review .cards-nav { scroll-margin-bottom: 72px; }
 .talk-review .cards-nav .btn { color: var(--ink); }
+@media (max-width: 599.98px) {
+    .talk-review :is(.cards, .card) { gap: 12px; }
+    .talk-review .cards-line { margin-block: -2px; }
+    .talk-review .card-fact { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 12px; }
+}
 .talk-review .cards-nav .btn-primary { color: var(--on-accent); }
 
 /* Matches to go through. */
@@ -168,7 +181,6 @@
 .board-score { display: flex; align-items: baseline; gap: 14px; }
 .board-score b { color: var(--team); font-size: 14px; }
 .board-score strong { font: 400 28px/1.1 var(--display); font-variant-numeric: tabular-nums; }
-[data-board-map] { scroll-margin-top: calc(var(--topbar) + var(--safe-top) + 12px); }
 .board-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .board-teams section, .board-teams ul { display: grid; align-content: start; gap: 6px; }
 .board-teams h4 { display: flex; align-items: center; gap: 6px; font-size: 14px; }
@@ -179,9 +191,26 @@
 .board-hero .muted { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-hero[aria-pressed='true'] { border-color: var(--ink); background: var(--plate); color: var(--on-plate); }
 .board-hero[aria-pressed='true'] .muted { color: var(--on-plate-muted); }
-@media (max-width: 379.98px) { .board-souls { display: none; } }
 .board-foot { display: flex; flex-wrap: wrap; gap: 10px; }
 .board-foot [hidden] { display: none; }
+/* On a phone the teams are two rows of heads above the map. They, the map and its slider fit between the bars of the page, so that a tap on a hero shows at once: all but the map takes 378px of the smallest height a browser leaves. */
+@media (max-width: 859.98px) {
+    .board { gap: 10px; padding: 12px 10px; }
+    .board-teams { order: 1; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-inline: -4px; }
+    [data-board-map] { order: 2; }
+    .board-foot { order: 3; }
+    .board-foot .btn { flex: 1 1 auto; }
+    .board-teams h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .board-teams ul { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
+    .board-hero { flex-direction: column; gap: 4px; min-height: 55px; padding: 5px 0 2px; border: 0; }
+    .board-hero .hero-icon { border: 0; outline: 2.5px solid var(--team); }
+    .board-hero > span:last-child { justify-items: center; line-height: 1.15; }
+    .board-hero b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+    .board-hero .muted { font-size: 12px; }
+    .board-souls { display: none; }
+    .board .replay-map { width: clamp(240px, calc(100svh - 378px - var(--safe-top) - var(--safe-bottom)), 100%); margin-inline: auto; }
+}
+@media (max-width: 379.98px) { .board-hero .muted { font-size: 11px; letter-spacing: -.02em; } }
 @media (min-width: 860px) {
     .board { padding: 18px; }
     .board .replay { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; }

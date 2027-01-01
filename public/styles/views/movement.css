@@ -56,6 +56,29 @@
 /* Room for all rows, so that nothing below moves while it plays. */
 .replay-feed { min-height: 4.5em; margin: 0; padding: 0; list-style: none; }
 .replay-feed strong { color: var(--team); }
+.replay-side.replay-name { inset: auto auto 8px 8px; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a phone everything that is pressed stands in one row under the map. */
+@media (max-width: 859.98px) {
+    .replay { gap: 8px; }
+    .replay-side-panel { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+    .replay-side-panel > * { grid-column: 1 / -1; }
+    .replay-jump { display: contents; }
+    .replay-jump .btn { grid-row: 1; gap: 4px; padding: 0 2px; font-size: 14px; white-space: nowrap; }
+    .replay-jump .icon { width: 18px; height: 18px; }
+    .replay-jump .btn:last-child { grid-column: 3; }
+    .replay-side-panel > .replay-speed { grid-area: 1 / 2; }
+    .replay-speed > span { display: none; }
+    [data-replay-speed] .seg { vertical-align: top; }
+    [data-replay-speed] button { min-width: 44px; padding: 0 4px; }
+    .replay-feed { min-height: 2.8em; }
+    .replay-feed li:nth-child(n + 3) { display: none; }
+}
+@media (max-width: 359.98px) {
+    .replay-side-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-jump .btn:last-child { grid-column: 2; }
+    .replay-side-panel > .replay-speed { grid-area: 2 / 1 / auto / -1; }
+    [data-replay-speed] .seg { display: flex; }
+}
 @media (min-width: 860px) {
     .replay { grid-template-columns: minmax(0, 600px) minmax(0, 1fr); gap: 32px; }
     .replay-hero .hero-icon { width: 30px; height: 30px; }
