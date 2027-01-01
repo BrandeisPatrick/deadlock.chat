@@ -1,7 +1,8 @@
 /** One site-funded coaching review per target. Finished reviews remain readable offline. */
-import { $, html, icon, loadStyles, render } from '../core/ui.js';
+import { $, html, icon, loadStyles, on, render } from '../core/ui.js';
 import { timeAgo } from '../lib/format.js';
-import { mountCards } from './cards.js';
+import { summaryView } from './cards.js';
+import { openMoments } from './moments.js';
 import { coachOrigin, keptReview, newReview, readyReviews } from './site.js';
 
 const TITLE = 'Go through my match';
@@ -29,11 +30,12 @@ export async function mountAiPanel(container, { matchId, accountId, players, exp
     const picker = $('[data-review-focus]', container);
 
     function display(record) {
+        const { review } = record.data;
         status.textContent = 'Saved review';
-        render(main, html`<div class="ai-review stack"><div data-cards></div>
+        render(main, html`<div class="ai-review stack">${summaryView(review)}
             <p class="muted small">Moments and numbers come from the match data. Claude wrote the coach’s lines ${timeAgo(record.at)}. It can be wrong.</p>
         </div>`);
-        mountCards($('[data-cards]', main), record.data.review, { heroId: player.heroId, signal });
+        on(main, 'click', '[data-moments]', () => openMoments({ ...review, matchId, accountId, heroId: player.heroId }), { signal });
     }
 
     if (saved) return display(saved);

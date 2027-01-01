@@ -141,14 +141,14 @@ const list = (look) => async ({ accountId, name }, signal) => {
 };
 
 /** The match itself, without a review. */
-export function boardOf({ matchId, accountId = null }, reply = 'Here it is. Press play, or tap a hero.') {
+export function boardOf({ matchId, accountId = null }, reply = 'Here it is. Tap a hero, and we go through it.') {
     return answer({ reply, match: { matchId, accountId } });
 }
 
 /** The last match at once. */
 const last = (look) => async ({ accountId, name }, signal) => {
     const [match] = await matchesOf(accountId, 1, signal);
-    return !match ? noMatches(name) : look ? boardOf(match, `The last one: ${match.notScored ? 'not scored' : match.win ? 'a win' : 'a loss'} on ${hero(match.heroId).name}. Press play.`) : reviewOrBoard(match, signal);
+    return !match ? noMatches(name) : look ? boardOf(match, `The last one: ${match.notScored ? 'not scored' : match.win ? 'a win' : 'a loss'} on ${hero(match.heroId).name}.`) : reviewOrBoard(match, signal);
 };
 
 /** A review, or the match itself with the reason why there is no review. */

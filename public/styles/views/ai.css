@@ -11,19 +11,10 @@
 .ai-main .field { max-width: 360px; }
 .ai-main [data-notice]:empty { display: none; }
 .ai-review { gap: 12px; overflow-wrap: anywhere; }
-.cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.cards-line { position: relative; height: 14px; margin: 4px 0; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 100% 2px no-repeat; }
-.cards-line i { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--card, var(--muted)); border: 2px solid var(--surface); }
-.cards-line i.is-on { scale: 1.6; z-index: 1; }
-/* All cards share one cell, so the buttons below stay where they are. The first card is by far the longest: on a phone the others do not wait for it with an empty half. */
-.cards-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
-.card { grid-area: 1 / 1; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 4px 0; border: 0; background: none; visibility: hidden; }
-.card.is-on { visibility: visible; }
-@media (max-width: 599.98px) { .card[data-card=plain]:not(.is-on) { display: none; } }
-[data-card=good], [data-card=tip] { --card: var(--pos); }
-[data-card=missed] { --card: #8a5a00; }
-[data-card=cost] { --card: var(--neg); }
-.card-kind { display: flex; align-items: center; gap: 8px; color: var(--card, var(--text)); font: 400 18px/1.1 var(--display); text-transform: uppercase; }
+.summary { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.summary > .btn { justify-self: start; }
+@media (max-width: 599.98px) { .summary { gap: 12px; } .summary > .btn { justify-self: stretch; } }
+.card-kind { display: flex; align-items: center; gap: 8px; font: 400 18px/1.1 var(--display); text-transform: uppercase; }
 .card-kind span { margin-left: auto; color: var(--muted); font: 600 15px/1.2 var(--font); text-transform: none; }
 
 /* A talk as in the game: a round head on a dark stage, the name in green, and the words on a strip of paper with a bent tail. */
@@ -35,11 +26,6 @@
 .says-line p::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--strip, #fbf3df); clip-path: polygon(1px 3px, 38% 1px, 100% 0, calc(100% - 7px) 100%, 60% calc(100% - 1.5px), 5px 100%); }
 .says-line p::after { content: ''; position: absolute; z-index: -1; right: calc(100% - 5px); bottom: 5px; width: 18px; height: 22px; background: var(--strip, #fbf3df); clip-path: path('M18 0C16 10 9 17 0 21c8 1 15 0 18-3z'); }
 
-.card-fact { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-.card-icons { display: flex; flex-wrap: wrap; justify-content: center; align-content: start; gap: 4px; }
-.card-fact h4 { font-size: 15px; font-weight: 600; color: var(--muted); }
-.card-big { color: var(--card, var(--text)); font: 400 28px/1.15 var(--display); }
-.card-goal { font-size: 18px; font-weight: 700; line-height: 1.3; }
 .usual { display: grid; gap: 10px; }
 .usual > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .usual dt { color: var(--muted); font-size: 14px; }
@@ -58,6 +44,97 @@
 .usual-bar { position: relative; height: 10px; border-radius: 5px; background: var(--surface-2); }
 .usual-bar i { display: block; height: 100%; border-radius: 5px; background: var(--line-strong); }
 .usual-bar::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
-.cards-nav { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
-.cards-nav [data-step='1'] { justify-self: end; min-width: 112px; }
-.cards-nav [data-step='-1'] { justify-self: start; }
+
+/*
+ * The key moments, one screen each, on the dark stage. The map takes all the height that the words leave.
+ * All cards share one cell, so the map keeps its size and the buttons stay where they are from one moment to the next.
+ */
+[data-card=good], [data-card=tip] { --tone: #9fe3bd; }
+[data-card=missed] { --tone: #f0cf6a; }
+[data-card=cost] { --tone: #f3a98a; }
+.moments { background: var(--plate); color: var(--on-plate); }
+.moments header { border: 0; }
+.moments header .icon-btn { color: inherit; }
+.moments h2 { display: flex; align-items: center; gap: 8px; color: var(--tone); font: 400 19px/1.1 var(--display); text-transform: uppercase; }
+.moments h2 span { color: var(--on-plate); font: 600 16px/1.2 var(--font); text-transform: none; font-variant-numeric: tabular-nums; }
+.moments .sheet-body { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding-top: 2px; overflow: hidden; }
+.steps { display: flex; gap: 4px; }
+.steps i { flex: 1; height: 6px; border-radius: 3px; background: #0c1d17; transition: background .2s; }
+.steps .is-done { background: var(--tone); }
+.scene { position: relative; flex: 1 0 200px; container-type: size; overflow: hidden; border: var(--edge); border-radius: var(--round); background: var(--surface-2); color: var(--text); }
+/* Always the whole map: a square, as large as the picture is high or wide. */
+.scene .replay-map { --face: clamp(22px, 7.4cqmin, 36px); position: absolute; top: 50%; left: 50%; width: 100cqmin; overflow: visible; border: 0; border-radius: 0; translate: -50% -50%; }
+.scene .replay-hero { transition: left .45s, top .45s; }
+.scene .replay-hero .hero-icon { width: var(--face); height: var(--face); outline-width: 2.5px; }
+.scene .replay-hero.is-named .hero-icon { width: calc(var(--face) * 1.2); height: calc(var(--face) * 1.2); }
+.scene .replay-hero.is-followed .hero-icon { width: calc(var(--face) * 1.35); height: calc(var(--face) * 1.35); box-shadow: 0 0 0 5.5px var(--accent); }
+.scene .replay-hero b { position: absolute; z-index: 1; top: 50%; left: 50%; translate: -50% -50%; padding: 0 6px; border-radius: 6px; background: var(--ink); color: #fbf5e6; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.scene .replay-hero.is-followed b { background: var(--accent); }
+.scene .replay-hero b:empty { display: none; }
+.scene .replay-hero.is-named { z-index: 2; }
+.scene .replay-hero.is-followed { z-index: 3; }
+/* The places where the player died, in place of the heroes. */
+.scene [data-deaths] i { position: absolute; z-index: 1; width: 20px; height: 20px; border: 2px solid #fbf5e6; border-radius: 50%; background: var(--accent); translate: -50% -50%; }
+.scene [data-deaths] i::before { inset: 2px; }
+.scene div:not(.is-deaths) > .replay-map [data-deaths], .scene .is-deaths :is(.replay-hero, svg) { display: none; }
+.scene path { fill: none; stroke: var(--team, var(--accent)); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.scene [data-line=hit] { stroke: #fbf5e6; stroke-width: 3; stroke-dasharray: 2 7; }
+.scene-key { position: absolute; top: 6px; left: 6px; display: grid; padding: 3px 8px; border-radius: 7px; background: var(--surface); font-size: 12px; line-height: 18px; }
+.scene-key b { display: flex; align-items: center; gap: 5px; }
+.scene-key [class*=team-]::before { content: ''; width: 10px; height: 10px; border: 3px solid var(--team); border-radius: 50%; }
+.scene-cross::before { content: ''; position: absolute; background: linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%); color: #fbf5e6; }
+.scene-key .scene-cross::before { position: static; width: 14px; height: 14px; border-radius: 50%; background-color: var(--accent); }
+/* The corners of the map are empty, so the times stand in one of them. */
+.scene-times { position: absolute; z-index: 4; bottom: 6px; left: 6px; display: grid; grid-template-columns: auto auto; gap: 4px; font-variant-numeric: tabular-nums; }
+.scene-times button { min-width: var(--tap); min-height: var(--tap); padding: 0 3px; border: 1.5px solid var(--line-strong); background: var(--surface); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.scene .scene-times [aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: #fbf5e6; }
+.scene-poster { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; text-align: center; }
+.scene-poster[hidden] { display: none; }
+@container (min-aspect-ratio: 11/10) { .scene .replay-map { left: auto; right: 0; translate: 0 -50%; } }
+@container (max-aspect-ratio: 4/5) { .scene-times { display: flex; flex-wrap: wrap; } .scene-key { display: flex; gap: 10px; } }
+.scene-poster span { display: flex; gap: 8px; }
+.scene-poster small { color: var(--muted); font-size: 14px; }
+.moments .cards-stack { flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+.moments .card { grid-area: 1 / 1; display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; border: 0; background: none; visibility: hidden; }
+.moments .card.is-on { visibility: visible; }
+.card h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 19px; line-height: 1.2; }
+.card-big { color: var(--tone); font: 400 17px/1.2 var(--display); }
+.card h3.card-goal { font: 400 24px/1.15 var(--display); text-wrap: balance; }
+.card > p { line-height: 1.35; }
+.moments .says { grid-template-columns: 48px minmax(0, 1fr); gap: 14px; padding: 0; border: 0; background: none; }
+.moments .says-line b { display: none; }
+.moments .says-line p { font-size: 16px; }
+.card-next { display: flex; gap: 8px; padding: 8px 12px; border-radius: var(--round-in); background: #0c1d17; }
+.card-next .icon { flex: none; color: #9fe3bd; }
+.card-next b { color: #9fe3bd; }
+.cards-nav { display: grid; grid-template-columns: 1fr auto 2fr; gap: 12px; align-items: center; }
+.cards-nav .btn { color: var(--ink); }
+.cards-nav .btn-primary { color: var(--on-accent); }
+@media (max-width: 859.98px) {
+    .moments { height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+    .moments header { padding-top: max(2px, var(--safe-top)); padding-bottom: 2px; }
+    .moments .sheet-body { padding-bottom: calc(10px + var(--safe-bottom)); }
+}
+/* A small phone with the bars of its browser. */
+@media (max-width: 859.98px) and (max-height: 619.98px) {
+    .scene { flex-basis: 176px; }
+    .moments .sheet-body { gap: 8px; }
+    .moments .card { gap: 6px; }
+    .card h3 { font-size: 17px; }
+    .card > p { font-size: 15px; line-height: 1.3; }
+    .moments .says { grid-template-columns: 40px minmax(0, 1fr); }
+    .moments .says-line p { padding-block: 5px 6px; font-size: 15px; line-height: 1.25; }
+    .card-next { padding-block: 5px; }
+}
+/* Map and words beside each other where the screen is wide, or too low for both. */
+@media (min-width: 860px), (orientation: landscape) and (max-height: 519.98px) {
+    .moments .sheet-body { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 22px; }
+    .steps { grid-column: 1 / -1; }
+    .scene { grid-row: 2 / 4; }
+}
+@media (min-width: 860px) {
+    .moments { width: min(1000px, calc(100vw - 48px)); height: min(640px, calc(100dvh - 48px)); }
+    .moments .card { gap: 14px; }
+    .moments .says { grid-template-columns: 64px minmax(0, 1fr); }
+    .moments .says-line p { font-size: 17px; }
+}

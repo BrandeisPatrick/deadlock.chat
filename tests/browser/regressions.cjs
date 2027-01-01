@@ -23,7 +23,7 @@ const tests = {
       await p.goto(base + '#/match/125632282?focus=' + focus);
       await p.locator('.ai-review').waitFor({ state: 'attached', timeout: 60000 });
       await p.click('.ai summary');
-      ok(width + ': saved review is readable', await p.locator('.ai-review').isVisible() && await p.locator('.card').count() === 7);
+      ok(width + ': saved review is readable', await p.locator('.ai-review').isVisible() && await p.getByRole('button', { name: 'See the 5 key moments' }).isVisible());
       await p.click('.ai summary');
       const link = p.locator('a[href^="#/player/"]:visible').last();
       const row = p.locator('[data-open]:visible').nth(4); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(400); await link.scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
@@ -39,7 +39,7 @@ const tests = {
       const reloaded = await position();
       ok(width + ': reload keeps the same player in view', sameRow(reloaded), 'row ' + before.top + ' -> ' + reloaded.top);
       await p.click('.ai summary');
-      ok(width + ': reload keeps the review without a credential', await p.locator('.card.is-on').getByText(/A saved verdict/).isVisible() && !await p.locator('[data-run], #ai-key').count());
+      ok(width + ': reload keeps the review without a credential', await p.locator('.ai .summary').getByText(/A saved verdict/).isVisible() && !await p.locator('[data-run], #ai-key').count());
     }, { width, mobile: width < 700 });
   },
   async toast() {

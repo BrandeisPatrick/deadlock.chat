@@ -144,26 +144,11 @@
 .choice .hero-icon { flex: none; }
 @media (hover: hover) { .choice .btn:hover { --paper: #f0cf6a; } }
 
-/* A review: the coach speaks on the stage, and what it is about lies below on paper. */
-.talk-review .cards { gap: 14px; }
-.talk-review [data-card=good], .talk-review [data-card=tip] { --tone: #9fe3bd; }
-.talk-review [data-card=missed] { --tone: #f0cf6a; }
-.talk-review [data-card=cost] { --tone: #f3a98a; }
-.talk-review .cards-line { margin: 0; background-image: linear-gradient(#7f927c, #7f927c); }
-.talk-review .cards-line i { border-color: var(--plate); background: var(--tone); }
-.talk-review .card { gap: 16px; padding: 0; }
-.talk-review .card-kind { color: var(--tone, var(--on-plate)); }
-.talk-review :is(.card-kind span, .card > .muted) { color: var(--on-plate-muted); }
-.talk-review :is(.usual, .card-fact) { padding: 14px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
-/* The line to write on covers the end of the screen. */
-.talk-review .cards-nav { scroll-margin-bottom: 72px; }
-.talk-review .cards-nav .btn { color: var(--ink); }
-@media (max-width: 599.98px) {
-    .talk-review :is(.cards, .card) { gap: 12px; }
-    .talk-review .cards-line { margin-block: -2px; }
-    .talk-review .card-fact { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 12px; }
-}
-.talk-review .cards-nav .btn-primary { color: var(--on-accent); }
+/* A review: the coach speaks on the stage, and the numbers lie below on paper. */
+.talk-review .card-kind { color: var(--on-plate); }
+.talk-review :is(.card-kind span, .muted:not(.usual *)) { color: var(--on-plate-muted); }
+.talk-review .usual { padding: 14px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
+@media (max-width: 599.98px) { .talk-review .usual { padding: 12px; } }
 
 /* Matches to go through. */
 .pick-matches { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
@@ -173,7 +158,7 @@
 .pick-numbers .small { display: inline-flex; align-items: center; gap: 4px; }
 @media (hover: hover) { .pick-match:hover b.truncate { text-decoration: underline; text-underline-offset: 3px; } }
 
-/* A match in the talk, on paper: the map first, then both teams to choose a hero to follow. */
+/* A match in the talk, on paper: the score, then both teams to choose the hero to go through it as. */
 .board { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 14px 12px; border: var(--edge); border-radius: var(--round); background: var(--surface); color: var(--text); }
 .board .btn { color: var(--ink); }
 .board .btn-primary { color: var(--on-accent); }
@@ -193,27 +178,8 @@
 .board-hero[aria-pressed='true'] .muted { color: var(--on-plate-muted); }
 .board-foot { display: flex; flex-wrap: wrap; gap: 10px; }
 .board-foot [hidden] { display: none; }
-/* On a phone the teams are two rows of heads above the map. They, the map and its slider fit between the bars of the page, so that a tap on a hero shows at once: all but the map takes 378px of the smallest height a browser leaves. */
-@media (max-width: 859.98px) {
-    .board { gap: 10px; padding: 12px 10px; }
-    .board-teams { order: 1; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-inline: -4px; }
-    [data-board-map] { order: 2; }
-    .board-foot { order: 3; }
-    .board-foot .btn { flex: 1 1 auto; }
-    .board-teams h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .board-teams ul { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
-    .board-hero { flex-direction: column; gap: 4px; min-height: 55px; padding: 5px 0 2px; border: 0; }
-    .board-hero .hero-icon { border: 0; outline: 2.5px solid var(--team); }
-    .board-hero > span:last-child { justify-items: center; line-height: 1.15; }
-    .board-hero b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-    .board-hero .muted { font-size: 12px; }
-    .board-souls { display: none; }
-    .board .replay-map { width: clamp(240px, calc(100svh - 378px - var(--safe-top) - var(--safe-bottom)), 100%); margin-inline: auto; }
-}
-@media (max-width: 379.98px) { .board-hero .muted { font-size: 11px; letter-spacing: -.02em; } }
 @media (min-width: 860px) {
     .board { padding: 18px; }
-    .board .replay { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; }
     .board-teams ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

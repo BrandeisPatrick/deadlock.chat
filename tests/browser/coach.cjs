@@ -28,6 +28,12 @@ const REVIEW = {
     tip: { line: 'One more thing.', ability: null, goal: 'Buy earlier.' }
 };
 
+/** The review of Lady Geist in match 159225071, with the times of four of her deaths. */
+const GEIST = { ...REVIEW, verdict: 'A rough one.', won: false, durationS: 2149, kda: '2/9/3', moments: [
+    { kind: 'cost', at: 397, title: 'Caught alone', big: '4 deaths', detail: 'No living teammate was within 25 metres, but at least two enemies were: 6:37, 13:46, 24:27, 30:06.', heroes: [], item: null, line: 'Nobody from your team was near.' },
+    { kind: 'good', at: 2149, title: 'Above your usual', big: '1,168', detail: 'Hero damage a minute.', heroes: [], item: null, line: 'Good damage.' }
+] };
+
 async function open(name) {
     const browser = await (name === 'wide' ? chromium : webkit).launch();
     const page = await (await browser.newContext(sizes[name])).newPage();
@@ -116,7 +122,7 @@ async function quick(name) {
     await browser.close();
 }
 
-/** A match that is asked for in plain words: the coach needs no question for it, and the match opens in the talk with the map to play. */
+/** A match that is asked for in plain words: the coach needs no question for it. Its key moments open one by one, each on the whole map. */
 async function match(name) {
     const { browser, page, errors, shot, wideEnough } = await open(name);
     const asked = [];
@@ -132,8 +138,17 @@ async function match(name) {
     await box.waitFor();
     const say = async (text) => { await box.fill(text); await box.press('Enter'); };
     const board = (n) => page.locator('.board').nth(n);
-    const ready = async (n) => { await board(n).locator('.board-hero').first().waitFor({ timeout: 40000 }); await board(n).locator('[data-replay-play]').waitFor(); };
-    const clock = async (n) => { const [m, s] = (await board(n).locator('[data-replay-clock]').innerText()).split(' / ')[0].split(':').map(Number); return m * 60 + s; };
+    const ready = async (n) => { await board(n).locator('.board-hero').first().waitFor({ timeout: 40000 }); };
+    const sheet = page.locator('.moments'), next = sheet.locator('[data-step="1"]'), heading = sheet.locator('h2');
+    const closed = () => sheet.waitFor({ state: 'detached' });
+    const mapped = () => sheet.locator('.scene .replay-map').waitFor({ timeout: 40000 });
+    const tapped = async (root) => assert.deepEqual(await root.locator(':is(button, a, input, select):visible').evaluateAll((all) => all.filter((e) => e.offsetWidth < 44 || e.offsetHeight < 44).map((e) => e.textContent.trim() || e.getAttribute('aria-label'))), [], 'small tap targets');
+
+    // Every screen has all of the map, with nothing to bring closer.
+    const whole = async () => {
+        const [map, ground] = await sheet.evaluate((root) => ['.scene', '.replay-ground'].map((s) => { const r = root.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+        assert(ground[2] - ground[0] > 150 && map[0] <= ground[0] && map[1] <= ground[1] && map[2] >= ground[2] && map[3] >= ground[3], `the whole map is in sight: ${map} ${ground}`);
+    };
 
     // Whose is asked once and then known.
     await say('Analyze my last match');
@@ -145,65 +160,104 @@ async function match(name) {
     const me = await page.evaluate(() => JSON.parse(localStorage.deadlock_me));
     assert.equal(me, await page.evaluate(() => JSON.parse(localStorage.deadlock_players_v2)[0].accountId));
 
-    // The match stands below the cards, with the player followed. The map goes along with the cards.
+    // One screen for a moment: the map, what happened and the buttons, with nothing to play back.
+    assert.equal(await page.locator('[data-replay-play], .board').count(), 0);
+    await page.getByRole('button', { name: 'See the key moment' }).click();
+    await mapped();
+    assert.match(await heading.innerText(), /Well played\s*10:00/i);
+    assert.equal(await sheet.locator('[data-replay-play], input').count(), 0);
+    assert.equal(await sheet.locator('.replay-hero').count(), 12);
+    assert.match(await sheet.locator('.replay-hero.is-followed').innerText(), /You/);
+    await whole();
+    const fits = await sheet.evaluate((root) => {
+        const box = (selector) => root.querySelector(selector).getBoundingClientRect(), [map, words, nav] = ['.scene', '.cards-stack', '.cards-nav'].map(box);
+        return { map: map.height, top: map.top, over: innerWidth < 860 ? words.top - map.bottom : words.left - map.right, under: nav.top - words.bottom, below: innerHeight - nav.bottom, hidden: root.querySelector('.cards-stack').scrollHeight - root.querySelector('.cards-stack').clientHeight };
+    });
+    assert(fits.map >= 200 && fits.top >= 0 && fits.over >= 0 && fits.under >= 0 && fits.below >= 0 && fits.hidden <= 0, `map, words and buttons share the screen ${JSON.stringify(fits)}`);
+    await tapped(sheet); await shot('moment'); await wideEnough('moment');
+    await next.click();
+    assert.match(await sheet.innerText(), /Try next[^]*Buy earlier\.[^]*One more thing\./i);
+    await whole();
+    assert.equal(await sheet.locator('.replay-hero:visible').count(), 0);
+    assert.match(await sheet.locator('.scene').innerText(), /Where you died|You did not die/);
+    await page.keyboard.press('ArrowLeft');
+    assert.match(await heading.innerText(), /10:00/);
+    await page.keyboard.press('ArrowRight');
+    await next.click();
+    await closed();
+    // Back on a phone closes the moments and keeps the talk.
+    await page.getByRole('button', { name: 'See the key moment' }).click();
+    await page.goBack();
+    await closed();
+    assert.match(page.url(), /#\/coach$/);
+
+    // To see a match costs no review.
+    await say('show me my last match');
     await ready(0);
+    assert.equal(asked.length, 1);
     assert.equal(await board(0).locator('.board-hero').count(), 12);
     assert.equal(await board(0).locator('.board-hero[aria-pressed=true]').count(), 1);
-    assert.equal(await board(0).locator('[data-replay-hero].is-followed').count(), 1);
-    assert(await board(0).locator('[data-board-review]').isHidden(), 'this player has a review already');
     assert.match(await board(0).getByRole('link', { name: 'Match details' }).getAttribute('href'), new RegExp(`^#/match/\\d+\\?focus=${me}$`));
-    await page.locator('.talk-review').getByRole('button', { name: 'Next' }).click();
-    assert.equal(await clock(0), 600);
-    // What a phone shows at once: the card with its buttons, and after "Watch" both teams, the map and the slider.
-    const between = (from, to) => page.evaluate(([a, b]) => {
-        const edge = (selector, side) => document.querySelector(selector).getBoundingClientRect()[side];
-        return { above: Math.round(edge(a, 'top') - edge('.topbar', 'bottom')), below: Math.round(edge('.talk-box', 'top') - edge(b, 'bottom')) };
-    }, [from, to]);
-    const roomy = name !== 'wide' && page.viewportSize().height >= 640;
-    if (roomy) { const gap = await between('.cards', '.cards-nav'); assert(gap.above >= 0 && gap.below >= 0, `the buttons of a card are in sight ${JSON.stringify(gap)}`); }
-    await shot('board', true); await wideEnough('board');
-    await page.getByRole('button', { name: 'Watch it on the map' }).click();
-    await page.waitForTimeout(1500);
-    const playing = await clock(0);
-    if (roomy) { const gap = await between('.board-teams', '.replay-bar'); assert(gap.above >= 0 && gap.below >= 0, `teams, map and slider are in sight together ${JSON.stringify(gap)}`); }
-    assert(playing > 580 && playing < 605, `it plays what led to the moment, at ${playing}`);
-    await board(0).getByRole('button', { name: 'Play', exact: true }).waitFor();
-    assert.equal(await clock(0), 605, 'and stops shortly after it');
-    const small = await board(0).locator(':is(button, a, input, select):visible').evaluateAll((all) => all.filter((e) => e.offsetWidth < 44 || e.offsetHeight < 44).map((e) => e.textContent.trim() || e.getAttribute('aria-label')));
-    assert.deepEqual(small, [], 'small tap targets');
-
-    // To see it costs no review, and the talk above stays as it is.
-    await say('show me my last match');
-    await ready(1);
-    assert.equal(asked.length, 1);
-    assert.equal(await clock(0), 605);
-    assert.equal(await clock(1), 0);
     assert.equal(await page.getByRole('button', { name: 'Not you?' }).count(), 1);
 
-    // Any match by its number. Tapping a hero follows them, and the coach can go through it as that hero.
+    // Any match by its number, and the coach goes through it as the hero that is tapped.
     await say('show me match 159225071');
-    await ready(2);
-    const geist = board(2).getByRole('button', { name: /Lady Geist/ }).first();
+    await ready(1);
+    const geist = board(1).getByRole('button', { name: /Lady Geist/ }).first();
     if (await geist.getAttribute('aria-pressed') !== 'true') await geist.click();
     assert.match(await geist.innerText(), /2\/9\/3/);
-    assert.match(await board(2).locator('[data-replay-hero].is-followed').getAttribute('title'), /Lady Geist/);
-    await shot('board-look', true); await wideEnough('board of a match');
-    await board(2).getByRole('button', { name: 'Go through it as Lady Geist' }).click();
+    await tapped(board(1)); await shot('board-look', true); await wideEnough('board of a match');
+    reply = { status: 200, body: { review: GEIST } };
+    await board(1).getByRole('button', { name: 'Go through it as Lady Geist' }).click();
     await page.locator('.talk-review').nth(1).waitFor({ timeout: 40000 });
     assert.deepEqual(asked.at(-1), { path: '/review', body: { matchId: 159225071, slot: 6 } });
+
+    // Every death the card names is there to look at, where it was recorded.
+    const deaths = await page.evaluate(async () => (await (await fetch('https://api.deadlock-api.com/v1/matches/159225071/metadata')).json()).match_info.players.find((p) => p.player_slot === 6).death_details);
+    await page.getByRole('button', { name: 'See the 2 key moments' }).click();
+    await mapped();
+    assert.deepEqual(await sheet.locator('[data-time]').allInnerTexts(), ['6:37', '13:46', '24:27', '30:06']);
+    await page.waitForTimeout(600);
+    await tapped(sheet); await shot('deaths');
+    for (const at of [397, 826, 1467, 1806]) {
+        await sheet.locator(`[data-time="${at}"]`).click();
+        // Every portrait can be seen.
+        const closest = await sheet.locator('.replay-hero:visible').evaluateAll((all) => {
+            const spots = all.map((e) => [e.offsetLeft, e.offsetTop]);
+            return Math.min(...spots.flatMap(([x, y], i) => spots.slice(i + 1).map(([a, b]) => Math.hypot(a - x, b - y))));
+        });
+        assert(closest >= 19, `portraits cover each other at ${at}: ${closest}`);
+        const [you, killer] = await sheet.locator('.replay-hero:is(.is-followed, .is-named) b').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
+        assert(you[2] <= killer[0] + 2 || killer[2] <= you[0] + 2 || you[3] <= killer[1] + 2 || killer[3] <= you[1] + 2, `one name covers the other at ${at}`);
+        const { death_pos: spot } = deaths.find((d) => d.game_time_s === at);
+        const miss = await sheet.locator('.replay-hero.is-followed').evaluate((e, [x, y]) => { const units = (v) => parseFloat(v) / 100 * 22600 - 11300; return Math.hypot(units(e.style.left) - x, units(e.style.top) + y) / 39.37; }, [spot.x, spot.y]);
+        assert(miss < 0.5, `the death at ${at} is ${miss} metres off`);
+        assert(await sheet.locator('.replay-hero.is-followed.is-down').isVisible());
+        assert.equal(await sheet.locator('.replay-hero.is-named').count(), 1, 'the killer has a name');
+    }
+    assert.match(await heading.innerText(), /30:06/);
+    await next.click();
+    assert.match(await sheet.innerText(), /Whole match[^]*1,168/i);
+    await whole();
+    assert.equal(await sheet.locator('[data-deaths] i:visible').count(), deaths.length);
+    await page.keyboard.press('Escape');
+    await closed();
 
     // Without a review left there is still the match.
     reply = { status: 429, body: { error: 'daily' } };
     await say('go through https://example.com/#/match/159225071?focus=101473911');
     await page.getByText('That was your last review for today').waitFor({ timeout: 40000 });
-    await ready(4);
-    assert.match(await board(4).locator('[data-replay-hero].is-followed').getAttribute('title'), /Warden/);
+    await ready(2);
+    assert.match(await board(2).locator('.board-hero[aria-pressed=true]').innerText(), /Warden/);
 
-    // After a reload everything is there again, with the map at the open card.
+    // After a reload everything is there again.
     await page.reload();
-    await ready(0);
-    assert.equal(await page.locator('.board').count(), 5);
-    await page.waitForFunction(() => document.querySelector('[data-replay-clock]').textContent.startsWith('10:00'));
+    await ready(2);
+    assert.equal(await page.locator('.board').count(), 3);
+    await page.getByRole('button', { name: 'See the 2 key moments' }).click();
+    await mapped();
+    await page.keyboard.press('Escape');
+    await closed();
 
     // A match that does not exist gives the question back.
     const said = await page.locator('.talk-you').count();
@@ -412,17 +466,18 @@ async function run(name) {
     hold = 0;
     assert.equal(asked.at(-1).url, 'https://coach.test.workers.dev/review');
     assert.deepEqual(Object.keys(asked.at(-1).body), ['matchId', 'slot']);
-    assert.match(await page.locator('.card.is-on').innerText(), /You won[^]*A calm win\./i);
-    assert.equal(await page.locator('.talk-review b img, .card img[src=x]').count(), 0);
+    assert.match(await page.locator('.summary').innerText(), /You won[^]*A calm win\./i);
     await shot('review', true); await wideEnough('review');
-    await page.locator('.talk-review').getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'See the key moment' }).click();
     assert.match(await page.locator('.card.is-on').innerText(), /Three in a row/);
-    await wideEnough('review card');
+    assert.equal(await page.locator('.moments img[src=x]').count(), 0);
+    await wideEnough('moment');
+    await page.keyboard.press('Escape');
+    await page.locator('.moments').waitFor({ state: 'detached' });
     assert.match(page.url(), /#\/coach$/);
-    // The card stays open after a reload. The same match is there at once the second time.
+    // The same match is there at once the second time.
     await page.reload();
     await page.locator('.talk-review').waitFor();
-    assert.equal(await page.locator('.talk-review [role=status]').innerText(), '2 of 3');
     const reviews = asked.length;
     await page.locator('.pick-match', { hasText: 'Ready' }).first().click();
     await page.locator('.talk-review').nth(1).waitFor();
@@ -434,7 +489,6 @@ async function run(name) {
     await page.locator('.pic-more').last().waitFor();
     await page.locator('.talk-wait').waitFor({ state: 'detached' });
     assert.match(asked.at(-1).body.turns.at(-2).text, /^A calm win\.\nReview of a match on [^]*10:00 Three in a row [^\n]*: 3 kills\./);
-    assert.equal(await page.locator('.talk-review [role=status]').first().innerText(), '2 of 3');
 
     // An answer in another shape is not shown.
     reply = { status: 200, body: { answer: { reply: 'x', players: [{ name: 'x' }] } } };

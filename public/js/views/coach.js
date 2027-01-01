@@ -6,7 +6,8 @@ import { plural } from '../lib/format.js';
 import { readMatchAsk } from '../lib/match-ask.js';
 import { mountBoard } from '../match/board.js';
 import { askCoach, isAnswer, MAX_IMAGES, MAX_TEXT, readImage } from '../ai/ask.js';
-import { cardsView, says, showCard, stepCard } from '../ai/cards.js';
+import { says, summaryView } from '../ai/cards.js';
+import { openMoments } from '../ai/moments.js';
 import { choices, legend, pictures } from '../ai/pictures.js';
 import { ANY, askedMatch, boardOf, pickPlayer, QUICK, reviewOf, whose } from '../ai/quick.js';
 import { coachOrigin } from '../ai/site.js';
@@ -20,7 +21,7 @@ const BARS = 180;
 const GOING = 'Going through the match';
 
 /*
- * The talk outlives the screen, so a look at a player's page does not end it. A turn is { text, images } or { answer }. wait: what the coach does in the meantime. at: the card of a review that is open.
+ * The talk outlives the screen, so a look at a player's page does not end it. A turn is { text, images } or { answer }. wait: what the coach does in the meantime.
  * It also outlives a reload, because a phone drops a page that waits behind the game. It stays in this tab, without the pictures.
  */
 const TALK_KEY = 'deadlock_talk';
@@ -171,7 +172,7 @@ function turnView(turn, i, last) {
     if (!turn.answer) return html`<div class="talk-you"><div class="says-line"><b>You</b>${turn.images.length ? html`<div class="talk-pics">${turn.images.map((url) => html`<img src="${url}" alt="Your screenshot">`)}</div>` : ''}${turn.text || !turn.images.length ? html`<p>${turn.text || 'A screenshot'}</p>` : ''}</div><span class="talk-head">${sign('home')}</span></div>`;
     const { reply, next, review: gone, match, mine, heroes: [pick] } = turn.answer, choice = asksBack(turn.answer), small = legend(turn.answer);
     const wrong = last && mine ? html`<div class="pics"><button class="btn" type="button" data-not-me>Not you?</button></div>` : '';
-    if (gone) return html`<div class="talk-review" data-turn="${i}">${cardsView(gone, gone.heroId, { watch: true })}</div><div data-board="${i}"></div>${wrong}`;
+    if (gone) return html`<div class="talk-review" data-turn="${i}">${summaryView(gone)}</div>${wrong}`;
     if (match) return html`${says('good', reply)}<div data-board="${i}"></div>${wrong}`;
     // One thing to press at a time: the answers to a question, or what to ask next.
     const more = last && !choice;
@@ -207,17 +208,13 @@ function mountTalk(section, signal, live) {
     };
     const ready = () => { button.disabled = asking || (!draft.text.trim() && !draft.images.length); };
 
-    // The matches that are open in the talk, by turn. They keep their place in time while the talk around them is drawn again.
+    // The matches that are open in the talk, by turn. They keep what was chosen while the talk around them is drawn again.
     const boards = new Map();
-    /** When the moment on the open card of a review was, null for a card without one. */
-    const momentOf = ({ answer: { review: gone }, at = 0 }) => { const m = gone?.moments[at - 1]; return m && m.at < gone.durationS ? m.at : null; };
-    function openBoard(turn) {
-        const { review: gone, match } = turn.answer, { matchId, accountId } = gone ?? match, box = document.createElement('div'), life = new AbortController();
+    function openBoard({ answer: { match } }) {
+        const box = document.createElement('div'), life = new AbortController();
         box.className = 'board';
-        const board = mountBoard(box, { matchId, accountId, reviewed: gone ? accountId : null, signal: AbortSignal.any([signal, life.signal]), onReview: live ? goThrough : null });
-        const at = momentOf(turn);
-        if (at !== null) board.seek(at);
-        return { ...board, box, end: () => life.abort() };
+        mountBoard(box, { ...match, signal: AbortSignal.any([signal, life.signal]), onReview: goThrough });
+        return { box, end: () => life.abort() };
     }
     function drawBoards() {
         for (const [turn, { end }] of boards) if (!talk.includes(turn)) { end(); boards.delete(turn); }
@@ -235,7 +232,6 @@ function mountTalk(section, signal, live) {
         const waiting = asking ? talk.at(-1).wait || (talk.at(-1).images.length ? 'Reading your screenshot' : '') : '';
         render(log, html`${talk.length ? talk.map((turn, i) => turnView(turn, i, i === talk.length - 1)) : says('good', 'What do you need?')}
             ${asking ? says('plain', html`<span class="talk-wait"><i></i><i></i><i></i><span class="${waiting ? '' : 'sr-only'}">${waiting || 'Thinking'}</span></span>`) : ''}`);
-        $$('.talk-review', log).forEach((box) => showCard(box, talk[box.dataset.turn].at ?? 0));
         drawBoards();
         posters.classList.toggle('is-small', talk.length > 0 || draft.images.length > 0);
         // While the coach waits for an answer, only the answers are there to press.
@@ -260,21 +256,7 @@ function mountTalk(section, signal, live) {
     on(section, 'click', '[data-pick]', (event, b) => pick(b.dataset.pick, b.dataset.kind), { signal });
     on(section, 'click', '[data-match]', (event, b) => choseMatch(Number(b.dataset.match)), { signal });
     on(section, 'click', '[data-not-me]', notMe, { signal });
-    on(section, 'click', '[data-step]', (event, b) => {
-        const box = b.closest('.talk-review'), turn = talk[box.dataset.turn];
-        turn.at = stepCard(box, b);
-        keepTalk();
-        // The map goes along to the moment on the card.
-        const at = momentOf(turn);
-        if (at !== null) boards.get(turn)?.seek(at);
-    }, { signal });
-    on(section, 'click', '[data-watch]', (event, b) => {
-        const { watch, box } = boards.get(talk[b.closest('.talk-review').dataset.turn]);
-        watch(Number(b.dataset.watch));
-        // On a phone both teams stand above the map. They come along.
-        const top = (part) => $(part, box)?.getBoundingClientRect().top ?? 0;
-        ($(top('.board-teams') < top('[data-board-map]') ? '.board-teams' : '[data-board-map]', box) ?? box).scrollIntoView({ block: 'start' });
-    }, { signal });
+    on(section, 'click', '[data-moments]', (event, b) => openMoments(talk[b.closest('.talk-review').dataset.turn].answer.review), { signal });
     on(section, 'click', '[data-new]', () => { talk = []; notice = ''; keepTalk(); redraw(); }, { signal });
     if (live) {
         box.addEventListener('submit', (event) => { event.preventDefault(); send(); }, { signal });

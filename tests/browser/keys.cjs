@@ -87,7 +87,7 @@ async function check(b, width) {
   const summary = page.locator('.ai summary');
   const picker = page.locator('[data-review-focus]');
   const run = page.locator('.ai [data-run]');
-  const card = page.locator('.card.is-on');
+  const card = page.locator('.moments .card.is-on'), sheet = page.locator('.moments'), verdict = page.locator('.ai .summary');
   const select = (account) => picker.selectOption(account);
   const hero = '4200000001';
   const settings = async () => {
@@ -128,28 +128,34 @@ async function check(b, width) {
     assert.deepEqual(posts, [{ matchId, slot: 7 }]);
     hold.resolve();
     const next = page.locator('[data-step="1"]'), back = page.locator('[data-step="-1"]');
-    await card.getByText('Hero review', { exact: true }).waitFor();
-    assert.match(await card.innerText(), /You won[\s\S]*10:00[\s\S]*KDA[\s\S]*usual 1\.0[\s\S]*Haze on the enemy team left/i);
+    await verdict.getByText('Hero review', { exact: true }).waitFor();
+    assert.match(await verdict.innerText(), /You won[\s\S]*10:00[\s\S]*KDA[\s\S]*usual 1\.0[\s\S]*Haze on the enemy team left/i);
+    await page.getByRole('button', { name: 'See the 2 key moments' }).click();
+    // It slides in first.
+    await sheet.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
     assert(!await back.isVisible());
     assert((await next.boundingBox()).height >= 44);
-    await next.click();
     await card.getByText(unsafe, { exact: true }).waitFor();
     const place = (await next.boundingBox()).y;
-    assert.match(await card.innerText(), /Costly[\s\S]*3:20[\s\S]*1 objective lost/i);
-    assert.equal(await page.locator('.cards a, .cards script, .cards img[src*="invalid"]').count(), 0);
+    assert.match(await sheet.innerText(), /Costly[\s\S]*3:20[\s\S]*1 objective lost[\s\S]*Next time/i);
+    // This match was recorded without positions.
+    await sheet.getByText('This match has no recorded positions.').waitFor();
+    assert.equal(await page.locator('.moments a, .moments script, .moments img[src*="invalid"]').count(), 0);
     await next.press('Enter');
-    assert.match(await card.innerText(), /Well played[\s\S]*Whole match/i);
+    assert.match(await sheet.innerText(), /Well played[\s\S]*Whole match[\s\S]*6 min alive/i);
     await next.press('Enter');
-    assert.match(await card.innerText(), /Try next[\s\S]*Tip line\.[\s\S]*Die fewer than 2 times/i);
-    assert.equal(await page.locator('.cards [role=status]').innerText(), '4 of 4');
+    assert.match(await sheet.innerText(), /Try next[\s\S]*Die fewer than 2 times[\s\S]*Tip line\./i);
+    assert.equal(await page.locator('.moments [role=status]').innerText(), '3 of 3');
     // The button is a little tilted, so its box is not exact to the pixel.
     assert(Math.abs((await next.boundingBox()).y - place) < 1, 'The button moved');
     assert.equal(await page.locator('.card.is-on').count(), 1);
-    assert.equal(await page.locator('.card[inert]').count(), 3);
+    assert.equal(await page.locator('.card[inert]').count(), 2);
     await back.click();
     assert.match(await card.innerText(), /Second line\./);
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
     assert.equal(await run.count(), 0);
-    console.log('ok  ', width, 'only match and slot sent, focus locked during request, output escaped, cards step both ways');
+    console.log('ok  ', width, 'only match and slot sent, focus locked during request, output escaped, moments step both ways');
 
     await select('4200000002');
     const second = page.getByRole('button', { name: 'Go through my match' });
@@ -165,17 +171,17 @@ async function check(b, width) {
     await second.click();
     await page.locator('[data-notice]').filter({ hasText: /./ }).waitFor();
     await page.locator('.ai [data-run]:enabled').waitFor();
-    assert.equal(await page.locator('.cards').count(), 0);
+    assert.equal(await verdict.count(), 0);
     assert.equal(posts.length, 5);
     await select('4200000003');
     await second.click();
-    await card.getByText('Another review').waitFor();
+    await verdict.getByText('Another review').waitFor();
     await page.goto(url + '?focus=4200000003');
     await page.reload();
     await reviewPanel();
-    await card.getByText('Another review').waitFor();
+    await verdict.getByText('Another review').waitFor();
     await select(hero);
-    await card.getByText('Hero review').waitFor();
+    await verdict.getByText('Hero review').waitFor();
     assert.equal(await run.count(), 0);
     await settings();
     await page.getByRole('button', { name: 'Delete AI reviews' }).click();
@@ -185,7 +191,7 @@ async function check(b, width) {
     await reviewPanel();
     await second.waitFor();
     await select('');
-    await page.waitForFunction(() => !document.querySelector('.ai [data-run], .cards'));
+    await page.waitForFunction(() => !document.querySelector('.ai [data-run], .ai .summary'));
     assert.deepEqual(posts, [7, 2, 2, 2, 2, 9].map((slot) => ({ matchId, slot })));
     assert.deepEqual(errors, []);
     console.log('ok  ', width, 'daily limit, spent budget, broken answer, no retries, one saved review per hero, deletion');
